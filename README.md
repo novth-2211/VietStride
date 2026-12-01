@@ -15,7 +15,8 @@ Ba phong cách (Cân bằng, Đầu tư giá trị, Kỹ thuật) đặt trọng
 ## Cách hoạt động
 
 - `fetch-data.ps1` tải từ API công khai của VNDirect: danh sách mã, phân ngành ICB, khoảng 260 phiên giá mỗi mã, chỉ số cơ bản, giá tham chiếu/trần/sàn. Kết quả được ghi vào `data/`.
-- `.github/workflows/pages.yml` chạy script này rồi xuất bản trang lên GitHub Pages: mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions.
+- `.github/workflows/pages.yml` chạy script này rồi xuất bản trang lên Cloudflare Pages (dự án `vietstride`): mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions. Workflow cần 2 secret: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`.
+- Trang được bảo vệ bằng Cloudflare Access: chỉ email được cho phép mới mở được, đăng nhập bằng mã gửi về email.
 - Khi mở trang, trình duyệt lấy thêm giá mới nhất trực tiếp từ VNDirect. Có thể bật tự cập nhật mỗi phút trong giờ giao dịch.
 
 ## Chạy trên máy
