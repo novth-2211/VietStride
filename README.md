@@ -1,6 +1,16 @@
 # VietStride · Sổ tín hiệu chứng khoán
 
-Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM. Mỗi mã được chấm điểm theo 5 phương pháp đầu tư:
+Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM, gồm 5 tab:
+
+| Tab | Nội dung |
+|---|---|
+| Tổng quan thị trường | Biểu đồ VN-Index, VN30, HNX, UPCoM (nến ngày và trong ngày), định giá P/E, P/B, ROE theo nhóm, thanh khoản 60 phiên, top biến động, cổ phiếu đạt nhiều tiêu chí, nhóm dẫn dắt, tổng quan ngành, khối ngoại mua/bán ròng, nhận định tự động, tin tức, sự kiện doanh nghiệp |
+| Bảng điện tử | 3 bước giá mua/bán, khớp lệnh, khối ngoại; tự làm mới 5 giây trong giờ giao dịch (nguồn VPS) |
+| Danh sách theo dõi | Các mã gắn ★ cùng khuyến nghị, tiêu chí, tín hiệu, mức cắt lỗ/mục tiêu, tin tức và sự kiện của danh mục |
+| Bộ lọc tín hiệu | Mã có tín hiệu mua (phá nền, giao cắt vàng, MACD, về hỗ trợ MA50…) và tín hiệu xấu cần cân nhắc cắt lỗ |
+| Phân tích mã | Bộ lọc toàn thị trường và hồ sơ từng mã với biểu đồ, chấm điểm, kế hoạch giá |
+
+Mỗi mã được chấm điểm theo 5 phương pháp đầu tư:
 
 | Phương pháp | Căn cứ |
 |---|---|
@@ -17,7 +27,8 @@ Ba phong cách (Cân bằng, Đầu tư giá trị, Kỹ thuật) đặt trọng
 - `fetch-data.ps1` tải từ API công khai của VNDirect: danh sách mã, phân ngành ICB, khoảng 260 phiên giá mỗi mã, chỉ số cơ bản, giá tham chiếu/trần/sàn. Kết quả được ghi vào `data/`.
 - `.github/workflows/pages.yml` chạy script này rồi xuất bản trang lên Cloudflare Pages (dự án `vietstride`): mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions. Workflow cần 2 secret: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`.
 - Trang được bảo vệ bằng Cloudflare Access: chỉ email được cho phép mới mở được, đăng nhập bằng mã gửi về email.
-- Khi mở trang, trình duyệt lấy thêm giá mới nhất trực tiếp từ VNDirect. Có thể bật tự cập nhật mỗi phút trong giờ giao dịch.
+- Khi mở trang, trình duyệt lấy thêm giá mới nhất, khối ngoại, tin tức và sự kiện trực tiếp từ VNDirect; bảng điện lấy từ VPS. Có thể bật tự cập nhật mỗi phút trong giờ giao dịch.
+- Mã nguồn trang: `index.html` (giao diện) và `app.js` (xử lý dữ liệu).
 
 ## Chạy trên máy
 

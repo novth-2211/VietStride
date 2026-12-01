@@ -1,5 +1,5 @@
 ﻿# Tải dữ liệu toàn thị trường (HOSE, HNX, UPCOM) từ VNDirect vào thư mục data/
-#   data/universe.json : danh sách mã, ngành, chỉ số cơ bản, giá trần/sàn, 3 chỉ số thị trường
+#   data/universe.json : danh sách mã, ngành, chỉ số cơ bản, giá trần/sàn, 4 chỉ số thị trường (VN-Index, VN30, HNX, UPCoM)
 #   data/h-<chữ cái>.json : lịch sử giá ~260 phiên, chia theo chữ cái đầu của mã
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
@@ -25,10 +25,10 @@ foreach ($g in (Get-Json "https://api-finfo.vndirect.com.vn/v4/industry_classifi
 
 # 2. Chỉ số thị trường => lịch phiên chung
 $indices = [ordered]@{}
-foreach ($s in @("VNINDEX","HNX","UPCOM")) {
+foreach ($s in @("VNINDEX","VN30","HNX","UPCOM")) {
   $j = Get-Json "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$s&from=$from&to=$to"
-  $k = [Math]::Max(0, $j.t.Count - $BARS)
-  $indices[$s] = [ordered]@{ t = @($j.t[$k..($j.t.Count-1)]); c = @($j.c[$k..($j.c.Count-1)] | % { R2 $_ }); v = @($j.v[$k..($j.v.Count-1)]) }
+  $k = [Math]::Max(0, $j.t.Count - $BARS); $e = $j.t.Count - 1
+  $indices[$s] = [ordered]@{ t = @($j.t[$k..$e]); o = @($j.o[$k..$e] | % { R2 $_ }); h = @($j.h[$k..$e] | % { R2 $_ }); l = @($j.l[$k..$e] | % { R2 $_ }); c = @($j.c[$k..$e] | % { R2 $_ }); v = @($j.v[$k..$e]) }
 }
 $D = $indices.VNINDEX.t
 $pos = @{}; for ($i = 0; $i -lt $D.Count; $i++) { $pos[[long]$D[$i]] = $i }
