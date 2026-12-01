@@ -73,10 +73,35 @@ select.btn{padding:6px 8px}
 .progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
 
 /* tab bar */
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
-.tabs button{border:0;background:none;padding:10px 14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:flex;align-items:center;gap:6px}
-.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
-.tabs .cnt{font-family:var(--f-num);font-size:.72rem;font-weight:500;background:var(--soft);border-radius:999px;padding:0 7px;color:var(--muted)}
+/* left sidebar */
+.shell{display:grid;grid-template-columns:auto minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;width:236px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px;padding:12px 10px;overflow-x:hidden;overflow-y:auto;transition:width .18s ease;z-index:20}
+.side-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 12px 4px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--f-display);font-weight:700;font-size:1.05rem;white-space:nowrap;min-width:0}
+.brand .mk{width:30px;height:30px;border-radius:8px;background:var(--accent);display:grid;place-items:center;flex:none}
+.iconbtn{border:1px solid var(--line);background:transparent;border-radius:8px;width:32px;height:32px;display:grid;place-items:center;flex:none;color:var(--muted);padding:0}
+.iconbtn:hover{color:var(--ink);background:var(--soft)}
+.iconbtn svg{transition:transform .18s}
+.tabs{display:flex;flex-direction:column;gap:4px;flex:1}
+.navbtn{display:flex;align-items:center;gap:12px;border:0;background:none;padding:10px 12px;border-radius:10px;color:var(--muted);font-weight:500;font-size:.9rem;text-align:left;white-space:nowrap;width:100%;position:relative;cursor:pointer}
+.navbtn svg{flex:none;width:20px;height:20px}
+.navbtn:hover{background:var(--soft);color:var(--ink)}
+.navbtn:disabled{opacity:.55;cursor:default}
+.tabs .navbtn[aria-selected="true"]{background:var(--up-bg);color:var(--up);font-weight:600}
+.navbtn .cnt{margin-left:auto;font-family:var(--f-num);font-size:.72rem;font-weight:500;color:inherit;opacity:.85}
+.navbtn input{margin:0;width:20px;height:16px;flex:none;accent-color:var(--accent)}
+.side-bottom{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:2px}
+.side.collapsed{width:64px}
+.side.collapsed .tx{display:none}
+.side.collapsed .side-top{flex-direction:column;padding-left:2px}
+.side.collapsed .iconbtn svg{transform:rotate(180deg)}
+.side.collapsed .navbtn{justify-content:center;padding:10px 0}
+.side.collapsed .cnt{position:absolute;top:3px;right:5px;font-size:.6rem;background:var(--soft);border-radius:999px;padding:0 4px;margin:0}
+.side.collapsed .cnt.wide{display:none}
+@media (max-width:760px){
+  .shell{grid-template-columns:64px minmax(0,1fr)}
+  .side:not(.collapsed){position:fixed;left:0;top:0;box-shadow:0 0 0 100vmax rgba(5,10,16,.45)}
+}
 
 /* cards and grid */
 .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-items:start}
@@ -179,6 +204,46 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
 .tile .big{font-family:var(--f-num);font-size:1.1rem;font-weight:600}
 .tile .row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;font-size:.7rem;color:var(--muted);font-family:var(--f-num)}
 .tile .row span{white-space:nowrap}
+
+/* sector table */
+.sectbl td,.sectbl th{padding:7px 10px}
+.sectbl tbody tr{cursor:pointer}
+.sectbl .nm{font-weight:600;white-space:nowrap}
+.chg{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.chg:has(.bar){min-width:118px}
+.sectbl .leadc{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.chg .bar{width:52px;height:8px;position:relative;background:var(--soft);border-radius:2px}
+.chg .bar i{position:absolute;top:0;bottom:0;border-radius:2px}
+.chg .bar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
+.mini{display:inline-flex;width:70px;height:6px;border-radius:3px;overflow:hidden;background:var(--soft);vertical-align:middle;margin-right:6px}
+.mini i{display:block;height:100%}
+.sectbl .leadc{color:var(--muted);font-size:.76rem;font-family:var(--f-num)}
+
+/* analysis layout */
+.a-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:18px;align-items:start}
+@media (max-width:1100px){.a-grid{grid-template-columns:1fr}}
+
+/* add-to-watchlist dialog */
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(5,10,16,.55)}
+#dlgForm{display:flex;flex-direction:column;gap:14px;padding:18px 20px}
+.dlg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice label{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.choice label:has(input:checked){border-color:var(--accent);background:var(--soft)}
+.choice b{display:block;font-size:.95rem}
+.choice small{display:block;color:var(--muted);font-size:.76rem;line-height:1.35}
+.buyform{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.buyform label{display:flex;flex-direction:column;gap:5px;font-size:.8rem;font-weight:600}
+.buyform input{width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;font-family:var(--f-num)}
+.dlg-foot{display:flex;justify-content:flex-end;gap:8px}
+.err{color:var(--down);font-size:.84rem;min-height:1.2em}
+.lots{width:100%;font-size:.8rem}
+.lots td,.lots th{padding:4px 6px}
+.xbtn{border:0;background:none;color:var(--down);font-size:.8rem;padding:0 4px}
+.pos-box{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px 14px}
+.pos-box b{display:block;font-family:var(--f-num)}
+.held{font-size:.6rem;font-weight:700;color:var(--accent-ink);background:var(--accent);border-radius:4px;padding:0 4px;margin-left:5px;vertical-align:1px}
 
 /* commentary */
 .stance{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
@@ -287,32 +352,33 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
     <button class="btn primary" type="submit" id="loginBtn">Đăng nhập</button>
   </form>
 </main>
-<div class="wrap" id="app" hidden>
+<div class="shell" id="app" hidden>
+<aside class="side" id="side">
+  <div class="side-top">
+    <span class="brand"><span class="mk" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 32 32"><path d="M5 23l8-9 5 5 9-11" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tx">VietStride</span></span>
+    <button class="iconbtn" type="button" id="collapse" aria-label="Thu gọn menu" aria-expanded="true" title="Thu gọn / mở rộng menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Các mục" aria-orientation="vertical">
+    <button class="navbtn" role="tab" type="button" data-tab="overview" aria-selected="true" title="Tổng quan thị trường"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span class="tx">Tổng quan thị trường</span></button>
+    <button class="navbtn" role="tab" type="button" data-tab="board" aria-selected="false" title="Bảng điện tử"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span class="tx">Bảng điện tử</span></button>
+    <button class="navbtn" role="tab" type="button" data-tab="watch" aria-selected="false" title="Danh sách theo dõi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span class="tx">Danh sách theo dõi</span><span class="cnt" id="starCnt">0</span></button>
+    <button class="navbtn" role="tab" type="button" data-tab="signals" aria-selected="false" title="Bộ lọc tín hiệu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span class="tx">Bộ lọc tín hiệu</span><span class="cnt wide" id="sigCnt">…</span></button>
+    <button class="navbtn" role="tab" type="button" data-tab="screener" aria-selected="false" title="Bộ lọc cổ phiếu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><span class="tx">Bộ lọc cổ phiếu</span></button>
+    <button class="navbtn" role="tab" type="button" data-tab="analysis" aria-selected="false" title="Phân tích mã"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/></svg><span class="tx">Phân tích mã</span></button>
+  </nav>
+  <div class="side-bottom">
+    <button class="navbtn" type="button" id="refresh" title="Cập nhật giá"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v6h-6"/></svg><span class="tx">Cập nhật giá</span></button>
+    <label class="navbtn" title="Tự cập nhật mỗi phút trong giờ giao dịch"><input type="checkbox" id="auto"><span class="tx">Tự cập nhật mỗi phút</span></label>
+    <button class="navbtn" type="button" id="logout" title="Đăng xuất"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H3"/></svg><span class="tx">Đăng xuất</span></button>
+  </div>
+</aside>
+<div class="wrap">
   <header class="top">
     <div>
-      <h1>VietStride <span style="font-weight:500;color:var(--muted);font-size:.95rem">· Sổ tín hiệu chứng khoán</span></h1>
-      <div class="meta">HOSE · HNX · UPCoM — <span id="asof">đang tải…</span> · giá nghìn đồng · nguồn VNDirect, VPS</div>
-    </div>
-    <div class="actions">
-      <label class="label" for="style">Phong cách</label>
-      <select id="style" class="btn">
-        <option value="balanced">Cân bằng</option>
-        <option value="value">Đầu tư giá trị</option>
-        <option value="tech">Kỹ thuật / lướt sóng</option>
-      </select>
-      <label class="auto"><input type="checkbox" id="auto"> Tự cập nhật mỗi phút trong giờ giao dịch</label>
-      <button id="refresh" class="btn primary" type="button">Cập nhật giá</button>
-      <button id="logout" class="btn" type="button">Đăng xuất</button>
+      <h1 id="pageTitle">Tổng quan thị trường</h1>
+      <div class="meta">HOSE · HNX · UPCoM — <span id="asof">đang tải…</span> · giá nghìn đồng</div>
     </div>
   </header>
-
-  <nav class="tabs" role="tablist" aria-label="Các mục">
-    <button role="tab" type="button" data-tab="overview" aria-selected="true">Tổng quan thị trường</button>
-    <button role="tab" type="button" data-tab="board" aria-selected="false">Bảng điện tử</button>
-    <button role="tab" type="button" data-tab="watch" aria-selected="false">Danh sách theo dõi <span class="cnt" id="starCnt">0</span></button>
-    <button role="tab" type="button" data-tab="signals" aria-selected="false">Bộ lọc tín hiệu <span class="cnt" id="sigCnt">…</span></button>
-    <button role="tab" type="button" data-tab="analysis" aria-selected="false">Phân tích mã</button>
-  </nav>
   <div>
     <div class="progress" aria-hidden="true"><i id="prog"></i></div>
     <div class="status" id="status" role="status"></div>
@@ -425,8 +491,8 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
           </div>
         </div>
       </div>
-      <div class="card-b"><div class="tiles" id="sectors"><div class="loading">Đang tính…</div></div></div>
-      <div class="card-f">Thay đổi bình quân theo vốn hóa. Thanh màu: tỷ lệ mã tăng / đứng giá / giảm. Bấm một ngành để mở bộ lọc theo ngành đó.</div>
+      <div class="card-b flush tbl-wrap" id="sectors"><div class="loading">Đang tính…</div></div>
+      <div class="card-f">Thay đổi bình quân theo vốn hóa. Độ rộng: tỷ lệ mã tăng / đứng giá / giảm. Bấm một ngành để mở bộ lọc cổ phiếu theo ngành đó.</div>
     </article>
 
     <article class="card c6">
@@ -587,10 +653,8 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
     </article>
   </section>
 
-  <!-- ===================== PHÂN TÍCH MÃ ===================== -->
-  <section id="tab-analysis" role="tabpanel" aria-label="Phân tích mã" hidden>
-  <div class="main">
-    <section class="panel" aria-label="Bộ lọc cổ phiếu">
+  <!-- ===================== BỘ LỌC CỔ PHIẾU ===================== -->
+  <section id="tab-screener" role="tabpanel" aria-label="Bộ lọc cổ phiếu" class="panel" hidden>
       <div class="panel-head">
         <h2>Bộ lọc cổ phiếu <span class="num" id="count" style="color:var(--muted);font-weight:400;font-size:.85rem"></span></h2>
         <input id="search" class="search" placeholder="Tìm mã hoặc tên" maxlength="40" aria-label="Tìm mã hoặc tên công ty">
@@ -613,25 +677,48 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
           <button type="button" data-f="all" aria-pressed="true">Mọi tín hiệu</button>
           <button type="button" data-f="pos" aria-pressed="false">Tích cực</button>
           <button type="button" data-f="neg" aria-pressed="false">Tiêu cực</button>
-          <button type="button" data-f="star" aria-pressed="false">★ Đã ghim</button>
+          <button type="button" data-f="star" aria-pressed="false">★ Theo dõi</button>
         </div>
+        <label class="auto" for="style">Phong cách
+          <select id="style" class="btn sm">
+            <option value="balanced">Cân bằng</option>
+            <option value="value">Đầu tư giá trị</option>
+            <option value="tech">Kỹ thuật / lướt sóng</option>
+          </select>
+        </label>
       </div>
       <div class="tbl-wrap">
         <table>
           <thead><tr id="thead">
-            <th class="sortable" data-k="code">Mã</th><th class="sortable" data-k="score" aria-sort="descending" style="text-align:left">Tín hiệu</th><th class="sortable" data-k="px">Giá</th><th class="sortable" data-k="d1">±%</th><th class="sortable" data-k="m1">1 tháng</th>
+            <th class="sortable" data-k="code">Mã</th><th class="sortable l" data-k="score" aria-sort="descending">Khuyến nghị</th><th class="sortable l" data-k="critN">Tiêu chí</th><th class="sortable" data-k="px">Giá</th><th class="sortable" data-k="d1">±%</th><th class="sortable" data-k="m1">1 tháng</th>
             <th class="sortable" data-k="rsi">RSI</th><th class="sortable" data-k="pe">P/E</th><th class="sortable" data-k="pb">P/B</th><th class="sortable" data-k="roe">ROE</th><th class="sortable" data-k="gt">GTGD TB20</th>
           </tr></thead>
-          <tbody id="rows"><tr><td colspan="10" class="empty">Đang tải dữ liệu…</td></tr></tbody>
+          <tbody id="rows"><tr><td colspan="11" class="empty">Đang tải dữ liệu…</td></tr></tbody>
         </table>
       </div>
       <div class="pager">
         <span id="pageInfo"></span>
         <span class="actions"><button class="btn" type="button" id="prev">‹ Trước</button><button class="btn" type="button" id="next">Sau ›</button></span>
       </div>
-    </section>
+      <div class="card-f">Bấm vào một mã để mở trang Phân tích mã.</div>
+  </section>
 
-    <section class="panel" aria-label="Phân tích mã">
+  <!-- ===================== PHÂN TÍCH MÃ ===================== -->
+  <section id="tab-analysis" role="tabpanel" aria-label="Phân tích mã" class="panel" hidden>
+      <div class="filters">
+        <form class="addrow" id="aForm">
+          <input id="aSearch" class="search" placeholder="Nhập mã, ví dụ HPG" maxlength="10" aria-label="Mã cần phân tích" list="codeList" autocomplete="off">
+          <button class="btn sm primary" type="submit">Phân tích</button>
+        </form>
+        <span class="chips" id="aRecent"></span>
+        <label class="auto" for="style2" style="margin-left:auto">Phong cách
+          <select id="style2" class="btn sm">
+            <option value="balanced">Cân bằng</option>
+            <option value="value">Đầu tư giá trị</option>
+            <option value="tech">Kỹ thuật / lướt sóng</option>
+          </select>
+        </label>
+      </div>
       <div class="dossier" id="dossier">
         <div class="d-head">
           <div style="min-width:0">
@@ -645,48 +732,75 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
           </div>
         </div>
         <div class="limits" id="dLimits"></div>
-        <div class="verdict"><span class="pill p-wait" id="dPill">Đang tải</span><p id="dWhy"></p></div>
-        <div id="dSigs"></div>
-        <div class="warn" id="dWarn" hidden></div>
-
-        <div>
-          <div class="panel-head" style="padding:0 0 8px;border:0">
-            <div class="legend">
-              <span><i style="background:var(--accent)"></i>MA20</span>
-              <span><i style="background:var(--ref)"></i>MA50</span>
-              <span><i style="background:var(--ceil)"></i>MA200</span>
-              <span><i style="background:var(--muted)"></i>Bollinger 20,2</span>
+        <div class="a-grid">
+          <div style="min-width:0">
+            <div class="panel-head" style="padding:0 0 8px;border:0">
+              <div class="legend">
+                <span><i style="background:var(--accent)"></i>MA20</span>
+                <span><i style="background:var(--ref)"></i>MA50</span>
+                <span><i style="background:var(--ceil)"></i>MA200</span>
+                <span><i style="background:var(--muted)"></i>Bollinger 20,2</span>
+              </div>
+              <div class="seg" id="indSeg" role="group" aria-label="Chỉ báo phụ">
+                <button type="button" data-i="rsi" aria-pressed="true">RSI 14</button>
+                <button type="button" data-i="macd" aria-pressed="false">MACD</button>
+              </div>
             </div>
-            <div class="seg" id="indSeg" role="group" aria-label="Chỉ báo phụ">
-              <button type="button" data-i="rsi" aria-pressed="true">RSI 14</button>
-              <button type="button" data-i="macd" aria-pressed="false">MACD</button>
+            <div id="priceChart"></div><div id="indChart"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+            <div class="verdict"><span class="pill p-wait" id="dPill">Đang tải</span><p id="dWhy"></p></div>
+            <div id="dSigs"></div>
+            <div class="warn" id="dWarn" hidden></div>
+            <div id="dPos"></div>
+            <div>
+              <div class="label" style="margin-bottom:8px">Kế hoạch giá tham khảo</div>
+              <div class="plan" id="dPlan"></div>
+            </div>
+            <div>
+              <div class="label" style="margin-bottom:8px">Chỉ số cơ bản</div>
+              <div class="facts" id="dFacts"></div>
             </div>
           </div>
-          <div id="priceChart"></div><div id="indChart"></div>
-        </div>
-
-        <div>
-          <div class="label" style="margin-bottom:8px">Kế hoạch giá tham khảo</div>
-          <div class="plan" id="dPlan"></div>
         </div>
         <div>
           <div class="label" style="margin-bottom:8px">Chấm điểm theo phương pháp</div>
           <div class="methods" id="dMethods"></div>
         </div>
-        <div>
-          <div class="label" style="margin-bottom:8px">Chỉ số cơ bản</div>
-          <div class="facts" id="dFacts"></div>
-        </div>
       </div>
-    </section>
-  </div>
   </section>
 
   <footer class="foot">
-    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo các phương pháp phổ biến (xu hướng MA, động lượng RSI/MACD, định giá Graham, chất lượng ROE, phá nền Darvas). Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%.</p>
+    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo các phương pháp phổ biến (xu hướng MA, động lượng RSI/MACD, định giá Graham, chất lượng ROE, phá nền Darvas). Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%. Nguồn dữ liệu: VNDirect, bảng điện VPS.</p>
     <p class="note" id="liveNote"></p>
   </footer>
 </div>
+</div>
+
+<dialog id="addDlg" aria-labelledby="dlgTitle">
+  <form method="dialog" id="dlgForm" novalidate>
+    <div class="dlg-head">
+      <div><div class="label" id="dlgSub"></div><h2 id="dlgTitle">Thêm mã</h2></div>
+      <button class="iconbtn" type="button" id="dlgClose" aria-label="Đóng"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="choice" role="radiogroup" aria-label="Bạn muốn làm gì với mã này">
+      <label><input type="radio" name="mode" value="buy"><span><b>Mua</b><small>Ghi giá mua, khối lượng để theo dõi lãi lỗ</small></span></label>
+      <label><input type="radio" name="mode" value="watch" checked><span><b>Theo dõi</b><small>Chỉ đưa vào danh sách theo dõi</small></span></label>
+    </div>
+    <div class="buyform" id="buyForm" hidden>
+      <label>Giá mua (nghìn đồng)<input type="number" id="bPrice" step="0.01" min="0.01" inputmode="decimal"></label>
+      <label>Khối lượng (cổ phiếu)<input type="number" id="bQty" step="100" min="1" inputmode="numeric"></label>
+      <label>Ngày mua<input type="date" id="bDate"></label>
+      <div class="muted" id="bTotal" style="font-size:.82rem;grid-column:1/-1"></div>
+      <div id="bLots" style="grid-column:1/-1"></div>
+    </div>
+    <div class="err" id="dlgErr" role="alert"></div>
+    <div class="dlg-foot">
+      <button class="btn" type="button" id="dlgCancel">Hủy</button>
+      <button class="btn primary" type="submit" id="dlgOk">Thêm vào danh sách</button>
+    </div>
+  </form>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>
