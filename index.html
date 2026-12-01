@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VietStride · Sổ tín hiệu chứng khoán</title>
+<meta name="description" content="Bảng lọc và phân tích 1.500+ cổ phiếu HOSE, HNX, UPCoM, chấm điểm theo 5 phương pháp đầu tư.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f4f7a'/%3E%3Cpath d='M6 22l7-8 5 5 8-10' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+/* Layout: 3 index cards on top, then screener (left) + ticker dossier (right); stacks on phones */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --ink:#14202e; --muted:#5b6878; --line:#d8dee6; --soft:#e5eaf0;
+  --accent:#1f4f7a; --accent-ink:#ffffff;
+  --up:#0d8a4f; --down:#c8372d; --ref:#b7800a; --ceil:#8a3fb8; --floor:#1a7fb5;
+  --up-bg:#dff3e8; --down-bg:#fbe3e0; --ref-bg:#f8eed2;
+  --f-display:"Be Vietnam Pro",system-ui,sans-serif; --f-body:"Be Vietnam Pro",system-ui,sans-serif;
+  --f-num:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f151c; --panel:#161e27; --ink:#e3e9f0; --muted:#8d9aaa; --line:#26313d; --soft:#1d2731;
+  --accent:#7fb2e0; --accent-ink:#0f151c;
+  --up:#3ccf86; --down:#ff6b5e; --ref:#e8b53c; --ceil:#c58af0; --floor:#5cb8ea;
+  --up-bg:#123726; --down-bg:#3d1a17; --ref-bg:#3a2f12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f151c; --panel:#161e27; --ink:#e3e9f0; --muted:#8d9aaa; --line:#26313d; --soft:#1d2731;
+  --accent:#7fb2e0; --accent-ink:#0f151c;
+  --up:#3ccf86; --down:#ff6b5e; --ref:#e8b53c; --ceil:#c58af0; --floor:#5cb8ea;
+  --up-bg:#123726; --down-bg:#3d1a17; --ref-bg:#3a2f12; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5}
+[hidden]{display:none!important}
+.auto{display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted)}
+.wrap{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;display:flex;flex-direction:column;gap:16px}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--ref)}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+h1{font-size:1.35rem;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1rem;font-weight:600}
+.label{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.top .meta{color:var(--muted);font-size:.85rem}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;font-weight:500}
+select.btn{padding:6px 8px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.55;cursor:default}
+.status{font-size:.82rem;color:var(--muted);min-height:1.2em}
+.progress{height:3px;background:var(--soft);border-radius:2px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+
+/* index cards */
+.indices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.1fr);gap:12px}
+@media (max-width:1020px){.indices{grid-template-columns:repeat(3,minmax(0,1fr))}.breadth-card{grid-column:1/-1}}
+@media (max-width:620px){.indices{grid-template-columns:1fr}}
+.icard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.icard .v{font-size:1.45rem;font-weight:600;line-height:1.15}
+.icard .ch{font-size:.85rem}
+.icard canvas{width:100%;height:40px;display:block;min-width:0;margin-top:4px}
+.breadth{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 12px;margin-top:4px}
+.breadth div{display:flex;flex-direction:column}
+.breadth b{font-family:var(--f-num);font-size:1.05rem}
+
+.main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1100px){.main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:0}
+.panel-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:5px 10px;font-size:.82rem;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.search{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;width:170px}
+
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;text-align:right;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+th:first-child,td:first-child{text-align:left}
+th[aria-sort="descending"]::after{content:" ↓"}th[aria-sort="ascending"]::after{content:" ↑"}
+td{padding:7px 8px;border-bottom:1px solid var(--soft);text-align:right;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--soft)}
+tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 var(--accent)}
+.sym{font-weight:700;font-family:var(--f-num)}
+.sect{display:block;font-size:.7rem;color:var(--muted);font-weight:400;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.floor-tag{font-size:.62rem;font-weight:600;letter-spacing:.04em;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:5px;vertical-align:1px}
+.star{border:0;background:transparent;color:var(--muted);padding:0 4px 0 0;font-size:1rem;line-height:1}
+.star[aria-pressed="true"]{color:var(--ref)}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.74rem;font-weight:600;white-space:nowrap}
+.p-buy{background:var(--up-bg);color:var(--up)}
+.p-acc{background:var(--up-bg);color:var(--up);opacity:.85}
+.p-hold{background:var(--ref-bg);color:var(--ref)}
+.p-red{background:var(--down-bg);color:var(--down);opacity:.85}
+.p-sell{background:var(--down-bg);color:var(--down)}
+.p-wait{background:var(--soft);color:var(--muted)}
+.scorebar{display:inline-block;width:40px;height:6px;border-radius:3px;background:var(--soft);vertical-align:middle;position:relative;margin-right:6px}
+.scorebar i{position:absolute;top:0;bottom:0;border-radius:3px}
+.scorebar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
+.pager{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;font-size:.82rem;color:var(--muted);flex-wrap:wrap}
+
+.dossier{padding:16px;display:flex;flex-direction:column;gap:16px}
+.d-head{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
+.d-name{color:var(--muted);font-size:.9rem}
+.d-price{font-size:2rem;font-weight:600;line-height:1}
+.limits{display:flex;gap:14px;font-size:.8rem;flex-wrap:wrap}
+.limits span b{font-family:var(--f-num);font-weight:600}
+.verdict{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:var(--soft)}
+.verdict .pill{font-size:.95rem;padding:5px 14px}
+.verdict p{margin:0;flex:1 1 260px;min-width:0;font-size:.88rem}
+.warn{font-size:.8rem;color:var(--ref)}
+#priceChart{height:320px}
+#indChart{height:110px;margin-top:4px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.75rem;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.methods{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.method{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.method-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.method h3{font-size:.88rem;font-weight:600}
+.method ul{margin:0;padding-left:16px;font-size:.8rem;color:var(--muted)}
+.method .w{font-size:.7rem;color:var(--muted)}
+.plan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.plan{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.plan div{border-top:2px solid var(--line);padding-top:6px}
+.plan b{display:block;font-family:var(--f-num);font-size:1.02rem}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px 14px}
+.facts b{display:block;font-family:var(--f-num);font-size:.96rem;font-weight:500}
+.note{font-size:.78rem;color:var(--muted);line-height:1.55;max-width:95ch;margin:0 0 6px}
+.foot{border-top:1px solid var(--line);padding-top:14px}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>VietStride <span style="font-weight:500;color:var(--muted);font-size:.95rem">· Sổ tín hiệu chứng khoán</span></h1>
+      <div class="meta">HOSE · HNX · UPCoM — <span id="asof">đang tải…</span> · giá nghìn đồng · nguồn VNDirect</div>
+    </div>
+    <div class="actions">
+      <label class="label" for="style">Phong cách</label>
+      <select id="style" class="btn">
+        <option value="balanced">Cân bằng</option>
+        <option value="value">Đầu tư giá trị</option>
+        <option value="tech">Kỹ thuật / lướt sóng</option>
+      </select>
+      <label class="auto"><input type="checkbox" id="auto"> Tự cập nhật mỗi phút trong giờ giao dịch</label>
+      <button id="refresh" class="btn primary" type="button">Cập nhật giá</button>
+    </div>
+  </header>
+  <div>
+    <div class="progress" aria-hidden="true"><i id="prog"></i></div>
+    <div class="status" id="status" role="status"></div>
+  </div>
+
+  <section class="indices" aria-label="Chỉ số thị trường">
+    <div class="icard" data-idx="VNINDEX"><span class="label">VN-Index</span><span class="v num">—</span><span class="ch num"></span><canvas></canvas></div>
+    <div class="icard" data-idx="HNX"><span class="label">HNX-Index</span><span class="v num">—</span><span class="ch num"></span><canvas></canvas></div>
+    <div class="icard" data-idx="UPCOM"><span class="label">UPCoM-Index</span><span class="v num">—</span><span class="ch num"></span><canvas></canvas></div>
+    <div class="icard breadth-card"><span class="label">Độ rộng toàn thị trường</span><div class="breadth" id="breadth"></div></div>
+  </section>
+
+  <div class="main">
+    <section class="panel" aria-label="Bộ lọc cổ phiếu">
+      <div class="panel-head">
+        <h2>Bộ lọc cổ phiếu <span class="num" id="count" style="color:var(--muted);font-weight:400;font-size:.85rem"></span></h2>
+        <input id="search" class="search" placeholder="Tìm mã hoặc tên" maxlength="40" aria-label="Tìm mã hoặc tên công ty">
+      </div>
+      <div class="filters">
+        <div class="seg" id="floorSeg" role="group" aria-label="Sàn">
+          <button type="button" data-v="all" aria-pressed="true">Cả 3 sàn</button>
+          <button type="button" data-v="HOSE" aria-pressed="false">HOSE</button>
+          <button type="button" data-v="HNX" aria-pressed="false">HNX</button>
+          <button type="button" data-v="UPCOM" aria-pressed="false">UPCoM</button>
+        </div>
+        <select id="industry" class="btn" aria-label="Ngành"><option value="">Mọi ngành</option></select>
+        <select id="liq" class="btn" aria-label="Thanh khoản">
+          <option value="0">Mọi thanh khoản</option>
+          <option value="1" selected>GTGD ≥ 1 tỷ/phiên</option>
+          <option value="10">GTGD ≥ 10 tỷ/phiên</option>
+          <option value="50">GTGD ≥ 50 tỷ/phiên</option>
+        </select>
+        <div class="seg" id="filter" role="group" aria-label="Lọc tín hiệu">
+          <button type="button" data-f="all" aria-pressed="true">Mọi tín hiệu</button>
+          <button type="button" data-f="pos" aria-pressed="false">Tích cực</button>
+          <button type="button" data-f="neg" aria-pressed="false">Tiêu cực</button>
+          <button type="button" data-f="star" aria-pressed="false">★ Đã ghim</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr id="thead">
+            <th data-k="code">Mã</th><th data-k="score" aria-sort="descending" style="text-align:left">Tín hiệu</th><th data-k="px">Giá</th><th data-k="d1">±%</th><th data-k="m1">1 tháng</th>
+            <th data-k="rsi">RSI</th><th data-k="pe">P/E</th><th data-k="pb">P/B</th><th data-k="roe">ROE</th><th data-k="gt">GTGD TB20</th>
+          </tr></thead>
+          <tbody id="rows"><tr><td colspan="10" class="empty">Đang tải dữ liệu…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <span id="pageInfo"></span>
+        <span class="actions"><button class="btn" type="button" id="prev">‹ Trước</button><button class="btn" type="button" id="next">Sau ›</button></span>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Phân tích mã">
+      <div class="dossier" id="dossier">
+        <div class="d-head">
+          <div style="min-width:0">
+            <div class="label" id="dSect">—</div>
+            <h2 style="font-size:1.6rem" class="num"><span id="dSym">—</span> <button class="star" id="dStar" type="button" aria-pressed="false" aria-label="Ghim mã này">★</button></h2>
+            <div class="d-name" id="dName"></div>
+          </div>
+          <div style="text-align:right">
+            <div class="d-price num" id="dPrice">—</div>
+            <div class="num" id="dChg"></div>
+          </div>
+        </div>
+        <div class="limits" id="dLimits"></div>
+        <div class="verdict"><span class="pill p-wait" id="dPill">Đang tải</span><p id="dWhy"></p></div>
+        <div class="warn" id="dWarn" hidden></div>
+
+        <div>
+          <div class="panel-head" style="padding:0 0 8px;border:0">
+            <div class="legend">
+              <span><i style="background:var(--accent)"></i>MA20</span>
+              <span><i style="background:var(--ref)"></i>MA50</span>
+              <span><i style="background:var(--ceil)"></i>MA200</span>
+              <span><i style="background:var(--muted)"></i>Bollinger 20,2</span>
+            </div>
+            <div class="seg" id="indSeg" role="group" aria-label="Chỉ báo phụ">
+              <button type="button" data-i="rsi" aria-pressed="true">RSI 14</button>
+              <button type="button" data-i="macd" aria-pressed="false">MACD</button>
+            </div>
+          </div>
+          <div id="priceChart"></div><div id="indChart"></div>
+        </div>
+
+        <div>
+          <div class="label" style="margin-bottom:8px">Kế hoạch giá tham khảo</div>
+          <div class="plan" id="dPlan"></div>
+        </div>
+        <div>
+          <div class="label" style="margin-bottom:8px">Chấm điểm theo phương pháp</div>
+          <div class="methods" id="dMethods"></div>
+        </div>
+        <div>
+          <div class="label" style="margin-bottom:8px">Chỉ số cơ bản</div>
+          <div class="facts" id="dFacts"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="foot">
+    <p class="note">Tín hiệu được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo các phương pháp phổ biến (xu hướng MA, động lượng RSI/MACD, định giá Graham, chất lượng ROE, phá nền Darvas). Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%. Mã có giá trị giao dịch thấp cho tín hiệu kỹ thuật kém tin cậy, nên bộ lọc mặc định chỉ hiện mã có GTGD bình quân 20 phiên từ 1 tỷ đồng.</p>
+    <p class="note" id="liveNote"></p>
+  </footer>
+</div>
+
+<script>
+(() => {
+"use strict";
+const STYLES = {
+  balanced:{trend:1,mom:1,value:1,quality:1,breakout:1},
+  value:{trend:.5,mom:.5,value:2,quality:2,breakout:0},
+  tech:{trend:2,mom:1.5,value:0,quality:0,breakout:2}
+};
+const BAND_PCT = {HOSE:.07, HNX:.10, UPCOM:.15};
+const LS = "hose-signal-book-v2";
+const PAGE = 50;
+const $ = id => document.getElementById(id);
+const ls = { get(k,d){ try{ const v=localStorage.getItem(LS+":"+k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(LS+":"+k,JSON.stringify(v)); }catch(e){} } };
+
+let U=null, D=[], SER={}, INFO={}, A={}, BAND={}, bandDate=null;
+let selected = ls.get("sel","FPT"), sortKey="score", sortDir=-1, sig="all", floorF="all", page=0, indMode="rsi";
+let style = ls.get("style","balanced"); if(!STYLES[style]) style="balanced";
+let stars = new Set(ls.get("stars",[]));
+$("style").value=style;
+
+/* ---------- format ---------- */
+const nf=(d)=>new Intl.NumberFormat("vi-VN",{minimumFractionDigits:d,maximumFractionDigits:d});
+const f2=nf(2), f1=nf(1), f0=nf(0);
+const pct=(x,d=2)=>(x>0?"+":"")+nf(d).format(x*100)+"%";
+const cls=x=>x>0.00001?"up":x<-0.00001?"down":"flat";
+const vol=v=>v>=1e6?f2.format(v/1e6)+" tr":f0.format(v);
+const big=v=>v>=1e12?f1.format(v/1e12)+" nghìn tỷ":f0.format(v/1e9)+" tỷ";
+const ty=v=>v>=1e9?f1.format(v/1e9)+" tỷ":f0.format(v/1e6)+" tr";
+const dstr=t=>new Date(t*1000).toLocaleDateString("vi-VN",{timeZone:"UTC",day:"2-digit",month:"2-digit",year:"numeric"});
+const iso=t=>new Date(t*1000).toISOString().slice(0,10);
+function el(tag,attrs,...kids){const e=document.createElement(tag);if(attrs)for(const k in attrs){if(k==="class")e.className=attrs[k];else if(k==="text")e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}for(const k of kids)if(k!=null)e.append(k);return e;}
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+
+/* ---------- indicators ---------- */
+function sma(a,n){const o=new Array(a.length).fill(null);let s=0;for(let i=0;i<a.length;i++){s+=a[i];if(i>=n)s-=a[i-n];if(i>=n-1)o[i]=s/n;}return o;}
+function ema(a,n){const o=new Array(a.length).fill(null);const k=2/(n+1);let p=null;for(let i=0;i<a.length;i++){if(a[i]==null)continue;p=p==null?a[i]:a[i]*k+p*(1-k);o[i]=p;}return o;}
+function rsi(c,n=14){const o=new Array(c.length).fill(null);let g=0,l=0;for(let i=1;i<c.length;i++){const d=c[i]-c[i-1];const up=Math.max(d,0),dn=Math.max(-d,0);if(i<=n){g+=up;l+=dn;if(i===n){g/=n;l/=n;o[i]=l===0?100:100-100/(1+g/l);}}else{g=(g*(n-1)+up)/n;l=(l*(n-1)+dn)/n;o[i]=l===0?100:100-100/(1+g/l);}}return o;}
+function macd(c){const e12=ema(c,12),e26=ema(c,26);const m=c.map((_,i)=>i>=25?e12[i]-e26[i]:null);const sg=new Array(c.length).fill(null);let p=null;for(let i=25;i<c.length;i++){p=p==null?m[i]:m[i]*.2+p*.8;if(i>=33)sg[i]=p;}return{m,sig:sg,h:m.map((x,i)=>x!=null&&sg[i]!=null?x-sg[i]:null)};}
+function stdev(a,n,mean){const o=new Array(a.length).fill(null);for(let i=n-1;i<a.length;i++){let s=0;for(let j=i-n+1;j<=i;j++)s+=(a[j]-mean[i])**2;o[i]=Math.sqrt(s/n);}return o;}
+function atr(h,l,c,n=14){const tr=c.map((_,i)=>i===0?h[0]-l[0]:Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));const o=new Array(c.length).fill(null);let p=null;for(let i=n-1;i<c.length;i++){p=i===n-1?tr.slice(0,n).reduce((a,b)=>a+b,0)/n:(p*(n-1)+tr[i])/n;o[i]=p;}return o;}
+const maxOf=(a,s,e)=>{let m=-Infinity;for(let i=Math.max(0,s);i<e;i++)if(a[i]>m)m=a[i];return m;};
+const minOf=(a,s,e)=>{let m=Infinity;for(let i=Math.max(0,s);i<e;i++)if(a[i]<m)m=a[i];return m;};
+
+function tick(p,floor){ if(floor!=="HOSE") return 0.1; return p<10?0.01:p<50?0.05:0.1; }
+function limits(code,ref){
+  const inf=INFO[code], s=SER[code];
+  if(BAND[code] && bandDate===D[D.length-1]) return {ref:BAND[code][0],ceil:BAND[code][1],flo:BAND[code][2]};
+  const p=BAND_PCT[inf.f]||.07, t1=tick(ref*(1+p),inf.f), t2=tick(ref*(1-p),inf.f);
+  return {ref, ceil:Math.floor(ref*(1+p)/t1+1e-9)*t1, flo:Math.ceil(ref*(1-p)/t2-1e-9)*t2};
+}
+
+/* ---------- analysis ---------- */
+function analyse(code, full){
+  const s=SER[code], inf=INFO[code], f=inf.fu||{};
+  const c=s.c, h=s.h, l=s.l, v=s.v, n=c.length, i=n-1;
+  if(n<2) return null;
+  const px=c[i], prev=c[i-1];
+  let gt=0,k=0; for(let q=Math.max(0,n-20);q<n;q++){gt+=c[q]*v[q]*1000;k++;} gt/=k||1;
+  const pbLive = f.pb!=null && inf.fpx ? f.pb*px/inf.fpx : f.pb;
+  const eps=f.eps, peLive = eps>0? px*1000/eps : null;
+  const bv=(pbLive&&pbLive>0)?px/pbLive:null;
+  const graham=(eps>0&&bv>0)?Math.sqrt(22.5*(eps/1000)*bv):null;
+  const base={code,px,prev,d1:prev?px/prev-1:0,m1:n>21&&c[i-21]?px/c[i-21]-1:null,pe:peLive,pb:pbLive,roe:f.roe,eps,bv,graham,gt,v:v[i],
+    mcap:f.mcap&&inf.fpx?f.mcap*px/inf.fpx:f.mcap};
+  if(n<30){ return Object.assign(base,{rsi:null,score:null,methods:[],short:true}); }
+  const ma20=sma(c,20), ma50=sma(c,50), ma200=sma(c,200), r=rsi(c), md=macd(c), at=atr(h,l,c), av20=sma(v,20);
+  const R=r[i], H=md.h[i], Hp=md.h[i-1];
+  const hi52=maxOf(h,n-250,n), lo52=minOf(l,n-250,n);
+  const methods=[];
+  { let sc=0; const pts=[]; const m50=ma50[i], m200=ma200[i];
+    if(m50!=null){ if(px>m50){sc++;pts.push("Giá trên MA50 ("+f2.format(m50)+")");} else {sc--;pts.push("Giá dưới MA50 ("+f2.format(m50)+")");} }
+    if(m200!=null&&m50!=null){ if(m50>m200){sc++;pts.push("MA50 trên MA200: xu hướng dài hạn tăng");} else {sc--;pts.push("MA50 dưới MA200: xu hướng dài hạn giảm");}
+      for(let q=Math.max(1,i-10);q<=i;q++){ if(ma200[q-1]!=null){ if(ma50[q-1]<=ma200[q-1]&&ma50[q]>ma200[q]) pts.push("Giao cắt vàng trong 10 phiên gần đây"); if(ma50[q-1]>=ma200[q-1]&&ma50[q]<ma200[q]) pts.push("Giao cắt tử thần trong 10 phiên gần đây"); } } }
+    else pts.push("Chưa đủ 200 phiên để tính MA200");
+    methods.push({k:"trend",name:"Xu hướng (đường MA)",score:sc,pts}); }
+  { let sc=0; const pts=[];
+    if(R<30){sc++;pts.push("RSI "+f1.format(R)+": vùng quá bán, dễ hồi kỹ thuật");}
+    else if(R>70){sc--;pts.push("RSI "+f1.format(R)+": vùng quá mua, rủi ro điều chỉnh");}
+    else pts.push("RSI "+f1.format(R)+": trung tính");
+    if(H!=null&&Hp!=null){ if(H>0&&H>=Hp){sc++;pts.push("MACD trên đường tín hiệu và đang mở rộng");} else if(H<0&&H<=Hp){sc--;pts.push("MACD dưới đường tín hiệu và đang xấu đi");} else pts.push(H>0?"MACD dương nhưng động lượng chậm lại":"MACD âm nhưng đà giảm đang thu hẹp"); }
+    methods.push({k:"mom",name:"Động lượng (RSI, MACD)",score:sc,pts}); }
+  { let sc=0; const pts=[];
+    if(graham){ const mos=graham/px-1; sc=mos>=.3?2:mos>=0?1:mos>=-.3?0:-1; pts.push("Giá trị Graham ≈ "+f2.format(graham)+" (biên an toàn "+pct(mos,0)+")"); }
+    else { sc=-1; pts.push("EPS âm hoặc thiếu dữ liệu: không áp dụng công thức Graham"); }
+    if(peLive!=null){ pts.push("P/E "+f1.format(peLive)+(peLive<10?": rẻ so với thị trường":peLive>20?": đắt":": hợp lý")); if(peLive>25) sc=Math.max(-2,sc-1); }
+    if(pbLive!=null) pts.push("P/B "+f2.format(pbLive));
+    methods.push({k:"value",name:"Định giá (Benjamin Graham)",score:sc,pts}); }
+  { let sc=0; const pts=[];
+    if(f.roe!=null){ sc=f.roe>=.2?2:f.roe>=.15?1:f.roe>=.1?0:-1; pts.push("ROE "+f1.format(f.roe*100)+"% (ngưỡng tốt ≥ 15%)"); } else pts.push("Thiếu dữ liệu ROE");
+    if(f.roa!=null) pts.push("ROA "+f1.format(f.roa*100)+"%");
+    if(f.fsDate) pts.push("Theo BCTC đến "+f.fsDate.split("-").reverse().join("/"));
+    methods.push({k:"quality",name:"Chất lượng doanh nghiệp",score:sc,pts}); }
+  { let sc=0; const pts=[]; const boxHi=maxOf(h,i-20,i), boxLo=minOf(l,i-20,i), vr=av20[i-1]?v[i]/av20[i-1]:1;
+    pts.push("Hộp 20 phiên: "+f2.format(boxLo)+" – "+f2.format(boxHi));
+    if(px>boxHi&&vr>=1.5){sc=2;pts.push("Vượt đỉnh hộp với khối lượng gấp "+f1.format(vr)+" lần trung bình");}
+    else if(px>boxHi){sc=1;pts.push("Vượt đỉnh hộp nhưng khối lượng chưa xác nhận");}
+    else if(px<boxLo){sc=-2;pts.push("Thủng đáy hộp: tín hiệu thoát hàng");}
+    else if(px>=hi52*.95){sc=1;pts.push("Giá cách đỉnh 52 tuần chưa tới 5%");}
+    else pts.push("Giá đang tích lũy trong hộp");
+    pts.push("Khối lượng phiên / TB20: "+f1.format(vr)+"×");
+    methods.push({k:"breakout",name:"Phá nền (Darvas)",score:sc,pts}); }
+  const W=STYLES[style]; let num=0,den=0;
+  for(const m of methods){m.w=W[m.k];num+=m.w*m.score;den+=m.w*2;}
+  const A_=at[i]||px*.02, support=minOf(l,i-19,n), resist=maxOf(h,i-19,n);
+  const out=Object.assign(base,{rsi:R,score:den?num/den:0,methods,hi52,lo52,atr:A_,support,resist,stop:px-2*A_,target:Math.max(resist,px+3*A_),av20:av20[i]});
+  if(full) out.ind={ma20,ma50,ma200,rsi:r,macd:md,sd:stdev(c,20,ma20)};
+  return out;
+}
+function verdict(s){ if(s==null) return ["Chưa đủ dữ liệu","p-wait"]; if(s>=.35) return ["Mua","p-buy"]; if(s>=.12) return ["Tích lũy","p-acc"]; if(s>-.12) return ["Trung lập","p-hold"]; if(s>-.35) return ["Giảm tỷ trọng","p-red"]; return ["Bán","p-sell"]; }
+
+/* ---------- data plumbing ---------- */
+function pad(code){ // forward-fill a series to the shared calendar D
+  const s=SER[code]; const need=D.length-s.s;
+  while(s.c.length<need){ const x=s.c[s.c.length-1]; s.o.push(x);s.h.push(x);s.l.push(x);s.c.push(x);s.v.push(0); }
+}
+function addDate(t){ if(D.includes(t)) return; if(t<D[D.length-1]) return; D.push(t); for(const k in SER) pad(k); }
+function setBar(code,t,bar){ const s=SER[code]; if(!s) return; const p=D.indexOf(t)-s.s; if(p<0) return; pad(code); ["o","h","l","c","v"].forEach((f,q)=>s[f][p]=bar[q]); }
+let delta=ls.get("delta",null); // {days:{t:{code:[o,h,l,c,v]}}, band:{}, bandDate, idx:{}, updated}
+function applyDeltaTo(code){ if(!delta) return; for(const t in delta.days){ const b=delta.days[t][code]; if(b) setBar(code,+t,b); } }
+
+/* ---------- index cards ---------- */
+function renderIndices(){
+  document.querySelectorAll(".icard[data-idx]").forEach(card=>{
+    const s=U.indices[card.dataset.idx]; if(!s) return;
+    const c=s.c,n=c.length,px=c[n-1],d=px-c[n-2];
+    card.querySelector(".v").textContent=f2.format(px);
+    const ch=card.querySelector(".ch"); ch.textContent=(d>0?"+":"")+f2.format(d)+" ("+pct(d/c[n-2])+")"; ch.className="ch num "+cls(d);
+    drawSpark(card.querySelector("canvas"),c.slice(-125));
+  });
+}
+function drawSpark(cv,a){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight; if(!w) return;
+  cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext("2d");g.scale(dpr,dpr);g.clearRect(0,0,w,h);
+  const mn=Math.min(...a),mx=Math.max(...a),pad=4,X=i=>i/(a.length-1)*(w-6),Y=v=>pad+(1-(v-mn)/(mx-mn||1))*(h-2*pad);
+  const col=a[a.length-1]>=a[0]?css("--up"):css("--down");
+  g.beginPath();a.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.strokeStyle=col;g.lineWidth=1.5;g.stroke();
+  g.lineTo(X(a.length-1),h);g.lineTo(0,h);g.closePath();g.globalAlpha=.12;g.fillStyle=col;g.fill();g.globalAlpha=1;
+  g.beginPath();g.arc(X(a.length-1),Y(a[a.length-1]),2.5,0,7);g.fillStyle=col;g.fill();
+}
+function renderBreadth(){
+  const all=Object.values(A); const up=all.filter(r=>r.d1>0).length, dn=all.filter(r=>r.d1<0).length, fl=all.length-up-dn;
+  const pos=all.filter(r=>r.score>=.12).length, neg=all.filter(r=>r.score!=null&&r.score<=-.12).length;
+  const ceil=all.filter(r=>{const L=limits(r.code,r.prev);return r.px>=L.ceil-1e-6;}).length, flo=all.filter(r=>{const L=limits(r.code,r.prev);return r.px<=L.flo+1e-6;}).length;
+  const cell=(k,v,c)=>el("div",null,el("span",{class:"label",text:k}),el("b",{class:c||"",text:v}));
+  $("breadth").replaceChildren(cell("Tăng",f0.format(up),"up"),cell("Đứng giá",f0.format(fl),"flat"),cell("Giảm",f0.format(dn),"down"),
+    cell("Trần / Sàn",ceil+" / "+flo),cell("Tín hiệu tích cực",f0.format(pos),"up"),cell("Tín hiệu tiêu cực",f0.format(neg),"down"));
+}
+
+/* ---------- screener ---------- */
+const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").toLowerCase();
+function filtered(){
+  const q=norm($("search").value.trim()), ind=$("industry").value, liq=+$("liq").value*1e9;
+  const out=[];
+  for(const code in INFO){
+    const inf=INFO[code], r=A[code];
+    if(q){ if(!(norm(code).startsWith(q)||inf.nn.includes(q))) continue; }
+    if(floorF!=="all"&&inf.f!==floorF) continue;
+    if(ind&&inf.i!==ind) continue;
+    if(sig==="star"){ if(!stars.has(code)) continue; }
+    else {
+      if(!r) { if(sig!=="all"||liq) continue; }
+      else {
+        if(!q && liq && r.gt<liq) continue;
+        if(sig==="pos"&&!(r.score>=.12)) continue;
+        if(sig==="neg"&&!(r.score!=null&&r.score<=-.12)) continue;
+      }
+    }
+    out.push(code);
+  }
+  const val=(code)=>{ if(sortKey==="code") return code; const r=A[code]; return r?r[sortKey]:null; };
+  out.sort((a,b)=>{ if(sortKey==="code") return sortDir*a.localeCompare(b); const x=val(a),y=val(b); if(x==null&&y==null) return a.localeCompare(b); if(x==null) return 1; if(y==null) return -1; return sortDir*(x-y); });
+  return out;
+}
+function renderRows(){
+  const list=filtered(), pages=Math.max(1,Math.ceil(list.length/PAGE)); if(page>=pages) page=pages-1;
+  $("count").textContent="· "+f0.format(list.length)+" mã";
+  $("pageInfo").textContent="Trang "+(page+1)+"/"+pages;
+  $("prev").disabled=page===0; $("next").disabled=page>=pages-1;
+  const tb=$("rows"); tb.replaceChildren();
+  if(!list.length) tb.append(el("tr",null,el("td",{colspan:"10",class:"empty",text:"Không có mã phù hợp với bộ lọc."})));
+  for(const code of list.slice(page*PAGE,(page+1)*PAGE)){
+    const r=A[code], inf=INFO[code];
+    const st=el("button",{class:"star",type:"button","aria-pressed":String(stars.has(code)),"aria-label":"Ghim "+code,"data-star":code,text:"★"});
+    const first=el("td",null,st,el("span",{class:"sym",text:code}),el("span",{class:"floor-tag",text:inf.f==="UPCOM"?"UPC":inf.f}),el("span",{class:"sect",text:inf.i||inf.n}));
+    if(!r){ tb.append(el("tr",{"data-s":code,tabindex:"0","aria-selected":String(code===selected)},first,el("td",{colspan:"9",style:"text-align:left;color:var(--muted)",text:"Đang tải…"}))); continue; }
+    const [vt,vc]=verdict(r.score);
+    const bar=el("span",{class:"scorebar"}); if(r.score!=null){ const fl=el("i"); fl.style.cssText=(r.score>=0?"left:50%;":"right:50%;")+"width:"+Math.abs(r.score)*50+"%;background:var("+(r.score>=0?"--up":"--down")+")"; bar.append(fl); }
+    tb.append(el("tr",{"aria-selected":String(code===selected),tabindex:"0","data-s":code},
+      first,
+      el("td",{style:"text-align:left"},bar,el("span",{class:"pill "+vc,text:vt})),
+      el("td",{class:"num "+cls(r.d1),text:f2.format(r.px)}),
+      el("td",{class:"num "+cls(r.d1),text:pct(r.d1)}),
+      el("td",{class:"num "+cls(r.m1||0),text:r.m1==null?"—":pct(r.m1,1)}),
+      el("td",{class:"num",text:r.rsi==null?"—":f0.format(r.rsi)}),
+      el("td",{class:"num",text:r.pe==null?"—":f1.format(r.pe)}),
+      el("td",{class:"num",text:r.pb==null?"—":f2.format(r.pb)}),
+      el("td",{class:"num",text:r.roe==null?"—":f1.format(r.roe*100)+"%"}),
+      el("td",{class:"num",text:ty(r.gt)})));
+  }
+  document.querySelectorAll("#thead th").forEach(th=>{ if(th.dataset.k===sortKey) th.setAttribute("aria-sort",sortDir<0?"descending":"ascending"); else th.removeAttribute("aria-sort"); });
+}
+
+/* ---------- dossier ---------- */
+let pChart=null,iChart=null,ser={};
+function chartOpts(){ return {autoSize:true,layout:{background:{type:"solid",color:"transparent"},textColor:css("--muted"),fontFamily:css("--f-num"),fontSize:11},
+  grid:{vertLines:{color:css("--soft")},horzLines:{color:css("--soft")}},rightPriceScale:{borderColor:css("--line")},timeScale:{borderColor:css("--line")},crosshair:{mode:0},
+  localization:{locale:"vi-VN",dateFormat:"dd/MM/yyyy"}}; }
+function buildCharts(){
+  if(!window.LightweightCharts){ $("priceChart").textContent="Không tải được thư viện biểu đồ."; return; }
+  const LC=window.LightweightCharts; if(pChart){pChart.remove();iChart.remove();}
+  pChart=LC.createChart($("priceChart"),chartOpts()); iChart=LC.createChart($("indChart"),chartOpts());
+  ser.candle=pChart.addCandlestickSeries({upColor:css("--up"),downColor:css("--down"),wickUpColor:css("--up"),wickDownColor:css("--down"),borderVisible:false});
+  ser.vol=pChart.addHistogramSeries({priceScaleId:"vol",priceFormat:{type:"volume"},lastValueVisible:false,priceLineVisible:false});
+  pChart.priceScale("vol").applyOptions({scaleMargins:{top:.82,bottom:0}});
+  const line=(col,w=1.5,dash=0)=>pChart.addLineSeries({color:col,lineWidth:w,lineStyle:dash,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false});
+  ser.ma20=line(css("--accent"));ser.ma50=line(css("--ref"));ser.ma200=line(css("--ceil"));ser.bbU=line(css("--muted"),1,2);ser.bbL=line(css("--muted"),1,2);
+  ser.ind1=iChart.addLineSeries({color:css("--accent"),lineWidth:1.5,priceLineVisible:false});
+  ser.ind2=iChart.addLineSeries({color:css("--ref"),lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+  ser.hist=iChart.addHistogramSeries({priceLineVisible:false,lastValueVisible:false});
+  let sy=false;
+  pChart.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(sy||!r)return;sy=true;iChart.timeScale().setVisibleLogicalRange(r);sy=false;});
+  iChart.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(sy||!r)return;sy=true;pChart.timeScale().setVisibleLogicalRange(r);sy=false;});
+}
+function fillCharts(a){
+  if(!pChart) return;
+  const s=SER[a.code], T=D.slice(s.s, s.s+s.c.length), up=css("--up"), dn=css("--down");
+  const pts=arr=>arr.map((v,i)=>v==null?{time:T[i]}:{time:T[i],value:v}), blank=T.map(t=>({time:t}));
+  ser.candle.setData(T.map((t,i)=>({time:t,open:s.o[i],high:s.h[i],low:s.l[i],close:s.c[i]})));
+  ser.vol.setData(T.map((t,i)=>({time:t,value:s.v[i],color:(s.c[i]>=s.o[i]?up:dn)+"55"})));
+  if(a.ind){
+    ser.ma20.setData(pts(a.ind.ma20));ser.ma50.setData(pts(a.ind.ma50));ser.ma200.setData(pts(a.ind.ma200));
+    ser.bbU.setData(pts(a.ind.ma20.map((m,i)=>m==null?null:m+2*a.ind.sd[i])));ser.bbL.setData(pts(a.ind.ma20.map((m,i)=>m==null?null:m-2*a.ind.sd[i])));
+  } else ["ma20","ma50","ma200","bbU","bbL"].forEach(k=>ser[k].setData(blank));
+  if(ser.lines) ser.lines.forEach(l=>ser.ind1.removePriceLine(l)); ser.lines=[];
+  if(!a.ind){ ser.ind1.setData(blank);ser.ind2.setData(blank);ser.hist.setData(blank); }
+  else if(indMode==="rsi"){ ser.ind1.setData(pts(a.ind.rsi));ser.ind2.setData(blank);ser.hist.setData(blank);
+    ser.lines=[70,30].map(p=>ser.ind1.createPriceLine({price:p,color:css("--muted"),lineWidth:1,lineStyle:2,axisLabelVisible:true})); }
+  else { ser.ind1.setData(pts(a.ind.macd.m));ser.ind2.setData(pts(a.ind.macd.sig));
+    ser.hist.setData(a.ind.macd.h.map((v,i)=>v==null?{time:T[i]}:{time:T[i],value:v,color:(v>=0?up:dn)+"99"})); }
+  const n=T.length, fit=()=>pChart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-130),to:n+2});
+  fit(); requestAnimationFrame(()=>requestAnimationFrame(fit));
+}
+function renderDossier(){
+  const inf=INFO[selected]; if(!inf) return;
+  $("dSym").textContent=selected; $("dName").textContent=inf.n;
+  $("dSect").textContent=(inf.i||"Chưa phân ngành")+" · "+(inf.f==="UPCOM"?"UPCoM":inf.f)+(inf.x?" · "+inf.x:"");
+  $("dStar").setAttribute("aria-pressed",String(stars.has(selected)));
+  if(!SER[selected]){ $("dPill").textContent="Đang tải"; $("dPill").className="pill p-wait"; $("dWhy").textContent="Đang tải lịch sử giá của mã này…"; return; }
+  const a=analyse(selected,true); if(!a) return;
+  $("dPrice").textContent=f2.format(a.px); $("dPrice").className="d-price num "+cls(a.d1);
+  $("dChg").textContent=(a.px-a.prev>0?"+":"")+f2.format(a.px-a.prev)+" ("+pct(a.d1)+")"; $("dChg").className="num "+cls(a.d1);
+  const L=limits(selected,a.prev);
+  $("dLimits").replaceChildren(
+    el("span",null,"Tham chiếu ",el("b",{class:"flat",text:f2.format(L.ref)})),
+    el("span",null,"Trần ",el("b",{style:"color:var(--ceil)",text:f2.format(L.ceil)})),
+    el("span",null,"Sàn ",el("b",{style:"color:var(--floor)",text:f2.format(L.flo)})),
+    el("span",null,"KL ",el("b",{text:vol(a.v)})),
+    a.hi52?el("span",null,"52 tuần ",el("b",{text:f2.format(a.lo52)+" – "+f2.format(a.hi52)})):null);
+  const [vt,vc]=verdict(a.score); $("dPill").textContent=vt; $("dPill").className="pill "+vc;
+  if(a.short){ $("dWhy").textContent="Mã mới giao dịch dưới 30 phiên nên chưa chấm điểm."; }
+  else {
+    const act=a.methods.filter(x=>x.w>0), pos=act.filter(x=>x.score>0).map(x=>x.name.split(" (")[0].toLowerCase()), neg=act.filter(x=>x.score<0).map(x=>x.name.split(" (")[0].toLowerCase());
+    $("dWhy").textContent="Điểm tổng hợp "+(a.score>0?"+":"")+f2.format(a.score)+" (thang −1 đến +1, phong cách "+$("style").selectedOptions[0].text.toLowerCase()+"). "+(pos.length?"Điểm cộng: "+pos.join(", ")+". ":"")+(neg.length?"Điểm trừ: "+neg.join(", ")+".":"");
+  }
+  const warn=a.gt<1e9; $("dWarn").hidden=!warn; if(warn) $("dWarn").textContent="Thanh khoản thấp (GTGD bình quân "+ty(a.gt)+"/phiên): tín hiệu kỹ thuật kém tin cậy, khó mua bán khối lượng lớn.";
+  $("dPlan").replaceChildren(...(a.short?[]:[
+    el("div",null,el("span",{class:"label",text:"Hỗ trợ 20 phiên"}),el("b",{text:f2.format(a.support)})),
+    el("div",null,el("span",{class:"label",text:"Kháng cự 20 phiên"}),el("b",{text:f2.format(a.resist)})),
+    el("div",{style:"border-color:var(--down)"},el("span",{class:"label",text:"Cắt lỗ (2×ATR)"}),el("b",{class:"down",text:f2.format(a.stop)+"  "+pct(a.stop/a.px-1,1)})),
+    el("div",{style:"border-color:var(--up)"},el("span",{class:"label",text:"Mục tiêu"}),el("b",{class:"up",text:f2.format(a.target)+"  "+pct(a.target/a.px-1,1)}))]));
+  const mc=$("dMethods"); mc.replaceChildren();
+  for(const x of a.methods){
+    const lab=x.score>=2?"Rất tích cực":x.score===1?"Tích cực":x.score===0?"Trung tính":x.score===-1?"Tiêu cực":"Rất tiêu cực";
+    const pc=x.score>=2?"p-buy":x.score===1?"p-acc":x.score===0?"p-hold":x.score===-1?"p-red":"p-sell";
+    const ul=el("ul"); x.pts.forEach(p=>ul.append(el("li",{text:p})));
+    const card=el("div",{class:"method"},el("div",{class:"method-top"},el("h3",{text:x.name}),el("span",{class:"pill "+pc,text:lab})),ul,el("span",{class:"w",text:x.w?"Trọng số "+f1.format(x.w):"Không tính trong phong cách này"}));
+    if(!x.w) card.style.opacity=".55"; mc.append(card);
+  }
+  $("dFacts").replaceChildren(...[["EPS 4 quý",a.eps?f0.format(a.eps)+" đ":"—"],["Giá trị sổ sách",a.bv?f2.format(a.bv):"—"],["P/E",a.pe?f1.format(a.pe):"—"],["P/B",a.pb?f2.format(a.pb):"—"],
+    ["ROE",a.roe!=null?f1.format(a.roe*100)+"%":"—"],["Vốn hóa",a.mcap?big(a.mcap):"—"],["ATR 14",a.atr?f2.format(a.atr):"—"],["GTGD TB20",ty(a.gt)]]
+    .map(([k,v])=>el("div",null,el("span",{class:"label",text:k}),el("b",{text:v}))));
+  fillCharts(a);
+}
+
+/* ---------- events ---------- */
+function select(code){ selected=code; ls.set("sel",code); renderRows(); renderDossier(); if(window.innerWidth<1100) $("dossier").scrollIntoView({behavior:"smooth",block:"start"}); }
+function toggleStar(code){ stars.has(code)?stars.delete(code):stars.add(code); ls.set("stars",[...stars]); renderRows(); $("dStar").setAttribute("aria-pressed",String(stars.has(selected))); }
+$("rows").addEventListener("click",e=>{ const sb=e.target.closest("[data-star]"); if(sb){ e.stopPropagation(); toggleStar(sb.dataset.star); return; } const tr=e.target.closest("tr[data-s]"); if(tr) select(tr.dataset.s); });
+$("rows").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.matches("tr[data-s]")) select(e.target.dataset.s); });
+$("dStar").addEventListener("click",()=>toggleStar(selected));
+$("thead").addEventListener("click",e=>{ const th=e.target.closest("th"); if(!th) return; const k=th.dataset.k; if(k===sortKey) sortDir*=-1; else { sortKey=k; sortDir=k==="code"?1:-1; } page=0; renderRows(); });
+const segBind=(id,fn)=>$(id).addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; $(id).querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b))); fn(b); });
+segBind("filter",b=>{ sig=b.dataset.f; page=0; renderRows(); });
+segBind("floorSeg",b=>{ floorF=b.dataset.v; page=0; renderRows(); });
+segBind("indSeg",b=>{ indMode=b.dataset.i; renderDossier(); });
+["industry","liq"].forEach(id=>$(id).addEventListener("change",()=>{ page=0; renderRows(); }));
+let st; $("search").addEventListener("input",()=>{ clearTimeout(st); st=setTimeout(()=>{ page=0; renderRows(); },150); });
+$("search").addEventListener("keydown",e=>{ if(e.key==="Enter"){ const q=$("search").value.trim().toUpperCase(); if(INFO[q]) select(q); else { const f=filtered(); if(f.length) select(f[0]); } } });
+$("prev").addEventListener("click",()=>{ page--; renderRows(); });
+$("next").addEventListener("click",()=>{ page++; renderRows(); });
+$("style").addEventListener("change",()=>{ style=$("style").value; ls.set("style",style); recomputeAll(); });
+const retheme=()=>{ if(!U) return; buildCharts(); renderIndices(); renderDossier(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",retheme);
+new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+
+function recomputeAll(){ for(const code in SER){ const r=analyse(code,false); if(r) A[code]=r; } renderRows(); renderBreadth(); renderDossier(); }
+function setAsOf(){
+  const t=D[D.length-1];
+  $("asof").textContent="phiên "+dstr(t)+" · cập nhật "+new Date((delta&&delta.updated)||U.updated).toLocaleString("vi-VN",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"});
+}
+
+/* ---------- live refresh straight from VNDirect's public APIs ---------- */
+const say=t=>{ $("status").textContent=t; };
+async function browse(url){
+  const r=await fetch(url,{cache:"no-store"});
+  if(!r.ok) throw new Error("máy chủ VNDirect trả lỗi "+r.status);
+  return r.json();
+}
+function explain(err){
+  if(err instanceof TypeError) return "Không kết nối được tới VNDirect. Kiểm tra mạng rồi thử lại.";
+  return "Không cập nhật được: "+(err&&err.message?String(err.message).slice(0,140):"lỗi không rõ")+".";
+}
+let busy=false;
+async function refreshAll(quiet){
+  if(loading){ if(!quiet) say("Đợi tải xong dữ liệu lịch sử rồi cập nhật."); return; }
+  if(busy) return; busy=true;
+  const btn=$("refresh"); btn.disabled=true;
+  try{
+    const since=iso(D[D.length-1]);
+    if(!quiet) say("Đang lấy giá toàn thị trường từ ngày "+since.split("-").reverse().join("/")+"…");
+    const j=await browse("https://api-finfo.vndirect.com.vn/v4/stock_prices?q=date:gte:"+since+"~type:STOCK&size=20000&sort=date&fields=code,date,adOpen,adHigh,adLow,adClose,nmVolume,basicPrice,ceilingPrice,floorPrice");
+    const rows=(j.data||[]).filter(x=>INFO[x.code]&&x.adClose>0);
+    if(!rows.length) throw new Error("chưa có dữ liệu giá mới");
+    delta=delta||{days:{},band:{},idx:{}};
+    const dates=[...new Set(rows.map(x=>Date.parse(x.date+"T00:00:00Z")/1000))].sort((a,b)=>a-b);
+    dates.forEach(addDate);
+    let lastDay=dates[dates.length-1];
+    for(const x of rows){
+      const t=Date.parse(x.date+"T00:00:00Z")/1000, bar=[x.adOpen,x.adHigh,x.adLow,x.adClose,x.nmVolume||0];
+      setBar(x.code,t,bar); (delta.days[t]=delta.days[t]||{})[x.code]=bar;
+      if(t===lastDay){ BAND[x.code]=[x.basicPrice,x.ceilingPrice,x.floorPrice]; delta.band[x.code]=BAND[x.code]; }
+    }
+    bandDate=lastDay; delta.bandDate=lastDay;
+    for(const s of ["VNINDEX","HNX","UPCOM"]){
+      const ij=await browse("https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol="+s+"&from="+(D[D.length-1]-86400*10)+"&to="+(Math.floor(Date.now()/1000)+86400));
+      mergeIndex(s,ij); delta.idx[s]={t:ij.t,c:ij.c,v:ij.v};
+    }
+    const keep=Object.keys(delta.days).map(Number).sort((a,b)=>b-a).slice(0,15); for(const t in delta.days) if(!keep.includes(+t)) delete delta.days[t];
+    delta.updated=new Date().toISOString(); ls.set("delta",delta);
+    recomputeAll(); renderIndices(); setAsOf();
+    say("Đã cập nhật "+f0.format(new Set(rows.map(x=>x.code)).size)+" mã lúc "+new Date().toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})+".");
+  }catch(err){ say(explain(err)); }
+  finally{ btn.disabled=false; busy=false; }
+}
+function inSession(){ // 9:00–15:05 giờ Việt Nam, thứ Hai đến thứ Sáu
+  const n=new Date(Date.now()+7*3600e3), d=n.getUTCDay(), m=n.getUTCHours()*60+n.getUTCMinutes();
+  return d>=1&&d<=5&&m>=540&&m<=905;
+}
+$("auto").checked=ls.get("auto",false);
+$("auto").addEventListener("change",()=>ls.set("auto",$("auto").checked));
+setInterval(()=>{ if($("auto").checked&&inSession()&&!document.hidden) refreshAll(true); },60000);
+function mergeIndex(s,j){
+  const ix=U.indices[s]; if(!ix||!j||!j.t) return;
+  j.t.forEach((t,k)=>{ const p=ix.t.indexOf(t); if(p>=0){ix.c[p]=j.c[k];ix.v[p]=j.v[k];} else if(t>ix.t[ix.t.length-1]){ix.t.push(t);ix.c.push(j.c[k]);ix.v.push(j.v[k]);} });
+}
+$("refresh").addEventListener("click",()=>refreshAll(false));
+
+/* ---------- boot ---------- */
+let loading=true;
+async function boot(){
+  try{ U=await (await fetch("data/universe.json")).json(); }catch(e){ say("Không đọc được dữ liệu đi kèm trang."); return; }
+  D=U.dates.slice(); bandDate=Date.parse(U.bandDate+"T00:00:00Z")/1000;
+  for(const s of U.stocks){ INFO[s.c]={n:s.n,nn:norm(s.n),f:s.f,i:s.i,x:s.x,fu:s.fu}; if(s.b) BAND[s.c]=s.b; }
+  if(!INFO[selected]) selected="FPT";
+  const inds=[...new Set(U.stocks.map(s=>s.i).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"vi"));
+  inds.forEach(x=>$("industry").append(el("option",{value:x,text:x})));
+  // drop a stored live delta that the bundled data already covers
+  if(delta && !(delta.updated && new Date(delta.updated)>new Date(U.updated))) delta=null;
+  if(delta){ Object.keys(delta.days).map(Number).sort((a,b)=>a-b).forEach(t=>{ if(t>=D[D.length-1]) addDate(t); });
+    for(const k in delta.band) BAND[k]=delta.band[k]; if(delta.bandDate) bandDate=delta.bandDate; for(const s in delta.idx) mergeIndex(s,delta.idx[s]); }
+  buildCharts(); renderIndices(); setAsOf(); renderRows(); renderDossier();
+  new ResizeObserver(()=>renderIndices()).observe(document.querySelector(".indices"));
+  // load history shards, selected ticker's first
+  const first=selected[0], order=[first,...U.shards.filter(x=>x!==first)];
+  let done=0, last=0; const total=U.stocks.length;
+  const loadShard=async(sh)=>{
+    const j=await (await fetch("data/h-"+sh+".json")).json();
+    for(const code in j){ if(!INFO[code]) continue;
+      INFO[code].fpx = j[code].c[j[code].c.length-1];  // giá ngày lấy chỉ số cơ bản
+      SER[code]=j[code]; pad(code); applyDeltaTo(code);
+      const r=analyse(code,false); if(r) A[code]=r; done++; }
+    $("prog").style.width=(done/total*100)+"%";
+    say("Đang phân tích "+f0.format(done)+"/"+f0.format(total)+" mã…");
+    if(sh===first) renderDossier();
+    if(Date.now()-last>600){ last=Date.now(); renderRows(); renderBreadth(); }
+  };
+  await loadShard(order[0]);
+  const queue=order.slice(1);
+  await Promise.all([0,1,2,3].map(async()=>{ while(queue.length){ const sh=queue.shift(); try{ await loadShard(sh); }catch(e){} } }));
+  loading=false; $("prog").style.width="0";
+  renderRows(); renderBreadth(); renderDossier();
+  say("Đã phân tích "+f0.format(Object.keys(A).length)+" mã trên HOSE, HNX và UPCoM.");
+  $("liveNote").textContent="Lịch sử giá và chỉ số cơ bản được làm mới mỗi ngày sau phiên. Khi mở trang, giá mới nhất được lấy trực tiếp từ API công khai của VNDirect.";
+  refreshAll(false);
+}
+boot();
+})();
+</script>
+</body>
+</html>

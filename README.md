@@ -1,0 +1,32 @@
+# VietStride · Sổ tín hiệu chứng khoán
+
+Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM. Mỗi mã được chấm điểm theo 5 phương pháp đầu tư:
+
+| Phương pháp | Căn cứ |
+|---|---|
+| Xu hướng | Giá so với MA50, MA50 so với MA200, giao cắt vàng/tử thần |
+| Động lượng | RSI 14, MACD (12, 26, 9) |
+| Định giá | Giá trị Graham √(22,5 × EPS × BVPS), P/E, P/B |
+| Chất lượng | ROE, ROA theo báo cáo quý gần nhất |
+| Phá nền | Hộp Darvas 20 phiên, khối lượng so với trung bình 20 phiên |
+
+Ba phong cách (Cân bằng, Đầu tư giá trị, Kỹ thuật) đặt trọng số khác nhau cho 5 phương pháp. Điểm tổng hợp từ −1 đến +1 được quy ra 5 mức: Mua, Tích lũy, Trung lập, Giảm tỷ trọng, Bán.
+
+## Cách hoạt động
+
+- `fetch-data.ps1` tải từ API công khai của VNDirect: danh sách mã, phân ngành ICB, khoảng 260 phiên giá mỗi mã, chỉ số cơ bản, giá tham chiếu/trần/sàn. Kết quả được ghi vào `data/`.
+- `.github/workflows/pages.yml` chạy script này rồi xuất bản trang lên GitHub Pages: mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions.
+- Khi mở trang, trình duyệt lấy thêm giá mới nhất trực tiếp từ VNDirect. Có thể bật tự cập nhật mỗi phút trong giờ giao dịch.
+
+## Chạy trên máy
+
+```powershell
+./fetch-data.ps1
+python -m http.server 8000
+```
+
+Sau đó mở http://localhost:8000.
+
+## Lưu ý
+
+Tín hiệu được tính tự động, chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư. Dữ liệu thuộc về VNDirect.

@@ -1,0 +1,4 @@
+# Dữ liệu được tải lại mỗi lần GitHub Actions xuất bản trang, không lưu trong repo
+data/
+_site/
+market.json

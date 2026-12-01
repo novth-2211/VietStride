@@ -1,0 +1,48 @@
+# Tải dữ liệu thị trường mới và xuất bản trang lên GitHub Pages.
+# Chạy mỗi khi đẩy code lên nhánh main, mỗi ngày giao dịch lúc 15:30 giờ Việt Nam, hoặc bấm tay trong tab Actions.
+name: Cập nhật dữ liệu và xuất bản
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 8 * * 1-5"   # 08:30 UTC = 15:30 giờ Việt Nam, thứ Hai đến thứ Sáu
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tải dữ liệu từ VNDirect
+        shell: pwsh
+        run: ./fetch-data.ps1
+      - name: Gom các tệp của trang
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -r data _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
