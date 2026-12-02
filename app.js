@@ -414,7 +414,7 @@ function renderLiq(){
   const i=n-1, q=liqToday(), live=q.f<1;
   const kv=(k,v,sub,c)=>el("div",null,el("span",{class:"label",text:k}),el("b",{class:c||"",text:v}),sub?el("small",{text:sub}):null);
   $("liqStats").replaceChildren(
-    kv("Toàn thị trường "+dm(iso(D[i]))+(live?" (đang GD)":""),f0.format(T[i]/1e9)+" tỷ",live?"ước cả phiên "+f0.format(q.proj/1e9)+" tỷ, "+pct(q.r,0)+" so với TB20":pct(q.r,0)+" so với TB20",cls(q.r)),
+    kv("Toàn thị trường "+dm(iso(D[i]))+(live?(phase()==="lunch"?" (phiên sáng)":" (đang GD)"):""),f0.format(T[i]/1e9)+" tỷ",live?"ước cả phiên "+f0.format(q.proj/1e9)+" tỷ, "+pct(q.r,0)+" so với TB20":pct(q.r,0)+" so với TB20",cls(q.r)),
     kv("Bình quân 20 phiên",f0.format(q.ma/1e9)+" tỷ","phiên trước "+f0.format(T[i-1]/1e9)+" tỷ"),
     kv("HOSE",f0.format(H[i]/1e9)+" tỷ",f0.format(H[i]/T[i]*100)+"% thị trường"),
     kv("HNX",f0.format(X[i]/1e9)+" tỷ",f0.format(X[i]/T[i]*100)+"%"),
