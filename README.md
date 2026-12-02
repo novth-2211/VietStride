@@ -11,7 +11,7 @@ Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM, 
 | Bộ lọc cổ phiếu | Lọc toàn thị trường theo sàn hoặc rổ VN30, ngành, thanh khoản, khuyến nghị |
 | Phân tích mã | Hồ sơ từng mã với biểu đồ, chấm điểm, kế hoạch giá, vị thế đang giữ, so sánh với các mã cùng ngành (xếp hạng và trung vị ngành) |
 
-Danh sách theo dõi và các lệnh mua được lưu trong trình duyệt của máy đang dùng (localStorage), không gửi đi đâu.
+Mỗi người dùng đăng nhập bằng tên đăng nhập và mật khẩu. Danh sách theo dõi, lệnh mua, mã xem gần đây và phong cách chấm điểm được lưu theo tài khoản trên máy chủ nên mở trên máy nào cũng thấy như nhau. Trình duyệt chỉ gửi lên khóa đã kéo giãn bằng PBKDF2, không gửi mật khẩu gốc.
 
 Mỗi mã được chấm điểm theo 5 phương pháp đầu tư:
 
@@ -29,9 +29,9 @@ Ba phong cách (Cân bằng, Đầu tư giá trị, Kỹ thuật) đặt trọng
 
 - `fetch-data.ps1` tải từ API công khai của VNDirect: danh sách mã, phân ngành ICB, khoảng 260 phiên giá mỗi mã, chỉ số cơ bản, giá tham chiếu/trần/sàn. Kết quả được ghi vào `data/`.
 - `.github/workflows/pages.yml` chạy script này rồi xuất bản trang lên Cloudflare Pages (dự án `vietstride`): mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions. Workflow cần 2 secret: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`.
-- Trang được bảo vệ bằng Cloudflare Access: chỉ email được cho phép mới mở được, đăng nhập bằng mã gửi về email.
+- Đăng nhập và đồng bộ chạy bằng Cloudflare Pages Functions (`functions/api/`, mã dùng chung trong `lib/auth.js`) cùng một KV namespace gắn với dự án dưới tên `DB`. Muốn tạo tài khoản phải có mã mời, đặt trong biến bí mật `INVITE_CODE` của dự án. Khi chưa gắn KV, trang dùng chế độ cũ: một mật khẩu chung, dữ liệu chỉ lưu trên trình duyệt.
 - Khi mở trang, trình duyệt lấy thêm giá mới nhất, khối ngoại, tin tức và sự kiện trực tiếp từ VNDirect; bảng điện lấy từ VPS. Dữ liệu cập nhật theo phiên (giờ Việt Nam): trước 9:00 dùng số liệu phiên trước; 9:00–11:30 và 13:00–15:00 tự cập nhật mỗi phút; 11:30–13:00 giữ số liệu phiên sáng; từ 15:00 lấy số liệu cả ngày.
-- Mã nguồn trang: `index.html` (giao diện) và `app.js` (xử lý dữ liệu).
+- Mã nguồn trang: `index.html` (giao diện), `app.js` (xử lý dữ liệu), `functions/` và `lib/` (máy chủ đăng nhập, đồng bộ).
 
 ## Chạy trên máy
 

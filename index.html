@@ -45,6 +45,8 @@ a{color:var(--accent)}
 .gate label.f{display:flex;flex-direction:column;gap:6px;font-size:.82rem;font-weight:600}
 .gate input[type=password],.gate input[type=text]{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-size:1rem;width:100%}
 .gate .row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.82rem;color:var(--muted)}
+.gate a{color:var(--accent);font-weight:600}
+.gate form.busy label,.gate form.busy .row,.gate form.busy button{visibility:hidden}
 .gate .err{color:var(--down);font-size:.84rem;min-height:1.2em}
 .gate .btn.primary{padding:10px 12px;font-size:.95rem}
 .wrap{max-width:1560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px;display:flex;flex-direction:column;gap:14px}
@@ -345,22 +347,32 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
 </head>
 <body>
 <main class="gate" id="gate">
-  <form id="loginForm" autocomplete="on" novalidate>
+  <form id="loginForm" class="busy" autocomplete="on" novalidate>
     <div class="mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 32 32"><path d="M5 23l8-9 5 5 9-11" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     <div>
       <h1>VietStride</h1>
-      <p>Sổ tín hiệu chứng khoán HOSE, HNX, UPCoM. Nhập mật khẩu để tiếp tục.</p>
+      <p id="gateSub">Đang kiểm tra phiên đăng nhập…</p>
     </div>
-    <input type="text" name="username" value="vietstride" autocomplete="username" hidden>
+    <input type="text" id="uLegacy" name="username" value="vietstride" autocomplete="username" hidden>
+    <label class="f" for="user" id="userRow" hidden>Tên đăng nhập
+      <input type="text" id="user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32">
+    </label>
     <label class="f" for="pw">Mật khẩu
-      <input type="password" id="pw" name="password" autocomplete="current-password" required autofocus>
+      <input type="password" id="pw" name="password" autocomplete="current-password" required>
+    </label>
+    <label class="f" for="pw2" id="pw2Row" hidden>Nhập lại mật khẩu
+      <input type="password" id="pw2" autocomplete="new-password">
+    </label>
+    <label class="f" for="invite" id="invRow" hidden>Mã mời
+      <input type="text" id="invite" autocomplete="off" spellcheck="false" maxlength="100">
     </label>
     <div class="row">
       <label><input type="checkbox" id="showPw"> Hiện mật khẩu</label>
-      <label><input type="checkbox" id="remember"> Ghi nhớ trên máy này</label>
+      <label><input type="checkbox" id="remember" checked> Ghi nhớ trên máy này</label>
     </div>
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn primary" type="submit" id="loginBtn">Đăng nhập</button>
+    <p id="modeRow" hidden><span id="modeTx">Chưa có tài khoản?</span> <a href="#" id="modeSwitch">Tạo tài khoản</a></p>
   </form>
 </main>
 <div class="shell" id="app" hidden>
@@ -380,7 +392,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
   <div class="side-bottom">
     <button class="navbtn" type="button" id="refresh" title="Cập nhật giá"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v6h-6"/></svg><span class="tx">Cập nhật giá</span></button>
     <div class="navbtn" id="phaseBox" style="cursor:default" title=""><span class="pdot" aria-hidden="true"></span><span class="tx" id="phaseTx">—</span></div>
-    <button class="navbtn" type="button" id="logout" title="Đăng xuất"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H3"/></svg><span class="tx">Đăng xuất</span></button>
+    <button class="navbtn" type="button" id="logout" title="Đăng xuất"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H3"/></svg><span class="tx" id="logoutTx">Đăng xuất</span></button>
   </div>
 </aside>
 <div class="wrap">

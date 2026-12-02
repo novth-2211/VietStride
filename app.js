@@ -25,7 +25,7 @@ const SIGDEF = {
 };
 const CRIT = ["Xu hướng","Động lượng","Định giá","Chất lượng","Phá nền"];
 const $ = id => document.getElementById(id);
-const ls = { get(k,d){ try{ const v=localStorage.getItem(LS+":"+k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(LS+":"+k,JSON.stringify(v)); }catch(e){} } };
+const ls = { get(k,d){ try{ const v=localStorage.getItem(LS+":"+k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(LS+":"+k,JSON.stringify(v)); }catch(e){} if(ls.onSet) ls.onSet(k); } };
 
 let U=null, D=[], SER={}, INFO={}, A={}, BAND={}, bandDate=null;
 let selected = ls.get("sel","FPT"), sortKey="score", sortDir=-1, sig="all", floorF="all", page=0, indMode="rsi";
@@ -1372,39 +1372,169 @@ async function boot(){
   refreshAll(false);
 }
 
-/* ---------- login gate ----------
-   Chỉ lưu mã băm PBKDF2-SHA256 có muối của mật khẩu, không lưu mật khẩu gốc.
-   Đây là cửa chặn phía trình duyệt cho trang tĩnh, không thay thế được xác thực phía máy chủ. */
+/* ---------- đồng bộ dữ liệu người dùng giữa các thiết bị ----------
+   Khi trang chạy trên Cloudflare Pages có cấu hình KV, danh sách theo dõi, lệnh mua, mã xem gần đây và phong cách chấm điểm
+   được lưu theo tài khoản trên máy chủ (functions/api). Trình duyệt vẫn giữ một bản trong localStorage để mở nhanh. */
+const SYNC_KEYS=["stars","hold","recent","style"];
+const SYNC={on:false,user:null,rev:0,base:null,dirty:false,timer:null,busy:false,pulledAt:0,quiet:false};
+const syncPayload=()=>({stars:[...stars],hold:HOLD,recent,style});
+async function api(path,opt){
+  const o=Object.assign({credentials:"same-origin",headers:{}},opt||{});
+  if(o.body!==undefined){ o.headers["Content-Type"]="application/json"; o.body=JSON.stringify(o.body); }
+  const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),10000); o.signal=ctl.signal;
+  try{ const r=await fetch(path,o); let j=null; try{ j=await r.json(); }catch(e){} return {status:r.status,ok:r.ok,j:j||{}}; }
+  finally{ clearTimeout(t); }
+}
+function applyData(d){
+  if(!d||typeof d!=="object") return;
+  const oldStyle=style;
+  stars=new Set((Array.isArray(d.stars)?d.stars:[]).filter(c=>typeof c==="string"));
+  HOLD=d.hold&&typeof d.hold==="object"&&!Array.isArray(d.hold)?d.hold:{};
+  recent=Array.isArray(d.recent)?d.recent.filter(c=>typeof c==="string").slice(0,10):[];
+  if(STYLES[d.style]) style=d.style;
+  $("style").value=style; $("style2").value=style;
+  SYNC.quiet=true; ls.set("stars",[...stars]); ls.set("hold",HOLD); ls.set("recent",recent); ls.set("style",style); SYNC.quiet=false;
+  if(booted&&U){ if(style!==oldStyle) recomputeAll(); else { updateCounts(); renderActive(); } }
+}
+/* gộp 3 chiều: lấy bản trên máy chủ, áp các thay đổi máy này đã làm kể từ lần đồng bộ trước (base → local) */
+function mergeData(server,base,local){
+  const st=new Set(server.stars||[]), bs=new Set(base.stars||[]), ls_=new Set(local.stars||[]);
+  ls_.forEach(c=>{ if(!bs.has(c)) st.add(c); }); bs.forEach(c=>{ if(!ls_.has(c)) st.delete(c); });
+  const hold=Object.assign({},server.hold||{}), bh=base.hold||{}, lh=local.hold||{};
+  for(const c of new Set([...Object.keys(bh),...Object.keys(lh)])) if(JSON.stringify(bh[c])!==JSON.stringify(lh[c])){ if(lh[c]) hold[c]=lh[c]; else delete hold[c]; }
+  for(const c of Object.keys(hold)) st.add(c);
+  return {stars:[...st],hold,recent:local.recent||server.recent||[],style:local.style||server.style};
+}
+function pushSoon(){ SYNC.dirty=true; clearTimeout(SYNC.timer); SYNC.timer=setTimeout(pushNow,800); }
+async function pushNow(){
+  if(!SYNC.on) return; if(SYNC.busy){ pushSoon(); return; } SYNC.busy=true;
+  try{
+    const sent=JSON.parse(JSON.stringify(syncPayload()));
+    const r=await api("/api/data",{method:"PUT",body:{base:SYNC.rev,d:sent}});
+    if(r.ok){ SYNC.rev=r.j.rev; SYNC.base=sent; if(JSON.stringify(syncPayload())===JSON.stringify(sent)) SYNC.dirty=false; else pushSoon(); }
+    else if(r.status===409){   // thiết bị khác vừa lưu: gộp thay đổi của máy này vào bản mới nhất rồi lưu lại
+      SYNC.rev=r.j.rev||0; applyData(mergeData(r.j.d||{},SYNC.base||{},sent)); SYNC.base=r.j.d||null; pushSoon();
+      say("Đã gộp với thay đổi vừa làm trên thiết bị khác."); }
+    else if(r.status===401){ SYNC.on=false; alert("Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục đồng bộ."); location.reload(); }
+    else throw new Error(r.j.error||"HTTP "+r.status);
+  }catch(e){ say("Chưa lưu được lên máy chủ, sẽ thử lại sau ít giây."); clearTimeout(SYNC.timer); SYNC.timer=setTimeout(pushNow,15000); }
+  finally{ SYNC.busy=false; }
+}
+async function pull(){
+  if(!SYNC.on||SYNC.dirty||SYNC.busy) return;
+  SYNC.pulledAt=Date.now();
+  try{ const r=await api("/api/data");
+    if(r.status===401){ SYNC.on=false; location.reload(); return; }
+    if(r.ok&&r.j.rev>SYNC.rev&&!SYNC.dirty){ SYNC.rev=r.j.rev; SYNC.base=r.j.d; applyData(r.j.d); }
+  }catch(e){}
+}
+async function startSync(user){
+  SYNC.user=user;
+  const r=await api("/api/data"); if(!r.ok) throw new Error(r.j.error||"HTTP "+r.status);
+  const server=r.j.d, local=syncPayload(), first=ls.get("syncUser",null)!==user;
+  SYNC.rev=r.j.rev||0;
+  let merged=server||local, push=!server;
+  if(server&&first){   // lần đầu đăng nhập trên máy này: gộp dữ liệu đang có trên máy vào tài khoản
+    const st=new Set([...(server.stars||[]),...local.stars]), hold=Object.assign({},local.hold,server.hold||{});
+    const rc=[...new Set([...(server.recent||[]),...local.recent])].slice(0,10);
+    merged={stars:[...st],hold,recent:rc,style:server.style||local.style};
+    push=st.size!==(server.stars||[]).length||Object.keys(hold).length!==Object.keys(server.hold||{}).length;
+  }
+  SYNC.base=server||null; applyData(merged); ls.set("syncUser",user);
+  SYNC.on=true;
+  ls.onSet=k=>{ if(SYNC.on&&!SYNC.quiet&&SYNC_KEYS.includes(k)) pushSoon(); };
+  if(push) pushNow();
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&Date.now()-SYNC.pulledAt>15000) pull(); });
+  setInterval(()=>{ if(!document.hidden) pull(); },120000);
+  window.addEventListener("pagehide",()=>{ if(SYNC.dirty) try{ fetch("/api/data",{method:"PUT",keepalive:true,credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({base:SYNC.rev,d:syncPayload()})}); }catch(e){} });
+  $("logoutTx").textContent="Đăng xuất · "+user; $("logout").title="Đăng xuất tài khoản "+user;
+}
+
+/* ---------- đăng nhập ----------
+   Chế độ tài khoản (có máy chủ): tên đăng nhập + mật khẩu. Mật khẩu được kéo giãn bằng PBKDF2-SHA256 ngay trên trình duyệt,
+   chỉ khóa kết quả được gửi lên máy chủ qua HTTPS; máy chủ băm thêm lần nữa với muối riêng rồi mới lưu.
+   Chế độ cũ (khi chưa cấu hình máy chủ, hoặc chạy thử trên máy): một mật khẩu chung, dữ liệu chỉ lưu trên trình duyệt. */
 const AUTH={salt:"Hq3sQng21elPK2IeCzgisA==",hash:"wfvy5kPZj7c09JAyCkKoOM0IQoVGBq3GvCNM8Q8ph4w=",iter:210000};
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))), unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function derive(pw){
+async function pbkdf2(pw,salt,iter){
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
-  return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:unb64(AUTH.salt),iterations:AUTH.iter},key,256));
+  return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:iter},key,256));
 }
-let booted=false;
+const derive=pw=>pbkdf2(pw,unb64(AUTH.salt),AUTH.iter);
+const accountKey=(u,pw)=>pbkdf2(pw,new TextEncoder().encode("vietstride|"+u),150000);
+let booted=false, gateMode="checking", regMode=false;
 function unlock(){
   $("gate").hidden=true; $("app").hidden=false;
   if(!booted){ booted=true; boot(); }
 }
 function stored(){ try{ return sessionStorage.getItem(LS+":auth")||localStorage.getItem(LS+":auth"); }catch(e){ return null; } }
-$("showPw").addEventListener("change",()=>{ $("pw").type=$("showPw").checked?"text":"password"; });
+function setReg(on){
+  regMode=on;
+  $("pw2Row").hidden=!on; $("invRow").hidden=!on;
+  $("pw").autocomplete=on?"new-password":"current-password";
+  $("loginBtn").textContent=on?"Tạo tài khoản":"Đăng nhập";
+  $("modeTx").textContent=on?"Đã có tài khoản?":"Chưa có tài khoản?"; $("modeSwitch").textContent=on?"Đăng nhập":"Tạo tài khoản";
+  $("gateSub").textContent=on?"Tạo tài khoản mới. Cần mã mời do người quản lý trang cung cấp.":"Đăng nhập để dùng danh sách theo dõi và lệnh mua đã lưu trên mọi thiết bị.";
+  $("loginErr").textContent="";
+}
+function showGate(mode){
+  gateMode=mode; $("loginForm").classList.remove("busy");
+  const acc=mode==="account";
+  $("userRow").hidden=!acc; $("modeRow").hidden=!acc; $("uLegacy").disabled=acc;
+  if(acc){ setReg(false); ($("user").value?$("pw"):$("user")).focus(); }
+  else { $("gateSub").textContent="Sổ tín hiệu chứng khoán HOSE, HNX, UPCoM. Nhập mật khẩu để tiếp tục."; $("pw").focus(); }
+}
+$("modeSwitch").addEventListener("click",e=>{ e.preventDefault(); setReg(!regMode); $("user").focus(); });
+$("showPw").addEventListener("change",()=>{ const t=$("showPw").checked?"text":"password"; $("pw").type=t; $("pw2").type=t; });
+async function accountSubmit(){
+  const u=$("user").value.trim().toLowerCase(), pw=$("pw").value, err=m=>{ $("loginErr").textContent=m; };
+  if(!/^[a-z0-9._-]{3,32}$/.test(u)){ err("Tên đăng nhập dài 3–32 ký tự, chỉ gồm chữ không dấu, số và dấu . _ -"); $("user").focus(); return; }
+  if(regMode){
+    if(pw.length<8){ err("Mật khẩu cần ít nhất 8 ký tự."); $("pw").focus(); return; }
+    if(pw!==$("pw2").value){ err("Hai lần nhập mật khẩu chưa khớp."); $("pw2").focus(); return; }
+    if(!$("invite").value.trim()){ err("Nhập mã mời."); $("invite").focus(); return; }
+  } else if(!pw){ err("Nhập mật khẩu."); $("pw").focus(); return; }
+  const key=await accountKey(u,pw);
+  const r=await api(regMode?"/api/register":"/api/login",{method:"POST",body:{u,key,invite:regMode?$("invite").value.trim():undefined,remember:$("remember").checked}});
+  if(!r.ok){ err(r.j.error||"Không kết nối được máy chủ (mã "+r.status+")."); return; }
+  $("pw").value=""; $("pw2").value=""; $("invite").value="";
+  await startSync(r.j.u); unlock();
+}
 $("loginForm").addEventListener("submit",async e=>{
   e.preventDefault();
-  const pw=$("pw").value; $("loginErr").textContent="";
-  if(!pw){ $("loginErr").textContent="Nhập mật khẩu để tiếp tục."; return; }
+  if(gateMode==="checking") return;
+  $("loginErr").textContent="";
   if(!window.crypto||!crypto.subtle){ $("loginErr").textContent="Trình duyệt này không hỗ trợ đăng nhập an toàn. Hãy dùng Chrome, Edge, Firefox hoặc Safari bản mới."; return; }
-  $("loginBtn").disabled=true; $("loginBtn").textContent="Đang kiểm tra…";
+  const btn=$("loginBtn"), label=btn.textContent; btn.disabled=true; btn.textContent="Đang kiểm tra…";
   try{
-    const h=await derive(pw);
-    if(h===AUTH.hash){
-      try{ sessionStorage.setItem(LS+":auth",h); if($("remember").checked) localStorage.setItem(LS+":auth",h); }catch(e){}
-      $("pw").value=""; unlock();
-    } else { $("loginErr").textContent="Mật khẩu không đúng. Kiểm tra chữ hoa, chữ thường rồi thử lại."; $("pw").select(); }
-  } finally { $("loginBtn").disabled=false; $("loginBtn").textContent="Đăng nhập"; }
+    if(gateMode==="account") await accountSubmit();
+    else {
+      const pw=$("pw").value; if(!pw){ $("loginErr").textContent="Nhập mật khẩu để tiếp tục."; return; }
+      const h=await derive(pw);
+      if(h===AUTH.hash){
+        try{ sessionStorage.setItem(LS+":auth",h); if($("remember").checked) localStorage.setItem(LS+":auth",h); }catch(e){}
+        $("pw").value=""; unlock();
+      } else { $("loginErr").textContent="Mật khẩu không đúng. Kiểm tra chữ hoa, chữ thường rồi thử lại."; $("pw").select(); }
+    }
+  }catch(e){ $("loginErr").textContent="Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại."; }
+  finally{ btn.disabled=false; if(btn.textContent==="Đang kiểm tra…") btn.textContent=label; }
 });
-$("logout").addEventListener("click",()=>{
+$("logout").addEventListener("click",async()=>{
+  if(SYNC.on){
+    if(SYNC.dirty){ clearTimeout(SYNC.timer); await pushNow().catch(()=>{}); }
+    await api("/api/logout",{method:"POST",body:{}}).catch(()=>{});
+    SYNC.on=false; try{ for(const k of ["stars","hold","recent","syncUser"]) localStorage.removeItem(LS+":"+k); }catch(e){}   // máy dùng chung: không để lại dữ liệu của tài khoản
+  }
   try{ sessionStorage.removeItem(LS+":auth"); localStorage.removeItem(LS+":auth"); }catch(e){}
   location.reload();
 });
-if(stored()===AUTH.hash) unlock(); else $("pw").focus();
+(async()=>{
+  let r=null; try{ r=await api("/api/me"); }catch(e){}
+  if(r&&r.ok&&r.j.u){
+    try{ await startSync(r.j.u); unlock(); return; }
+    catch(e){ showGate("account"); $("loginErr").textContent="Không tải được dữ liệu tài khoản. Tải lại trang để thử lại."; return; }
+  }
+  if(r&&r.status===401){ showGate("account"); return; }
+  showGate("legacy"); if(stored()===AUTH.hash) unlock();
+})();
 })();
