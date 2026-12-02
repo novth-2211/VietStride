@@ -58,15 +58,26 @@ for ($b = 0; $b -lt $codes.Count; $b += 16) {
 }
 "Có lịch sử: $($hist.Count)"
 
-# 4. Chỉ số cơ bản theo lô 100 mã
+# 4. Chỉ số tài chính theo lô 40 mã (báo cáo quý gần nhất, VNDirect ratios)
+#    định giá, tăng trưởng, sức khỏe tài chính, hiệu quả, quản trị; riêng ngân hàng có NIM, nợ xấu, CAR…
 $fund = @{}
-$map = @{ "51003"="mcap"; "51006"="pe"; "51012"="pb"; "52001"="roa"; "52002"="roe"; "53007"="eps" }
-for ($b = 0; $b -lt $codes.Count; $b += 100) {
-  $list = ($codes[$b..([Math]::Min($b + 99, $codes.Count - 1))]) -join ','
-  $r = Get-Json "https://api-finfo.vndirect.com.vn/v4/ratios/latest?filter=itemCode:51003,51006,51012,52001,52002,53007&where=code:$list&order=reportDate&fields=code,itemCode,value,reportDate&size=2000"
+$map = [ordered]@{
+  "51003"="mcap"; "51006"="pe"; "51007"="beta"; "51012"="pb"; "51023"="bvps"; "51030"="eqg"; "51033"="dy"; "51055"="eqg3";
+  "52001"="roa"; "52002"="roe"; "52005"="npg"; "52015"="np"; "52016"="rev"; "52021"="nm";
+  "53006"="gm"; "53007"="eps"; "53023"="lg"; "53030"="rg"; "53031"="rg3"; "53032"="rgq"; "53034"="npg3"; "53035"="npgq";
+  "53038"="cfo2"; "53041"="divn"; "53043"="payout"; "53044"="esop"; "53047"="capr"; "53048"="ar"; "53049"="ir";
+  "53051"="msr"; "53053"="msp"; "53060"="cfor";
+  "54018"="de"; "55001"="cr"; "55002"="car"; "56006"="ncash"; "56007"="eqa";
+  "57012"="ldr"; "57016"="npl"; "57017"="cov"; "57031"="cc"; "57050"="nim"; "57052"="fown"; "57066"="ff"
+}
+$items = ($map.Keys) -join ','
+for ($b = 0; $b -lt $codes.Count; $b += 40) {
+  $list = ($codes[$b..([Math]::Min($b + 39, $codes.Count - 1))]) -join ','
+  $r = Get-Json "https://api-finfo.vndirect.com.vn/v4/ratios/latest?filter=itemCode:$items&where=code:$list&order=reportDate&fields=code,itemCode,value,reportDate&size=5000"
   foreach ($row in $r.data) {
+    if ($null -eq $row.value) { continue }
     if (-not $fund[$row.code]) { $fund[$row.code] = [ordered]@{} }
-    $k = $map[[string]$row.itemCode]; if ($k) { $fund[$row.code][$k] = [double]("{0:G6}" -f [double]$row.value) }
+    $k = $map[[string]$row.itemCode]; if ($k) { $fund[$row.code][$k] = [double]("{0:G5}" -f [double]$row.value) }
     if ([string]$row.itemCode -eq "52002") { $fund[$row.code]["fsDate"] = $row.reportDate }
   }
 }

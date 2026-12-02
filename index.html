@@ -49,7 +49,7 @@ a{color:var(--accent)}
 .gate form.busy label,.gate form.busy .row,.gate form.busy button{visibility:hidden}
 .gate .err{color:var(--down);font-size:.84rem;min-height:1.2em}
 .gate .btn.primary{padding:10px 12px;font-size:.95rem}
-.wrap{max-width:1560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px;display:flex;flex-direction:column;gap:14px}
+.wrap{width:100%;min-width:0;max-width:1560px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px;display:flex;flex-direction:column;gap:14px}
 .num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
 .up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--ref)}
 .c-ceil{color:var(--ceil)}.c-floor{color:var(--floor)}
@@ -77,6 +77,7 @@ select.btn{padding:6px 8px}
 /* tab bar */
 /* left sidebar */
 .shell{display:grid;grid-template-columns:auto minmax(0,1fr);min-height:100vh}
+.shell>.wrap{grid-column:2}
 .side{position:sticky;top:0;height:100vh;width:236px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px;padding:12px 10px;overflow-x:hidden;overflow-y:auto;transition:width .18s ease;z-index:20}
 .side-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 12px 4px;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--f-display);font-weight:700;font-size:1.05rem;white-space:nowrap;min-width:0}
@@ -177,15 +178,16 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
 .p-red{background:var(--down-bg);color:var(--down);opacity:.85}
 .p-sell{background:var(--down-bg);color:var(--down)}
 .p-wait{background:var(--soft);color:var(--muted)}
-.tag{display:inline-block;font-size:.7rem;font-weight:600;padding:1px 7px;border-radius:5px;margin:1px 3px 1px 0;white-space:nowrap}
+.tag{display:inline-block;font-size:.7rem;font-weight:600;padding:1px 7px;border-radius:5px;margin:1px 3px 1px 0;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+#dSigs .tag{white-space:normal}
 .tag.buy{background:var(--up-bg);color:var(--up)}
 .tag.sell{background:var(--down-bg);color:var(--down)}
 .tag.info{background:var(--soft);color:var(--muted)}
 .scorebar{display:inline-block;width:40px;height:6px;border-radius:3px;background:var(--soft);vertical-align:middle;position:relative;margin-right:6px}
 .scorebar i{position:absolute;top:0;bottom:0;border-radius:3px}
-.scorebar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
-.crit{display:inline-flex;gap:3px;vertical-align:middle;margin-right:6px}
-.crit i{width:9px;height:9px;border-radius:2px;background:var(--soft);border:1px solid var(--line)}
+
+.crit{display:inline-flex;gap:2px;vertical-align:middle;margin-right:6px}
+.crit i{width:7px;height:9px;border-radius:2px;background:var(--soft);border:1px solid var(--line)}
 .crit i.on{background:var(--up);border-color:var(--up)}
 .pager{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;font-size:.82rem;color:var(--muted);flex-wrap:wrap}
 
@@ -204,7 +206,7 @@ tbody tr[aria-selected="true"]{background:var(--soft);box-shadow:inset 3px 0 0 v
 .kv small{display:block;font-size:.72rem;color:var(--muted)}
 
 /* sectors */
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:8px}
 @media (max-width:620px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile .big{font-size:1rem}.tile .big small{display:none}}
 .tile{border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0;text-align:left;background:var(--panel)}
 .tile:hover{border-color:var(--accent)}
@@ -317,18 +319,54 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
 .verdict .pill{font-size:.95rem;padding:5px 14px}
 .verdict p{margin:0;flex:1 1 260px;min-width:0;font-size:.88rem}
 .warn{font-size:.8rem;color:var(--ref)}
+#priceChart,#indChart,#idxChart,#liqChart{contain:inline-size;overflow:hidden;min-width:0}
 #priceChart{height:320px}
 #indChart{height:110px;margin-top:4px}
 #liqChart{height:200px}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.75rem;color:var(--muted)}
 .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
 .legend i.sq{width:10px;height:10px;border-radius:2px}
-.methods{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.methods{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:10px}
 .method{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .method-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .method h3{font-size:.88rem;font-weight:600}
 .method ul{margin:0;padding-left:16px;font-size:.8rem;color:var(--muted)}
 .method .w{font-size:.7rem;color:var(--muted)}
+/* báo cáo nghiên cứu */
+.rsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px;margin-bottom:12px}
+.rscore{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.rscore b{font-family:var(--f-num);font-size:1.35rem;font-weight:600}
+.rscore .muted,.rscore .num:not(b){font-size:.8rem}
+.wbox{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.wrow{display:grid;grid-template-columns:minmax(110px,190px) minmax(0,1fr) 84px;align-items:center;gap:10px;padding:3px 0;font-size:.84rem}
+.wbar{height:8px;border-radius:4px;background:var(--soft);position:relative;overflow:hidden}
+.wbar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.wv{text-align:right;white-space:nowrap;color:var(--muted);font-size:.8rem}
+@media (max-width:560px){.wrow{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:4px 0}.wrow .wbar{grid-column:1/-1;order:3}}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;margin-bottom:12px}
+.rstep,.rmini{border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.rstep{margin-bottom:12px}.rgrid .rstep{margin-bottom:0}
+.rstep-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.rstep-h h3{font-size:.92rem;font-weight:600;flex:1}
+.rno{font-family:var(--f-num);font-size:.72rem;font-weight:700;color:var(--accent);background:var(--soft);border-radius:6px;padding:2px 6px}
+.rsc{font-family:var(--f-num);font-size:.8rem;font-weight:600;color:var(--muted)}
+.rsc.up{color:var(--up)}.rsc.down{color:var(--down)}
+.kvr{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:.83rem}
+.kvr:last-child{border-bottom:0}
+.kvr span{color:var(--muted)}.kvr b{font-family:var(--f-num);font-weight:600;text-align:right}
+.kvr small{grid-column:1/-1;text-align:right;color:var(--muted);font-size:.72rem}
+.rnote{margin:8px 0 0;font-size:.76rem;color:var(--muted)}
+.rtbl td,.rtbl th{padding:5px 8px;font-size:.8rem}
+.rtbl tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+.r2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
+.r3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin-bottom:12px}
+.rlist ul{margin:6px 0 0;padding-left:18px;font-size:.84rem}
+.rlist.pos .label{color:var(--up)}.rlist.neg .label{color:var(--down)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:10px}
+.mcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.mcard.ok{border-color:var(--up)}
+.mcard h3{font-size:.86rem;font-weight:600}.mcard h3 small{font-weight:400;color:var(--muted)}
+.mcard p{margin:6px 0 0;font-size:.78rem;color:var(--muted)}
 .plan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media (max-width:560px){.plan{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .plan div{border-top:2px solid var(--line);padding-top:6px}
@@ -490,14 +528,14 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
     <article class="card c4">
       <div class="card-h">
         <h2>Cổ phiếu đáng chú ý</h2>
-        <div class="seg" id="notSeg" role="group" aria-label="Số tiêu chí tối thiểu">
-          <button type="button" data-v="5" aria-pressed="false">5/5</button>
-          <button type="button" data-v="4" aria-pressed="false">≥ 4</button>
-          <button type="button" data-v="3" aria-pressed="true">≥ 3</button>
+        <div class="seg" id="notSeg" role="group" aria-label="Số phương pháp đạt tối thiểu">
+          <button type="button" data-v="7" aria-pressed="false">≥ 7</button>
+          <button type="button" data-v="6" aria-pressed="false">≥ 6</button>
+          <button type="button" data-v="5" aria-pressed="true">≥ 5</button>
         </div>
       </div>
       <div class="card-b flush tbl-wrap" id="notable"><div class="loading">Đang lọc…</div></div>
-      <div class="card-f">5 tiêu chí: Xu hướng · Động lượng · Định giá · Chất lượng · Phá nền. Ô xanh là tiêu chí đạt (điểm phương pháp &gt; 0).</div>
+      <div class="card-f">10 phương pháp: Graham · Buffett · Fisher · Lynch (GARP) · CANSLIM · Magic Formula · Momentum · Wyckoff · Định lượng · Global Macro. Ô xanh là phương pháp mã đạt.</div>
     </article>
 
     <article class="card c12">
@@ -703,19 +741,12 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
           <button type="button" data-f="neg" aria-pressed="false">Tiêu cực</button>
           <button type="button" data-f="star" aria-pressed="false">★ Theo dõi</button>
         </div>
-        <label class="auto" for="style">Phong cách
-          <select id="style" class="btn sm">
-            <option value="balanced">Cân bằng</option>
-            <option value="value">Đầu tư giá trị</option>
-            <option value="tech">Kỹ thuật / lướt sóng</option>
-          </select>
-        </label>
       </div>
       <div class="tbl-wrap">
         <table>
           <thead><tr id="thead">
-            <th class="sortable" data-k="code">Mã</th><th class="sortable l" data-k="score" aria-sort="descending">Khuyến nghị</th><th class="sortable l" data-k="critN">Tiêu chí</th><th class="sortable" data-k="px">Giá</th><th class="sortable" data-k="d1">±%</th><th class="sortable" data-k="m1">1 tháng</th>
-            <th class="sortable" data-k="rsi">RSI</th><th class="sortable" data-k="pe">P/E</th><th class="sortable" data-k="pb">P/B</th><th class="sortable" data-k="roe">ROE</th><th class="sortable" data-k="gt">GTGD TB20</th>
+            <th class="sortable" data-k="code">Mã</th><th class="sortable l" data-k="score" aria-sort="descending">Khuyến nghị</th><th class="sortable l" data-k="critN" title="Số phương pháp đầu tư đạt trên 10">PP đạt</th><th class="sortable" data-k="px">Giá</th><th class="sortable" data-k="d1">±%</th><th class="sortable" data-k="m1">1 tháng</th>
+            <th class="sortable" data-k="upside" title="Chênh lệch giữa giá hợp lý và giá hiện tại">Tiềm năng</th><th class="sortable" data-k="pe">P/E</th><th class="sortable" data-k="pb">P/B</th><th class="sortable" data-k="roe">ROE</th><th class="sortable" data-k="gt">GTGD TB20</th>
           </tr></thead>
           <tbody id="rows"><tr><td colspan="11" class="empty">Đang tải dữ liệu…</td></tr></tbody>
         </table>
@@ -735,13 +766,6 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
           <button class="btn sm primary" type="submit">Phân tích</button>
         </form>
         <span class="chips" id="aRecent"></span>
-        <label class="auto" for="style2" style="margin-left:auto">Phong cách
-          <select id="style2" class="btn sm">
-            <option value="balanced">Cân bằng</option>
-            <option value="value">Đầu tư giá trị</option>
-            <option value="tech">Kỹ thuật / lướt sóng</option>
-          </select>
-        </label>
       </div>
       <div class="dossier" id="dossier">
         <div class="d-head">
@@ -787,10 +811,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
             </div>
           </div>
         </div>
-        <div>
-          <div class="label" style="margin-bottom:8px">Chấm điểm theo phương pháp</div>
-          <div class="methods" id="dMethods"></div>
-        </div>
+        <div id="dReport"></div>
         <div>
           <div class="panel-head" style="padding:0 0 8px;border:0">
             <div class="label" id="peerTitle">So sánh với các mã cùng ngành</div>
@@ -809,7 +830,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
   </section>
 
   <footer class="foot">
-    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo các phương pháp phổ biến (xu hướng MA, động lượng RSI/MACD, định giá Graham, chất lượng ROE, phá nền Darvas). Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%. Nguồn dữ liệu: VNDirect, bảng điện VPS.</p>
+    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo mô hình 100 điểm (sức khỏe tài chính 20, tăng trưởng 15, định giá 20, lợi thế cạnh tranh 10, vĩ mô 5, ngành 10, kỹ thuật 5, dòng tiền 5, tâm lý 2, rủi ro 8) và định giá theo từng nhóm ngành. Vĩ mô được đo gián tiếp qua thị trường vì chưa có nguồn số liệu lãi suất, lạm phát. Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%. Nguồn dữ liệu: VNDirect, bảng điện VPS.</p>
     <p class="note" id="liveNote"></p>
   </footer>
 </div>
