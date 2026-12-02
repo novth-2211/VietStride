@@ -353,8 +353,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
       <h1>VietStride</h1>
       <p id="gateSub">Đang kiểm tra phiên đăng nhập…</p>
     </div>
-    <input type="text" id="uLegacy" name="username" value="vietstride" autocomplete="username" hidden>
-    <label class="f" for="user" id="userRow" hidden>Tên đăng nhập
+    <label class="f" for="user" id="userRow">Tên đăng nhập
       <input type="text" id="user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32">
     </label>
     <label class="f" for="pw">Mật khẩu
@@ -372,7 +371,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
     </div>
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn primary" type="submit" id="loginBtn">Đăng nhập</button>
-    <p id="modeRow" hidden><span id="modeTx">Chưa có tài khoản?</span> <a href="#" id="modeSwitch">Tạo tài khoản</a></p>
+    <p id="modeRow"><span id="modeTx">Chưa có tài khoản?</span> <a href="#" id="modeSwitch">Tạo tài khoản</a></p>
   </form>
 </main>
 <div class="shell" id="app" hidden>
