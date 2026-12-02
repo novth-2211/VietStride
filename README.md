@@ -1,4 +1,4 @@
-﻿# VietStride · Sổ tín hiệu chứng khoán
+# VietStride · Sổ tín hiệu chứng khoán
 
 Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM, gồm 5 tab:
 
