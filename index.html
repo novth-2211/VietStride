@@ -90,6 +90,12 @@ select.btn{padding:6px 8px}
 .tabs .navbtn[aria-selected="true"]{background:var(--up-bg);color:var(--up);font-weight:600}
 .navbtn .cnt{margin-left:auto;font-family:var(--f-num);font-size:.72rem;font-weight:500;color:inherit;opacity:.85}
 .navbtn input{margin:0;width:20px;height:16px;flex:none;accent-color:var(--accent)}
+.pdot{width:20px;height:20px;flex:none;display:grid;place-items:center}
+.pdot::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--muted)}
+#phaseBox.live .pdot::before{background:var(--up);box-shadow:0 0 0 3px var(--up-bg);animation:pulse 1.6s ease-in-out infinite}
+#phaseBox.live{color:var(--up)}
+@keyframes pulse{50%{opacity:.35}}
+#phaseBox .tx{white-space:normal;font-size:.8rem;line-height:1.3}
 .side-bottom{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:2px}
 .side.collapsed{width:64px}
 .side.collapsed .tx{display:none}
@@ -325,6 +331,11 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
 @media (max-width:560px){.plan{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .plan div{border-top:2px solid var(--line);padding-top:6px}
 .plan b{display:block;font-family:var(--f-num);font-size:1.02rem}
+.peertbl td,.peertbl th{padding:7px 10px}
+.peertbl tbody tr[data-open]{cursor:pointer}
+.peertbl tr.me td{background:var(--soft);font-weight:600}
+.peertbl tr.med td{border-top:2px solid var(--line);color:var(--muted);font-style:normal}
+#peerSort{flex-wrap:wrap}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px 14px}
 .facts b{display:block;font-family:var(--f-num);font-size:.96rem;font-weight:500}
 .note{font-size:.78rem;color:var(--muted);line-height:1.55;max-width:110ch;margin:0 0 6px}
@@ -368,7 +379,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
   </nav>
   <div class="side-bottom">
     <button class="navbtn" type="button" id="refresh" title="Cập nhật giá"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v6h-6"/></svg><span class="tx">Cập nhật giá</span></button>
-    <label class="navbtn" title="Tự cập nhật mỗi phút trong giờ giao dịch"><input type="checkbox" id="auto"><span class="tx">Tự cập nhật mỗi phút</span></label>
+    <div class="navbtn" id="phaseBox" style="cursor:default" title=""><span class="pdot" aria-hidden="true"></span><span class="tx" id="phaseTx">—</span></div>
     <button class="navbtn" type="button" id="logout" title="Đăng xuất"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 17l5-5-5-5M15 12H3"/></svg><span class="tx">Đăng xuất</span></button>
   </div>
 </aside>
@@ -617,6 +628,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
       <div class="filters" style="border:0">
         <div class="seg" id="sFloor" role="group" aria-label="Sàn">
           <button type="button" data-v="all" aria-pressed="true">Cả 3 sàn</button>
+          <button type="button" data-v="VN30" aria-pressed="false">VN30</button>
           <button type="button" data-v="HOSE" aria-pressed="false">HOSE</button>
           <button type="button" data-v="HNX" aria-pressed="false">HNX</button>
           <button type="button" data-v="UPCOM" aria-pressed="false">UPCoM</button>
@@ -766,6 +778,20 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
         <div>
           <div class="label" style="margin-bottom:8px">Chấm điểm theo phương pháp</div>
           <div class="methods" id="dMethods"></div>
+        </div>
+        <div>
+          <div class="panel-head" style="padding:0 0 8px;border:0">
+            <div class="label" id="peerTitle">So sánh với các mã cùng ngành</div>
+            <div class="seg" id="peerSort" role="group" aria-label="Sắp xếp mã cùng ngành">
+              <button type="button" data-v="mcap" aria-pressed="true">Vốn hóa</button>
+              <button type="button" data-v="score" aria-pressed="false">Điểm</button>
+              <button type="button" data-v="d1" aria-pressed="false">Hôm nay</button>
+              <button type="button" data-v="m3" aria-pressed="false">3 tháng</button>
+              <button type="button" data-v="roe" aria-pressed="false">ROE</button>
+            </div>
+          </div>
+          <div class="kv" id="peerRank" style="margin-bottom:10px"></div>
+          <div class="tbl-wrap" id="peers"></div>
         </div>
       </div>
   </section>
