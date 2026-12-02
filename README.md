@@ -1,4 +1,4 @@
-# VietStride · Sổ tín hiệu chứng khoán
+﻿# VietStride · Sổ tín hiệu chứng khoán
 
 Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM, gồm 5 tab:
 
@@ -8,7 +8,7 @@ Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM, 
 | Bảng điện tử | 3 bước giá mua/bán, khớp lệnh, khối ngoại; tự làm mới 10 giây trong giờ giao dịch (nguồn VPS) |
 | Danh sách theo dõi | Các mã gắn ★ (chọn Mua để ghi giá, khối lượng và theo dõi lãi lỗ, hoặc chỉ Theo dõi) cùng khuyến nghị, tiêu chí, tín hiệu, mức cắt lỗ/mục tiêu, tin tức và sự kiện của danh mục |
 | Bộ lọc tín hiệu | Lọc theo cả 3 sàn, VN30, từng sàn hoặc danh sách theo dõi: mã có tín hiệu mua (phá nền, giao cắt vàng, MACD, về hỗ trợ MA50…) và tín hiệu xấu cần cân nhắc cắt lỗ |
-| Bộ lọc cổ phiếu | Lọc toàn thị trường theo sàn, ngành, thanh khoản, khuyến nghị |
+| Bộ lọc cổ phiếu | Lọc toàn thị trường theo sàn hoặc rổ VN30, ngành, thanh khoản, khuyến nghị |
 | Phân tích mã | Hồ sơ từng mã với biểu đồ, chấm điểm, kế hoạch giá, vị thế đang giữ, so sánh với các mã cùng ngành (xếp hạng và trung vị ngành) |
 
 Danh sách theo dõi và các lệnh mua được lưu trong trình duyệt của máy đang dùng (localStorage), không gửi đi đâu.

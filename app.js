@@ -917,7 +917,7 @@ function filtered(){
   for(const code in INFO){
     const inf=INFO[code], r=A[code];
     if(q){ if(!(norm(code).startsWith(q)||inf.nn.includes(q))) continue; }
-    if(floorF!=="all"&&inf.f!==floorF) continue;
+    if(!inGroup(code,floorF)) continue;
     if(ind&&inf.i!==ind) continue;
     if(sig==="star"){ if(!stars.has(code)) continue; }
     else {
