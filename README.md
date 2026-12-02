@@ -5,7 +5,7 @@ Bảng lọc và phân tích hơn 1.500 cổ phiếu trên HOSE, HNX và UPCoM, 
 | Tab | Nội dung |
 |---|---|
 | Tổng quan thị trường | Biểu đồ VN-Index, VN30, HNX, UPCoM (nến ngày và trong ngày), định giá P/E, P/B, ROE theo nhóm, thanh khoản 60 phiên, top biến động, cổ phiếu đạt nhiều tiêu chí, nhóm dẫn dắt, tổng quan ngành, khối ngoại mua/bán ròng, nhận định tự động, tin tức, sự kiện doanh nghiệp |
-| Bảng điện tử | 3 bước giá mua/bán, khớp lệnh, khối ngoại; tự làm mới 5 giây trong giờ giao dịch (nguồn VPS) |
+| Bảng điện tử | 3 bước giá mua/bán, khớp lệnh, khối ngoại; tự làm mới 10 giây trong giờ giao dịch (nguồn VPS) |
 | Danh sách theo dõi | Các mã gắn ★ (chọn Mua để ghi giá, khối lượng và theo dõi lãi lỗ, hoặc chỉ Theo dõi) cùng khuyến nghị, tiêu chí, tín hiệu, mức cắt lỗ/mục tiêu, tin tức và sự kiện của danh mục |
 | Bộ lọc tín hiệu | Mã có tín hiệu mua (phá nền, giao cắt vàng, MACD, về hỗ trợ MA50…) và tín hiệu xấu cần cân nhắc cắt lỗ |
 | Bộ lọc cổ phiếu | Lọc toàn thị trường theo sàn, ngành, thanh khoản, khuyến nghị |

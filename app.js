@@ -1193,7 +1193,7 @@ $("bSearch").addEventListener("input",()=>renderBoard());
 $("boardRefresh").addEventListener("click",()=>loadBoard());
 $("board").querySelector("thead").addEventListener("click",e=>{ const th=e.target.closest("th.sortable"); if(!th) return; const k=th.dataset.k; if(k===BRD.sortK) BRD.dir*=-1; else { BRD.sortK=k; BRD.dir=k==="code"?1:-1; } sortBoard(); });
 $("bAuto").checked=ls.get("bauto",true); $("bAuto").addEventListener("change",()=>ls.set("bauto",$("bAuto").checked));
-setInterval(()=>{ if(tab==="board"&&$("bAuto").checked&&inSession()&&!document.hidden) loadBoard(); },5000);
+setInterval(()=>{ if(tab==="board"&&$("bAuto").checked&&inSession()&&!document.hidden) loadBoard(); },10000);
 $("wAdd").addEventListener("submit",e=>{ e.preventDefault(); const c=$("wCode").value.trim().toUpperCase(); if(!c) return;
   if(!INFO[c]){ $("wMsg").textContent="Không tìm thấy mã "+c+" trên HOSE, HNX, UPCoM."; return; }
   $("wMsg").textContent=""; $("wCode").value=""; openAdd(c,stars.has(c)?"buy":undefined); });
