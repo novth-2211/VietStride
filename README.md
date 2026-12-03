@@ -57,7 +57,9 @@ Mỗi mã còn được kiểm tra theo 10 phương pháp đầu tư: Value (Gra
 | Chu kỳ (nguyên vật liệu, công nghiệp, năng lượng) | P/B ngành × ROE 40%, P/E trên lợi nhuận chuẩn hóa 40%, DCF 20% |
 | Khác | P/E ngành 40%, P/B ngành × ROE 30%, DCF 30% |
 
-Ngoài các phương pháp trên, mọi nhóm đều cộng thêm P/E và P/B trung vị 5 năm của chính mã, và giá mục tiêu bình quân của các công ty chứng khoán trong 9 tháng gần nhất (20% nếu có từ 2 CTCK). Trọng số được chuẩn hóa lại theo các phương pháp tính được.
+Ngoài các phương pháp trên, mọi nhóm đều cộng thêm P/E và P/B trung vị 5 năm của chính mã, và giá mục tiêu đồng thuận của các công ty chứng khoán (trọng số 20%). Đồng thuận lấy báo cáo mới nhất của mỗi CTCK trong 6 tháng và chỉ được tính khi có từ 3 CTCK; ít hơn thì ghi "chưa đủ dữ liệu" và không đưa vào định giá.
+
+**Điều chỉnh dự phóng:** mỗi báo cáo được so với báo cáo trước đó của cùng CTCK cho cùng mã (nâng, hạ hoặc giữ giá mục tiêu; nâng hoặc hạ khuyến nghị). Trang hiện số lần nâng, hạ trong 30 và 90 ngày, giá mục tiêu đồng thuận so với 90 ngày trước, khoảng cách giữa giá hợp lý của mô hình và đồng thuận, cùng danh sách điều chỉnh của toàn thị trường. Nguồn chỉ giữ đủ lịch sử với báo cáo của VNDirect, các CTCK khác thường chỉ còn báo cáo mới nhất; kho của trang lưu mọi báo cáo từ 03/12/2026. Nguồn miễn phí không có dự phóng doanh thu, EPS, lợi nhuận của CTCK. Trọng số được chuẩn hóa lại theo các phương pháp tính được.
 
 Giả định chung: chi phí vốn chủ sở hữu 12–18% theo beta; ROE chuẩn hóa = 60% ROE của mã + 40% ROE trung vị ngành; tăng trưởng ban đầu là trung vị của tăng trưởng lợi nhuận 3 năm, doanh thu 3 năm và lợi nhuận gần nhất (giới hạn −10% đến 15%), giảm dần về 5% vào năm thứ 5. EPS bất thường (vượt 1,6 lần mức ROE chuẩn hóa cho phép) được cắt về mức đó. Giá trị hợp lý được giới hạn trong khoảng 0,4–2 lần giá hiện tại; khi chạm giới hạn, tiềm năng hiển thị dạng "≥" hoặc "≤".
 

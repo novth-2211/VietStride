@@ -2,7 +2,7 @@
    Dữ liệu lịch sử đi kèm trang (data/), dữ liệu trong phiên lấy trực tiếp từ API công khai của VNDirect và VPS. */
 (() => {
 "use strict";
-const {STYLES,BAND_PCT,SIGDEF,WEIGHTS,METHODS,GRP,GRP_INFO,VAL_NAME,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,avgRange,lastNum,nums,sdOf,recSide,REC_VN}=VSModel;   // model.js
+const {STYLES,BAND_PCT,SIGDEF,WEIGHTS,METHODS,GRP,GRP_INFO,VAL_NAME,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,avgRange,lastNum,nums,sdOf,recSide,REC_VN,revisionsOf,CONS_DAYS,CONS_MIN}=VSModel;   // model.js
 const LS = "hose-signal-book-v2";
 const PAGE = 50;
 const VND = "https://api-finfo.vndirect.com.vn/v4/";
@@ -134,10 +134,14 @@ function analyse(code, full){
 }
 
 /* ---------- dữ liệu mở rộng: 20 quý chỉ số, giá tuần 5 năm, khuyến nghị CTCK, vĩ mô và biến dẫn dắt ngành ---------- */
-let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null; const EXT={};
+let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null; const EXT={};
 async function loadExtras(){
   const get=n=>fetch("data/"+n+".json").then(r=>r.ok?r.json():null).catch(()=>null);
-  [FQ,W5,RECS,MACRO]=await Promise.all(["fq","w5","recs","macro"].map(get));
+  let RA; [FQ,W5,RECS,MACRO,RA]=await Promise.all(["fq","w5","recs","macro","a/recs"].map(get));
+  // lịch sử khuyến nghị CTCK từ 2019 trong kho dữ liệu: [mã, CTCK, chuyên viên, khuyến nghị, ngày, giá lúc báo cáo, giá mục tiêu, thời điểm ghi nhận]
+  RVROWS=null;
+  if(RA&&Array.isArray(RA.r)){ RVROWS={}; for(const x of RA.r){ (RVROWS[x[0]]=RVROWS[x[0]]||[]).push([x[1],x[2],x[3],x[4],x[5],x[6]]); } }
+  else if(RECS&&RECS.s){ RVROWS={}; for(const c in RECS.s) RVROWS[c]=RECS.s[c].map(x=>[x[0],"",x[1],x[2],x[3],x[4]]); }
   // Trang NHNN chặn máy chủ tải dữ liệu ở nước ngoài: khi thiếu thì hỏi qua máy chủ Cloudflare của trang
   const sbvOk=k=>/^ok/.test((MACRO&&MACRO.src&&MACRO.src[k])||"");
   if(MACRO&&(!sbvOk("sbvCredit")||!sbvOk("sbvRate"))){
@@ -168,13 +172,12 @@ function extOf(code){
   if(w){ const v=nums(w); if(v.length>=52){ o.yrs5=(v.length-1)/52; o.ret5=Math.pow(v[v.length-1]/v[0],1/o.yrs5)-1;
     let pk=0,mdd=0; for(const x of v){ if(x>pk) pk=x; mdd=Math.max(mdd,1-x/pk); } o.mdd5=mdd;
     let s=0,s2=0,m=0; for(let i=1;i<v.length;i++){ const r=Math.log(v[i]/v[i-1]); if(isFinite(r)){ s+=r; s2+=r*r; m++; } } o.vol5=m>20?Math.sqrt(Math.max(0,s2/m-(s/m)**2)*52):null; } }
-  const rc=RECS&&RECS.s&&RECS.s[code];
-  if(rc&&rc.length){
-    o.recs=rc; const cut=isoAdd(-270), firm={};
-    for(const x of rc){ if(x[2]>=cut&&x[4]>0&&!firm[x[0]]) firm[x[0]]=x; }
-    const L=Object.values(firm);
-    if(L.length){ const t=L.map(x=>x[4]); o.cons={n:L.length,avg:t.reduce((p,x)=>p+x,0)/t.length,lo:Math.min(...t),hi:Math.max(...t),list:L,
-      buy:L.filter(x=>recSide(x[1])==="buy").length,hold:L.filter(x=>recSide(x[1])==="hold").length,sell:L.filter(x=>recSide(x[1])==="sell").length,last:L.map(x=>x[2]).sort().pop()}; }
+  const rr=RVROWS&&RVROWS[code];
+  if(rr&&rr.length){
+    const rv=revisionsOf(rr,todayIso()); o.rv=rv;
+    o.recs=rv.events.map(e=>[e.firm,e.type,e.date,e.px,e.target]);          // mới nhất trước
+    const c=rv.cons;
+    if(c.enough) o.cons={n:c.n,avg:c.avg,med:c.med,lo:c.lo,hi:c.hi,buy:c.buy,hold:c.hold,sell:c.sell,last:c.last,list:c.list.map(x=>[x[0],x[2],x[3],x[4],x[5]])};
   }
   return EXT[code]=o;
 }
@@ -352,7 +355,7 @@ function valuation(r,f,sec){
   const ex=extOf(r.code), W=Object.assign({},G.m), finLike=isFin(r.grp)||r.grp==="re";
   if(ex.peH&&epsK&&!finLike){ V.peh=epsK*clamp(ex.peH.med,4,30); W.peh=.15; }
   if(ex.pbH&&bvK){ V.pbh=bvK*clamp(ex.pbH.med,.3,6); W.pbh=finLike?.2:.05; }
-  if(ex.cons){ V.cons=ex.cons.avg; W.cons=ex.cons.n>=2?.2:.1; }
+  if(ex.cons){ V.cons=ex.cons.avg; W.cons=.2; }          // chỉ có khi đủ 3 CTCK trong 6 tháng
   const parts=[]; let sw=0, sv=0;
   for(const k in W){ const x=V[k]; if(!(x>0)||x>px*4||x<px*.15) continue; parts.push({k,n:VAL_NAME[k],v:x,w:W[k]}); sw+=W[k]; sv+=W[k]*x; }
   parts.forEach(p=>p.w=p.w/sw);
@@ -997,6 +1000,32 @@ function renderComment(){
       nb+" mã có tín hiệu mua và "+ns+" mã có tín hiệu xấu hôm nay (GTGD từ 1 tỷ)."));
 }
 
+/* Toàn thị trường: các lần CTCK đổi giá mục tiêu, khuyến nghị trong 90 ngày */
+function renderRevisions(){
+  const box=$("revs"); if(!box) return;
+  if(!RVROWS){ box.replaceChildren(el("div",{class:"empty",text:"Chưa tải được lịch sử khuyến nghị."})); return; }
+  const asOf=todayIso(), from=VSModel.isoMinus(asOf,90), E=[];
+  for(const c in RVROWS){ if(!INFO[c]) continue; for(const e of revisionsOf(RVROWS[c],asOf).events){ if(e.date<from) break; E.push(Object.assign({code:c},e)); } }
+  E.sort((p,q)=>q.date.localeCompare(p.date)||p.code.localeCompare(q.code));
+  const n=k=>E.filter(e=>e.dir===k).length, by={};
+  for(const e of E){ if(e.dir!=="up"&&e.dir!=="down") continue; by[e.code]=(by[e.code]||0)+(e.dir==="up"?1:-1); }
+  const netUp=Object.values(by).filter(x=>x>0).length, netDn=Object.values(by).filter(x=>x<0).length;
+  $("revSub").textContent=E.length+" báo cáo trong 90 ngày";
+  if(!E.length){ box.replaceChildren(el("div",{class:"empty",text:"Không có báo cáo mới trong 90 ngày."})); return; }
+  const head=el("div",{class:"r3",style:"margin-bottom:8px"},
+    el("div",null,el("small",{class:"muted",text:"Giá mục tiêu"}),el("div",{text:n("up")+" lần nâng · "+n("down")+" lần hạ · "+n("same")+" giữ nguyên · "+n("new")+" chưa có báo cáo trước để so"})),
+    el("div",null,el("small",{class:"muted",text:"Khuyến nghị"}),el("div",{text:E.filter(e=>e.rec==="upgrade").length+" nâng hạng · "+E.filter(e=>e.rec==="downgrade").length+" hạ hạng"})),
+    el("div",null,el("small",{class:"muted",text:"Số mã"}),el("div",{text:netUp+" mã được nâng nhiều hơn hạ · "+netDn+" mã bị hạ nhiều hơn nâng"})));
+  const tb=el("div",{class:"tbl-wrap"},el("table",{class:"rtbl"},
+    el("thead",null,el("tr",null,...["Ngày","Mã","CTCK","Khuyến nghị","Giá mục tiêu","Thay đổi","So với giá hiện tại"].map((t,k)=>el("th",{class:k<4?"l":"",text:t})))),
+    el("tbody",null,...E.slice(0,40).map(x=>{ const px=A[x.code]&&A[x.code].px;
+      return el("tr",null,el("td",{class:"l num",text:dmy(x.date)}),el("td",{class:"l"},codeBtn(x.code)),el("td",{class:"l",text:x.firm}),
+        el("td",{class:"l"},x.prevType&&x.rec!=="same"?el("span",null,recTag(x.prevType)," → ",recTag(x.type)):recTag(x.type)),
+        el("td",{class:"num",text:(x.prevTarget>0&&x.dir!=="same"?f2.format(x.prevTarget)+" → ":"")+(x.target>0?f2.format(x.target):"—")}),
+        el("td",{class:"num "+(x.dir==="up"?"up":x.dir==="down"?"down":""),text:REVTXT[x.dir]+(x.chg!=null&&x.dir!=="same"?" "+pct(x.chg,0):"")}),
+        el("td",{class:"num "+(x.target>0&&px?cls(x.target-px):""),text:x.target>0&&px?pct(x.target/px-1,0):"—"})); }))));
+  box.replaceChildren(head,tb);
+}
 function renderMacro(){
   const box=$("macro"); if(!box) return;
   if(!MACRO||!MCTX){ box.replaceChildren(el("div",{class:"empty",text:"Chưa có số liệu vĩ mô (đang tải hoặc nguồn lỗi)."})); return; }
@@ -1018,7 +1047,7 @@ function renderOverview(){
   safe(renderIdxCards); safe(renderBreadth); safe(()=>fillIdxChart(false));
   if(loading) return;
   safe(renderValuation); safe(renderLiq); safe(renderMovers); safe(renderNotable); safe(renderLeaders); safe(renderSectors);
-  safe(renderForeign); safe(renderComment); safe(renderMacro);
+  safe(renderForeign); safe(renderComment); safe(renderMacro); safe(renderRevisions);
   safe(eventsUI);
 }
 
@@ -1359,6 +1388,27 @@ function renderDossier(){
 
 
 /* ---------- báo cáo nghiên cứu theo quy trình 01 → 07 ---------- */
+/* Điều chỉnh dự phóng của CTCK cho một mã: tóm tắt 30/90 ngày và các lần đổi giá mục tiêu, khuyến nghị gần nhất */
+const REVTXT={up:"Nâng",down:"Hạ",same:"Giữ",new:"Chưa có mốc so",na:"—"};
+const recTag=t=>el("span",{class:"tag "+(recSide(t)==="buy"?"buy":recSide(t)==="sell"?"sell":"info"),text:t||"—"});
+function revBlock(rv,px){
+  const s=w=>w.up+" nâng · "+w.down+" hạ giá mục tiêu"+(w.recUp||w.recDown?" · "+w.recUp+" nâng, "+w.recDown+" hạ khuyến nghị":"")+(w.new?" · "+w.new+" chưa có báo cáo trước để so":"");
+  const trendTxt=rv.trend!=null?pct(rv.trend,1)+" so với 90 ngày trước":rv.prev.enough?"":"90 ngày trước chưa đủ "+CONS_MIN+" CTCK";
+  return el("div",{class:"wbox",style:"margin:10px 0 0"},
+    el("div",{class:"label",style:"margin-bottom:6px",text:"Điều chỉnh dự phóng của các công ty chứng khoán"}),
+    el("div",{class:"r3",style:"margin-bottom:8px"},
+      el("div",null,el("small",{class:"muted",text:"30 ngày"}),el("div",{text:rv.d30.n?s(rv.d30):"Không có báo cáo mới"})),
+      el("div",null,el("small",{class:"muted",text:"90 ngày"}),el("div",{class:rv.net==null?"":rv.net>0?"up":rv.net<0?"down":"",text:rv.d90.n?s(rv.d90):"Không có báo cáo mới"})),
+      el("div",null,el("small",{class:"muted",text:"Giá mục tiêu đồng thuận"}),el("div",{class:rv.trend==null?"":cls(rv.trend),text:rv.cons.enough?f2.format(rv.cons.avg)+(trendTxt?" · "+trendTxt:""):"Chưa đủ dữ liệu"}))),
+    el("div",{class:"tbl-wrap"},el("table",{class:"rtbl"},
+      el("thead",null,el("tr",null,...["Ngày","CTCK","Khuyến nghị","Giá mục tiêu","Thay đổi","So với giá hiện tại"].map((t,k)=>el("th",{class:k<3?"l":"",text:t})))),
+      el("tbody",null,...rv.events.slice(0,12).map(x=>el("tr",null,el("td",{class:"l num",text:dmy(x.date)}),el("td",{class:"l",text:x.firm}),
+        el("td",{class:"l"},x.prevType&&x.rec!=="same"?el("span",null,recTag(x.prevType)," → ",recTag(x.type)):recTag(x.type)),
+        el("td",{class:"num",text:(x.prevTarget>0&&x.dir!=="same"?f2.format(x.prevTarget)+" → ":"")+(x.target>0?f2.format(x.target):"—")}),
+        el("td",{class:"num "+(x.dir==="up"?"up":x.dir==="down"?"down":""),text:REVTXT[x.dir]+(x.chg!=null&&x.dir!=="same"?" "+pct(x.chg,0):"")}),
+        el("td",{class:"num "+(x.target>0?cls(x.target-px):""),text:x.target>0?pct(x.target/px-1,0):"—"})))))),
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"Mỗi báo cáo được so với báo cáo trước đó của cùng CTCK. Đồng thuận lấy báo cáo mới nhất của mỗi CTCK trong "+CONS_DAYS/30+" tháng, chỉ tính khi có từ "+CONS_MIN+" CTCK. Nguồn miễn phí (VNDirect tổng hợp) không có dự phóng doanh thu, EPS, lợi nhuận của CTCK nên chưa theo dõi được phần này. Nguồn chỉ giữ đủ lịch sử với báo cáo của VNDirect; với CTCK khác thường chỉ còn báo cáo mới nhất. Kho của trang giữ mọi báo cáo từ 03/12/2026, nên số lần nâng, hạ sẽ đầy đủ dần."}));
+}
 function renderReport(a){
   const box=$("dReport"); if(!box) return;
   if(a.short||!a.cat||!CTX){ box.replaceChildren(el("div",{class:"muted",style:"font-size:.86rem",text:a.short?"Mã mới niêm yết, chưa đủ dữ liệu cho báo cáo nghiên cứu.":"Đang chờ dữ liệu toàn thị trường để so sánh với ngành…"})); return; }
@@ -1443,7 +1493,7 @@ function renderReport(a){
   let cons=null;
   if(e.cons){ const c=e.cons;
     cons=el("div",{class:"wbox",style:"margin:10px 0 0"},
-      el("div",{class:"label",style:"margin-bottom:6px",text:"Dự phóng của các công ty chứng khoán · "+c.n+" CTCK trong 9 tháng"}),
+      el("div",{class:"label",style:"margin-bottom:6px",text:"Đồng thuận của các công ty chứng khoán · "+c.n+" CTCK trong 6 tháng"}),
       el("div",{class:"r3",style:"margin-bottom:8px"},row("Giá mục tiêu bình quân",f2.format(c.avg),pct(c.avg/a.px-1,0)+" so với giá hiện tại",cls(c.avg-a.px)),
         row("Khuyến nghị",c.buy+" mua · "+c.hold+" trung lập · "+c.sell+" bán","thấp nhất "+f2.format(c.lo)+", cao nhất "+f2.format(c.hi)),
         row("Khoảng cách kỳ vọng",a.fair?pct(a.fair/c.avg-1,0):"—",a.fair?(a.fair>c.avg*1.1?"mô hình lạc quan hơn CTCK":a.fair<c.avg*.9?"mô hình thận trọng hơn CTCK":"mô hình gần với CTCK"):"")),
@@ -1452,9 +1502,11 @@ function renderReport(a){
           el("td",{class:"l"},el("span",{class:"tag "+(recSide(x[1])==="buy"?"buy":recSide(x[1])==="sell"?"sell":"info"),text:x[1]})),
           el("td",{class:"num",text:x[3]?f2.format(x[3]):"—"}),el("td",{class:"num",text:f2.format(x[4])}),el("td",{class:"num "+cls(x[4]-a.px),text:pct(x[4]/a.px-1,0)})))))));
   }
+  if(!e.cons&&e.rv) cons=el("p",{class:"rnote",style:"margin:10px 0 0",text:"Chưa đủ dữ liệu đồng thuận: "+e.rv.cons.n+" CTCK có giá mục tiêu trong 6 tháng, cần ít nhất "+CONS_MIN+". Giá mục tiêu của CTCK chưa được đưa vào định giá."});
+  const revB=e.rv&&e.rv.events.length?revBlock(e.rv,a.px):null;
   const band=(t,b,now)=>b?row(t,N(now,1)+" hiện tại","5 năm: thấp "+N(b.min,1)+" · trung vị "+N(b.med,1)+" · cao "+N(b.max,1),now!=null&&b.med?(now<b.med*.85?"up":now>b.med*1.15?"down":""):""):null;
   const s5=step("05","Dự phóng và định giá",S.value,[el("p",{class:"rnote",style:"margin:0 0 8px",text:G.how+" Bổ sung: P/E, P/B trung vị 5 năm của chính mã và giá mục tiêu bình quân của các công ty chứng khoán (nếu có)."}),el("div",{class:"r2"},el("div",{class:"tbl-wrap"},vt5),el("div",{class:"tbl-wrap"},pj)),
-    (e.peH||e.pbH)?el("div",{class:"r2",style:"margin-top:10px"},band("P/E so với lịch sử",e.peH,a.pe),band("P/B so với lịch sử",e.pbH,a.pb)):null,cons],
+    (e.peH||e.pbH)?el("div",{class:"r2",style:"margin-top:10px"},band("P/E so với lịch sử",e.peH,a.pe),band("P/B so với lịch sử",e.pbH,a.pb)):null,cons,revB],
     "Giả định: chi phí vốn "+P(V.ke,1)+" (4% + beta × 8%, tối thiểu 12%), tăng trưởng năm đầu "+P(V.g0,0)+" (tối đa 15%) giảm dần về 5%, ROE chuẩn hóa "+P(V.roeN)+" (60% của mã, 40% của ngành), P/E ngành "+f1.format(V.peS)+", P/B ngành "+f2.format(V.pbS)+", tỷ lệ chi trả "+P(V.payout,0)+"."+(V.oneOff?" Lợi nhuận 4 quý cao bất thường so với vốn chủ (có thể do khoản thu một lần) nên EPS được giới hạn theo ROE chuẩn hóa.":"")+(V.capped?" Giá hợp lý bị giới hạn trong khoảng 0,4 đến 2 lần giá hiện tại vì các phương pháp cho kết quả quá xa giá thị trường.":""));
   // kỹ thuật · dòng tiền · tâm lý
   const mini=(t,s,kids)=>el("div",{class:"rmini"},el("div",{class:"rstep-h"},el("h3",{text:t}),el("span",{class:"rsc "+tone(s),text:sc(s)+"/100"})),...kids);

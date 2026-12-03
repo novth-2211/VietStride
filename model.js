@@ -91,7 +91,47 @@ function resample(t,s,mode){
   return out;
 }
 
+/* ---------- điều chỉnh dự phóng của các công ty chứng khoán (giá mục tiêu, khuyến nghị) ---------- */
+/* rows của một mã: [[CTCK, chuyên viên, khuyến nghị, ngày báo cáo, giá lúc báo cáo, giá mục tiêu]].
+   Mọi phép tính chỉ dùng báo cáo có ngày <= asOf, để kiểm định lùi không dùng dữ liệu tương lai.
+   Nguồn miễn phí không có dự phóng doanh thu, EPS, lợi nhuận của CTCK, nên chỉ phân tích giá mục tiêu và khuyến nghị. */
+const isoMinus=(d,n)=>new Date(Date.parse(d+"T00:00:00Z")-n*86400e3).toISOString().slice(0,10);
+const REC_RANK={buy:2,hold:1,sell:0};
+const CONS_DAYS=180, CONS_MIN=3;
+/* Đồng thuận tại asOf: báo cáo mới nhất của mỗi CTCK trong 180 ngày; chỉ tính khi có ít nhất 3 CTCK. */
+function consensusAt(rows,asOf,days=CONS_DAYS,minN=CONS_MIN){
+  const from=isoMinus(asOf,days), firm={};
+  for(const x of rows||[]){ if(!x[3]||x[3]>asOf||x[3]<from||!(x[5]>0)) continue; if(!firm[x[0]]||x[3]>firm[x[0]][3]) firm[x[0]]=x; }
+  const L=Object.values(firm).sort((p,q)=>q[3].localeCompare(p[3])), n=L.length;
+  if(n<minN) return {n,enough:false,need:minN,days,list:L};
+  const t=L.map(x=>x[5]), side=L.map(x=>recSide(x[2]));
+  return {n,enough:true,days,avg:t.reduce((p,x)=>p+x,0)/n,med:median(t),lo:Math.min(...t),hi:Math.max(...t),
+    buy:side.filter(s=>s==="buy").length,hold:side.filter(s=>s==="hold").length,sell:side.filter(s=>s==="sell").length,last:L[0][3],list:L};
+}
+/* Lịch sử điều chỉnh: so mỗi báo cáo với báo cáo trước đó của cùng CTCK cho cùng mã. */
+function revisionsOf(rows,asOf){
+  const R=(rows||[]).filter(x=>x[3]&&x[3]<=asOf).slice().sort((p,q)=>p[3]<q[3]?-1:p[3]>q[3]?1:0);
+  const last={}, ev=[];
+  for(const x of R){
+    const p=last[x[0]], side=recSide(x[2]), e={firm:x[0],analyst:x[1],type:x[2],side,date:x[3],px:x[4],target:x[5]};
+    if(p){
+      e.prevDate=p[3]; e.prevType=p[2]; e.prevTarget=p[5];
+      e.chg=x[5]>0&&p[5]>0?x[5]/p[5]-1:null;
+      e.dir=e.chg==null?"na":e.chg>.005?"up":e.chg<-.005?"down":"same";
+      const d=REC_RANK[side]-REC_RANK[recSide(p[2])]; e.rec=d>0?"upgrade":d<0?"downgrade":"same";
+    } else { e.dir="new"; e.rec="new"; }
+    last[x[0]]=x; ev.push(e);
+  }
+  const win=days=>{ const from=isoMinus(asOf,days), E=ev.filter(e=>e.date>=from), c=k=>E.filter(e=>e.dir===k).length;
+    return {days,n:E.length,up:c("up"),down:c("down"),same:c("same"),new:c("new"),recUp:E.filter(e=>e.rec==="upgrade").length,recDown:E.filter(e=>e.rec==="downgrade").length}; };
+  const d30=win(30), d90=win(90), cmp=d90.up+d90.down;
+  const cons=consensusAt(R,asOf), prev=consensusAt(R,isoMinus(asOf,90));
+  return {events:ev.reverse(),d30,d90,cons,prev,
+    trend:cons.enough&&prev.enough?cons.avg/prev.avg-1:null,     // giá mục tiêu đồng thuận so với 90 ngày trước
+    net:cmp?(d90.up-d90.down)/cmp:null};                         // (nâng − hạ) / số lần đổi giá mục tiêu trong 90 ngày: là điểm, không phải xác suất
+}
+
 const M={STYLES,BAND_PCT,SIGDEF,sma,ema,rsi,macd,stdev,atr,maxOf,minOf,WEIGHTS,METHODS,GRP,GRP_INFO,VAL_NAME,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,avgRange,
-  lastNum,nums,sdOf,recSide,REC_VN,adjusted,weekKey,monthKey,resample};
+  lastNum,nums,sdOf,recSide,REC_VN,adjusted,weekKey,monthKey,resample,isoMinus,consensusAt,revisionsOf,CONS_DAYS,CONS_MIN};
 if(typeof module==="object"&&module.exports) module.exports=M; else root.VSModel=M;
 })(typeof globalThis!=="undefined"?globalThis:this);
