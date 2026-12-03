@@ -28,10 +28,15 @@ jobs:
       - name: Tải dữ liệu từ VNDirect
         shell: pwsh
         run: ./fetch-data.ps1
+      # Kho dữ liệu theo thời điểm (data/a): chép lại kho của lần xuất bản trước rồi thêm phần mới.
+      # Nếu không đọc được kho cũ thì bước này báo lỗi và dừng, để không xuất bản đè mất lịch sử.
+      - name: Cập nhật kho dữ liệu theo thời điểm
+        shell: pwsh
+        run: ./archive.ps1
       - name: Gom các tệp của trang
         run: |
           mkdir -p _site
-          cp index.html app.js _site/
+          cp index.html model.js app.js _site/
           cp -r data _site/
       - uses: actions/setup-node@v4
         with:

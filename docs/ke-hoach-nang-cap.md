@@ -1,0 +1,177 @@
+# Kế hoạch nâng cấp: từ phân tích sự kiện đã xảy ra sang phát hiện cơ hội sớm
+
+Ngày đánh giá: 03/12/2026. Các nguồn dữ liệu dưới đây đã được gọi thử trực tiếp trong ngày; chỗ nào chưa kiểm chứng có ghi rõ.
+
+## 1. Kiến trúc hiện tại
+
+| Thành phần | Cách chạy | Đánh giá |
+|---|---|---|
+| Tải dữ liệu (`fetch-data.ps1`) | GitHub Actions, 15:30 các ngày giao dịch và mỗi lần đẩy code; khoảng 15–20 phút mỗi lần | Tốt, giữ lại. Nhưng mỗi lần chạy **ghi đè** toàn bộ `data/`, nên không còn bản cũ để biết số liệu đã thay đổi thế nào. Lịch chạy của GitHub bị trễ: hôm nay lịch 15:30 thực tế chạy lúc 17:51 |
+| Lưu trữ | Các tệp JSON tĩnh (15 MB) xuất bản cùng trang | Không có cơ sở dữ liệu lịch sử, không lưu thời điểm hệ thống nhìn thấy dữ liệu, không lưu lịch sử điều chỉnh |
+| Phân tích, chấm điểm, định giá, biến dẫn dắt, vĩ mô | Chạy trong trình duyệt (`app.js`, 185 KB), tính lại mỗi lần mở trang | Logic tốt và đã kiểm tra trên dữ liệu thật. Nhưng **chỉ chạy khi có người mở trang**, kết quả không được lưu nên không biết tín hiệu xuất hiện lúc nào |
+| Giá trong phiên, khối ngoại, tin tức, BCTC chi tiết | Trình duyệt gọi thẳng VNDirect và VPS | Tốt cho xem, nhưng không ai giám sát khi trang đóng |
+| Máy chủ | Cloudflare Pages Functions + KV (`DB`): đăng nhập, đồng bộ danh sách theo dõi, `/api/feed`, `/api/sbv` | Tốt. KV gói miễn phí chỉ cho 1.000 lần ghi mỗi ngày, không dùng được làm kho dữ liệu thị trường |
+
+**Giữ lại và tận dụng:** toàn bộ nguồn dữ liệu, các hàm chỉ báo (MA, RSI, MACD, ATR…), `scoreStock`, `valuation`, `driversOf`, `buildMacro`, cách xếp tầng tin tức, phần đăng nhập. Việc chính là **chuyển phần tính toán thuần ra một module dùng chung** để cả trình duyệt và máy chủ giám sát cùng chạy một logic, không viết lại.
+
+## 2. Các module còn thiếu
+
+| # | Module | Phục vụ yêu cầu |
+|---|---|---|
+| M1 | Kho dữ liệu theo thời điểm: mỗi bản ghi có ngày dữ liệu, thời điểm công bố và thời điểm hệ thống ghi nhận; lịch sử các lần điều chỉnh | 1, 3, 6 |
+| M2 | Bộ giám sát chạy nền trên máy chủ theo lịch (không cần ai mở trang) | 2 |
+| M3 | Bộ thu sự kiện: công bố thông tin, BCTC, nghị quyết, khuyến nghị CTCK, tin vĩ mô; chống trùng, phân tầng nguồn | 2 |
+| M4 | Kho điều chỉnh dự phóng: lịch sử giá mục tiêu từng CTCK, nâng/hạ, đồng thuận | 3 |
+| M5 | Bộ tín hiệu sớm: 10 nhóm tín hiệu, mỗi tín hiệu có quy tắc định lượng và nguồn | 4 |
+| M6 | Đánh giá mức đã phản ánh vào giá | 5 |
+| M7 | Cổng kích hoạt AI: chỉ gọi AI khi sự kiện vượt ngưỡng, có trần ngân sách tháng | 2 |
+| M8 | Sổ tín hiệu và kiểm định: lưu thời điểm phát hiện, đo hiệu quả 1/5/20/60 phiên, có phí giao dịch | 6 |
+| M9 | Giao diện "Tín hiệu sớm" và "Hiệu quả tín hiệu" trên trang | 4, 6 |
+
+## 3. Nguồn dữ liệu khả dụng (miễn phí)
+
+| Nhu cầu | Nguồn | Độ sâu / tần suất | Trạng thái |
+|---|---|---|---|
+| Giá, khối lượng ngày 5 năm | VNDirect | 5 năm, theo ngày | Đang dùng |
+| P/E, P/B theo ngày | VNDirect `ratios` (mã 51006, 51012) | 5 năm theo ngày (HPG: 1.177 phiên) | Đã kiểm tra |
+| Giá hàng hóa, tỷ giá theo ngày | VNDirect `commodities`, `currencies` | Khoảng 2 năm theo ngày (Brent: 504 điểm); trước đó không có | Đã kiểm tra |
+| Chỉ số USD (DXY), lợi suất Mỹ 10 năm theo ngày | Yahoo Finance | Hơn 5 năm | Đang dùng làm dự phòng |
+| Lãi suất Fed theo ngày | NY Fed | Nhiều năm | Đang dùng làm dự phòng |
+| Lợi suất Mỹ 2 năm | FRED | Theo ngày | FRED chặn máy chủ GitHub; máy chủ Cloudflare chưa thử |
+| Giá, khối lượng, 3 bước giá toàn thị trường trong phiên | VPS `getliststockdata` | Thời gian thực | Đang dùng cho bảng điện |
+| Khối ngoại | VNDirect `foreigns` | Theo ngày | Đang dùng |
+| Công bố thông tin chính thức (tầng S) | VNDirect `news` nhóm `disclosure`: sao lại tin của HOSE, HNX, UPCoM, có loại tin (BCTC, nghị quyết, nhân sự, giao dịch nội bộ, cổ tức, trái phiếu…), giờ công bố đến phút và đường dẫn tới PDF gốc trên HNX/HOSE | Khoảng 175 tin/ngày; lịch sử từ 01/2024 (HPG: 87 tin) | Đã kiểm tra |
+| Số liệu BCTC chi tiết | VNDirect `financial_statements` | Nhiều năm | Đang dùng |
+| Sự kiện doanh nghiệp (chia cổ tức, phát hành thêm), để tính hệ số điều chỉnh giá | VNDirect `events` | Có ngày công bố, ngày hiệu lực, số lượng | Đã kiểm tra |
+| Khuyến nghị và giá mục tiêu từng CTCK | VNDirect `recommendations` | Từ 2019, có tên CTCK và chuyên viên (HPG: 46 báo cáo) | Đã kiểm tra |
+| **Dự phóng doanh thu, EPS, lợi nhuận của CTCK** | **Chưa tìm thấy nguồn miễn phí có cấu trúc.** VNDirect không có; API của Vietcap và TCBS không công khai; FiinPro và Vietstock tính phí | — | Cần bạn chọn phương án (mục 6) |
+| Tin chính sách, vĩ mô | VNDirect `macro_news` (khoảng 160 tin/tháng), Cục Thống kê, NHNN | Theo ngày | Đang dùng một phần |
+| Văn bản pháp luật mới | Cổng Chính phủ (vanban.chinhphu.vn) | — | Chưa kiểm tra |
+| Hợp đồng lớn, backlog | Không có dữ liệu có cấu trúc. Chỉ suy ra từ nghị quyết HĐQT, công bố giao dịch và tin doanh nghiệp, cần AI đọc | — | Phụ thuộc AI |
+| Cung cầu ngành | Giá hàng hóa + sản lượng ngành trong báo cáo Cục Thống kê | Hằng tháng, chưa đủ cho mọi ngành | Một phần |
+
+**Không tự tạo dữ liệu:** chỗ nào nguồn không cung cấp, hệ thống ghi "không có dữ liệu" và tín hiệu tương ứng không được tính, không ước lượng thay.
+
+## 4. Hạ tầng và chi phí
+
+### Vì sao cần thêm máy chủ chạy nền
+
+GitHub Actions trễ lịch hàng giờ và mỗi lần chạy mất 15–20 phút, nên không theo dõi được trong phiên. Đề xuất thêm một **Cloudflare Worker riêng có lịch chạy (Cron Trigger)**, nằm cùng tài khoản Cloudflare với trang. GitHub Actions vẫn giữ việc tải dữ liệu lớn mỗi ngày.
+
+| Hạng mục | Gói miễn phí | Gói Workers Paid (5 USD/tháng) | Nhu cầu ước tính |
+|---|---|---|---|
+| Worker | 100.000 lượt/ngày, **10 ms CPU mỗi lần chạy**, tối đa 50 lượt gọi ra ngoài mỗi lần chạy | 10 triệu lượt/tháng, 30 giây CPU mỗi lần, 1.000 lượt gọi ra ngoài | Quét 1.600 mã mỗi phút trong phiên cần hơn 10 ms CPU và nhiều lượt gọi ra ngoài, nên **gói miễn phí không đủ** |
+| D1 (SQLite): sự kiện, tín hiệu, khuyến nghị, kiểm định | 5 triệu lượt đọc và 100.000 lượt ghi mỗi ngày | 25 tỷ lượt đọc, 50 triệu lượt ghi mỗi tháng | Vài chục nghìn dòng mỗi ngày |
+| R2 (tệp): lịch sử giá, P/E theo ngày, ảnh chụp trong phiên | 10 GB, 1 triệu lượt ghi mỗi tháng | Như gói miễn phí, vượt mức tính thêm | Khoảng 0,5–1 GB |
+| GitHub Actions | Repo công khai nên miễn phí | — | Như hiện tại |
+
+Hạn mức trên theo bảng giá Cloudflare tôi biết; cần xem lại trên trang của Cloudflare trước khi nâng gói. **Đề xuất: Workers Paid 5 USD/tháng**, đã gồm cả D1. Token Cloudflare hiện dùng cho GitHub phải được cấp thêm quyền Workers, D1 và R2; bạn tự tạo token mới và tự dán vào secret.
+
+### Chi phí AI (Claude API, giá ngày 03/11/2026, tính trên mỗi 1 triệu token)
+
+| Model | Đầu vào | Đầu ra | Ghi chú |
+|---|---|---|---|
+| Claude Haiku 5.5 | 0,10 USD | 0,50 USD | Hợp để lọc và phân loại tin |
+| Claude Sonnet 5.5 | 2 USD | 10 USD | Phân tích sự kiện |
+| Claude Opus 5.5 | 4 USD | 20 USD | Phân tích sâu, mạnh nhất trong ba |
+
+Xử lý theo lô (Batch) được giảm 50% nhưng có độ trễ, nên chỉ dùng cho việc ngoài giờ.
+
+Ước tính theo luồng sự kiện thật (khoảng 175 công bố mỗi ngày):
+
+| Bước | Khối lượng mỗi ngày | Chi phí ước tính mỗi tháng |
+|---|---|---|
+| Lọc bằng quy tắc, không dùng AI: loại tin ETF, chứng quyền, thủ tục | 175 → khoảng 40–60 tin đáng chú ý | 0 |
+| Phân loại và tóm tắt tin bằng Haiku 5.5 (khoảng 2.000 token mỗi tin) | 40–60 tin | Dưới 1 USD |
+| Phân tích sâu sự kiện lớn, dùng số liệu có cấu trúc (khoảng 8.000 token vào, 1.500 token ra) | 10–20 sự kiện | Sonnet 5.5: 15–25 USD; Opus 5.5: 30–50 USD |
+| Nếu cho AI đọc nguyên PDF BCTC hoặc báo cáo CTCK (30.000–60.000 token mỗi file) | 10–20 file | Thêm 20–70 USD (Sonnet) hoặc gấp đôi (Opus) |
+
+Cổng AI sẽ có **trần ngân sách tháng** do bạn đặt. Vượt trần thì hệ thống chỉ dùng quy tắc, không gọi AI. Kết quả AI được lưu theo mã sự kiện để không phân tích lại. Cần một Anthropic API key; bạn tự nhập vào secret của Cloudflare, không dán vào khung chat.
+
+## 5. Kế hoạch theo giai đoạn
+
+Mỗi giai đoạn kết thúc bằng một bản chạy được và đã kiểm tra, không làm hỏng phần đang chạy.
+
+**Giai đoạn 0. Nền tảng** (không đổi giao diện)
+- Tách các hàm tính toán thuần trong `app.js` (chỉ báo, chấm điểm, định giá, biến dẫn dắt, vĩ mô) sang `lib/model.js`, dùng chung cho trình duyệt và máy chủ. Trang phải cho kết quả giống hệt trước khi tách.
+- Tạo D1, R2 và Worker `vietstride-monitor`; workflow GitHub triển khai cả Worker.
+
+**Giai đoạn 1. Tối ưu lưu trữ** (Yêu cầu 1; chạy được ở gói miễn phí)
+- Lưu theo ngày vào R2, mỗi mã một tệp, nạp lịch sử một lần rồi chỉ thêm phần mới mỗi ngày (không tải lại 5 năm mỗi lần):
+  - giá và khối lượng 5 năm, giá gốc và giá điều chỉnh;
+  - P/E, P/B theo ngày;
+  - hàng hóa, tỷ giá, DXY, lợi suất trong độ sâu nguồn cho phép.
+- Dữ liệu tuần, tháng tính từ dữ liệu ngày, không lấy từ nguồn khác.
+- Lịch sử điều chỉnh: lưu sự kiện doanh nghiệp (cổ tức, phát hành) kèm hệ số điều chỉnh. Mỗi lần nguồn sửa số liệu cũ thì giữ bản trước, ghi thời điểm sửa.
+- Thời điểm công bố thực tế: lấy ngày và giờ của công bố thông tin (BCTC từ 01/2024), cộng thời điểm hệ thống ghi nhận.
+- Lợi ích phụ: bước tải hằng ngày nhanh hơn nhiều, trang tải nhẹ hơn.
+
+**Tiến độ (03/12/2026): đã làm giai đoạn 0–1, có điều chỉnh so với kế hoạch**
+- `model.js` chứa chỉ báo, thống kê, trọng số, cách định giá theo nhóm ngành và hàm gộp nến. Đã đối chiếu: bảng chấm điểm, bộ lọc tín hiệu và trang phân tích 5 mã cho kết quả giống hệt trước khi tách. Các hàm chấm điểm (`analyse`, `scoreStock`, `valuation`) vẫn ở `app.js` vì đang đọc trực tiếp trạng thái trang. Sẽ chuyển sang `model.js` ở giai đoạn 4, khi bộ tín hiệu chạy ngoài trình duyệt cần đến chúng.
+- Chưa tạo D1, R2 và Worker. Việc này cần token Cloudflare có thêm quyền, và R2 phải được bật trong tài khoản. Kho giai đoạn 1 lưu ngay trong bản xuất bản của trang (`data/a/`, `archive.ps1`): mỗi lần chạy đọc lại kho cũ từ trang rồi cộng thêm phần mới. Cách này không tốn phí và không cần token mới. Cloudflare còn giữ mọi bản xuất bản cũ, nên luôn xem lại được kho tại một ngày bất kỳ. Khi làm giai đoạn 2 thì mới chuyển kho sang R2.
+
+**Giai đoạn 2. Giám sát chủ động** (Yêu cầu 2; cần Workers Paid)
+- Trong phiên (9:00–11:30, 13:00–14:45): mỗi phút chụp toàn thị trường từ VPS, tính khối lượng và giá bất thường, dòng tiền theo ngành; lưu nến 5 phút.
+- Ngoài giờ: 10–15 phút một lần quét công bố thông tin, BCTC, nghị quyết, khuyến nghị CTCK, tin vĩ mô. Chống trùng theo mã tin, phân tầng S/A/B/C/D, ưu tiên tầng S.
+- Kích hoạt bước tải lớn của GitHub bằng API ngay khi hết phiên, thay cho lịch cron bị trễ.
+- Thông báo: hiển thị trên trang; nếu bạn muốn nhận qua Telegram hoặc email thì thêm sau.
+
+**Giai đoạn 3. Phân tích điều chỉnh dự phóng** (Yêu cầu 3)
+- Nạp toàn bộ khuyến nghị từ 2019, lưu từng lần một CTCK đổi giá mục tiêu hoặc khuyến nghị.
+- Xu hướng nâng/hạ trong 30/90 ngày, số CTCK nâng và hạ.
+- Đồng thuận chỉ tính khi có ít nhất 3 CTCK trong 6 tháng; ít hơn thì ghi "chưa đủ dữ liệu".
+- So kỳ vọng thị trường (giá mục tiêu đồng thuận) với giá hợp lý của hệ thống.
+- Dự phóng doanh thu, EPS, lợi nhuận: theo phương án bạn chọn ở mục 6.
+
+**Giai đoạn 4. Bộ tín hiệu sớm và đánh giá mức đã phản ánh vào giá** (Yêu cầu 4, 5)
+
+| Tín hiệu | Cách phát hiện | Dữ liệu |
+|---|---|---|
+| Dòng tiền bất thường | Giá trị giao dịch, khối ngoại, lệnh mua chủ động so với trung bình 20 phiên (điểm z) | Giá, khối ngoại |
+| Khối lượng bất thường | Khối lượng so với trung bình 20 và 60 phiên, kèm biên độ giá | Giá |
+| Luân chuyển dòng tiền giữa các ngành | Tỷ trọng giá trị giao dịch và sức mạnh giá của từng ngành thay đổi theo tuần | Giá |
+| Thay đổi dự phóng | Nâng/hạ giá mục tiêu, đổi khuyến nghị | Khuyến nghị CTCK |
+| Thay đổi chính sách | Tin vĩ mô, NHNN, văn bản pháp luật, ghép với ngành chịu tác động | Tin vĩ mô, AI phân loại |
+| Biến động giá nguyên vật liệu | Giá hàng hóa vượt ±1,5 độ lệch chuẩn, ghép với biến dẫn dắt ngành đang có | Hàng hóa |
+| Cải thiện cung cầu ngành | Giá bán và sản lượng ngành cùng tăng, tồn kho giảm (khi có số liệu) | Cục Thống kê, BCTC |
+| Hợp đồng lớn, backlog | Nghị quyết HĐQT, công bố giao dịch giá trị lớn so với doanh thu | Công bố thông tin, AI |
+| Chất xúc tác tăng trưởng | Kết quả quý vượt xu hướng, phát hành, mở rộng công suất, ĐHCĐ | BCTC, công bố thông tin |
+| Rủi ro mới phát sinh | Kiểm toán ngoại trừ, chậm nộp BCTC, nội bộ bán ra, cảnh báo/kiểm soát, đòn bẩy tăng | Công bố thông tin, BCTC |
+
+Đánh giá đã phản ánh vào giá hay chưa (không mặc định tin tốt là giá tăng). Kết hợp các yếu tố:
+- mức tăng/giảm vượt ngành và VN-Index từ 20 phiên trước khi công bố tới lúc đánh giá;
+- khối lượng trước công bố (có rò rỉ thông tin không);
+- vị trí định giá trong dải 5 năm;
+- khoảng cách tới giá mục tiêu đồng thuận;
+- số phiên kể từ khi công bố.
+
+Kết quả xếp vào một trong bốn nhóm: chưa phản ánh, đang phản ánh, đã phản ánh, phản ứng ngược chiều.
+
+**Giai đoạn 5. AI có điều kiện** (Yêu cầu 2)
+- AI chỉ được gọi khi đã qua bộ lọc quy tắc, sự kiện thuộc tầng S/A, và thuộc diện cổ phiếu đang theo dõi hoặc vốn hóa đủ lớn.
+- Haiku dùng để phân loại tin, model mạnh hơn dùng để phân tích sâu. Mỗi kết quả lưu kèm nguồn và trích dẫn.
+- Có trần ngân sách tháng; ngoài giờ thì gom thành lô để giảm 50% chi phí.
+
+**Giai đoạn 6. Kiểm định** (Yêu cầu 6)
+- Sổ tín hiệu lưu: thời điểm phát hiện, thời điểm của dữ liệu đã dùng, phiên bản quy tắc, điểm số.
+- Giá vào lệnh giả định là **giá mở cửa phiên kế tiếp** sau khi phát hiện, không dùng giá của chính phiên đó.
+- Đo lợi nhuận sau 1, 5, 20, 60 phiên, so với VN-Index và chỉ số ngành (tự tính theo vốn hóa từ dữ liệu đã lưu).
+- Trừ phí giao dịch 0,15% mỗi chiều (mức có thể chỉnh) và thuế bán 0,1%.
+- Tỷ lệ cảnh báo sai: tỷ lệ tín hiệu có lợi nhuận vượt chuẩn âm sau khi trừ phí.
+- Kiểm định lùi chỉ chạy với dữ liệu có thời điểm rõ ràng: giá, khối lượng, P/E, khuyến nghị CTCK (từ 2019), công bố thông tin (từ 01/2024). Tín hiệu từ tin báo chí chỉ đo từ ngày bắt đầu lưu.
+- Điểm tín hiệu ghi là "điểm", không gọi là xác suất. Chỉ khi một loại tín hiệu có đủ mẫu (ví dụ từ 100 lần trở lên) mới hiệu chỉnh thành tỷ lệ thắng có khoảng tin cậy.
+- Thêm trang "Hiệu quả tín hiệu" trên web.
+
+**Thứ tự đề xuất:** 0 → 1 → 3 → 4 (phần không cần AI) → 6 → 2 → 5.
+- Giai đoạn 1, 3, 4, 6 chạy được trên gói miễn phí và cho thấy ngay tín hiệu nào có hiệu quả.
+- Giai đoạn 2 (giám sát từng phút) và 5 (AI) phát sinh chi phí, nên làm sau khi đã có số liệu kiểm định.
+
+## 6. Cần bạn quyết định
+
+1. **Nâng Cloudflare Workers Paid (5 USD/tháng)** cho giám sát trong phiên (giai đoạn 2). Nếu không nâng: giám sát 15 phút một lần, chỉ theo dõi danh sách theo dõi và nhóm mã lớn.
+2. **Dự phóng doanh thu, EPS, lợi nhuận của CTCK** (chưa có nguồn miễn phí có cấu trúc):
+   - (a) Chỉ dùng giá mục tiêu và khuyến nghị (miễn phí, có sẵn);
+   - (b) Cho AI đọc PDF báo cáo phân tích công khai để trích dự phóng (tốn phí AI, cần duyệt nguồn PDF);
+   - (c) Mua dữ liệu (FiinPro, Vietstock).
+3. **AI:** dùng hay không, model nào cho phân tích sâu (Sonnet 5.5 hoặc Opus 5.5), và trần ngân sách tháng.
+4. **Kênh thông báo:** chỉ trên web, hay thêm Telegram hoặc email.
