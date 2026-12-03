@@ -238,7 +238,26 @@ try {
     $pairs = @(); foreach ($ln in $lines) { $p = $ln.Trim() -split ','; if ($p.Count -eq 2 -and $p[1] -ne '.' -and $p[1] -ne '') { $pairs += ,@($p[0], (G4 ([double]::Parse($p[1], [Globalization.CultureInfo]::InvariantCulture)))) } }
     if ($pairs.Count) { $fred[$id] = $pairs }
   }
-  $macro.fred = $fred; $macro.src.fred = $(if ($fred.Count) { "ok " + $fred.Count } else { "lỗi: không tải được" })
+  # FRED thường chặn máy chủ GitHub: thay bằng NY Fed (lãi suất Fed) và Yahoo Finance (lợi suất 10 năm, chỉ số USD DXY)
+  $fsrc = [ordered]@{}
+  if (-not $fred.DFF) {
+    try {
+      $j = Get-Json "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=$since&endDate=$((Get-Date).ToString('yyyy-MM-dd'))"
+      $pairs = @($j.refRates | Sort-Object effectiveDate | % { ,@([string]$_.effectiveDate, (G4 $_.percentRate)) })
+      if ($pairs.Count) { $fred.DFF = Weekly $pairs; $fsrc.DFF = "NY Fed" }
+    } catch { }
+  }
+  foreach ($kv in @(@("DGS10", "%5ETNX"), @("DXY", "DX-Y.NYB"))) {
+    if ($fred[$kv[0]] -or ($kv[0] -eq "DXY" -and $fred.DTWEXBGS)) { continue }
+    try {
+      $r = (Get-Json "https://query1.finance.yahoo.com/v8/finance/chart/$($kv[1])?range=3y&interval=1d").chart.result[0]
+      $q = $r.indicators.quote[0].close; $pairs = @()
+      for ($i = 0; $i -lt $r.timestamp.Count; $i++) { if ($null -ne $q[$i]) { $pairs += ,@((IsoOf $r.timestamp[$i]), (G4 $q[$i])) } }
+      if ($pairs.Count) { $fred[$kv[0]] = Weekly $pairs; $fsrc[$kv[0]] = "Yahoo Finance" }
+    } catch { }
+  }
+  $macro.fred = $fred; $macro.fsrc = $fsrc
+  $macro.src.fred = $(if ($fred.Count) { "ok " + $fred.Count + $(if ($fsrc.Count) { " (thay thế: " + (@($fsrc.Values | Select-Object -Unique) -join ", ") + ")" }) } else { "lỗi: không tải được" })
 } catch { $macro.src.fred = "lỗi: " + $_.Exception.Message }
 # 9c. IMF (có dự báo) và World Bank: số liệu năm của Việt Nam
 try {
@@ -309,6 +328,20 @@ try {
   if ($ib.Count) { $macro.interbank = $ib }
   $macro.src.sbvRate = if ($ib.Count) { "ok" } else { "không đọc được bảng" }
 } catch { $macro.src.sbvRate = "lỗi: " + $_.Exception.Message }
+# Nguồn nào lỗi lần này thì giữ số liệu của lần cập nhật trước (đọc từ trang đã xuất bản)
+$site = if ($env:SITE_URL) { $env:SITE_URL } else { "https://vietstride.pages.dev" }
+try { $prev = Get-Json "$site/data/macro.json" } catch { $prev = $null }
+if ($prev) {
+  $keep = [ordered]@{ vnd = @("com"); fred = @("fred", "fsrc"); imf = @("imf"); wb = @("wb"); nso = @("nso", "nsoIip"); sbvCredit = @("credit"); sbvRate = @("interbank") }
+  foreach ($k in @($keep.Keys)) {
+    $f = $keep[$k]
+    if ($macro.src[$k] -match '^ok' -or -not $prev.($f[0])) { continue }
+    foreach ($x in $f) { if ($prev.$x) { $macro[$x] = $prev.$x } }
+    $since0 = if ($prev.stale -and $prev.stale.$k) { $prev.stale.$k } else { ([string]$prev.updated).Substring(0, 10) }
+    if (-not $macro.stale) { $macro.stale = [ordered]@{} }
+    $macro.stale[$k] = $since0
+  }
+}
 Save "macro.json" $macro 6
 "Vĩ mô: " + (($macro.src.GetEnumerator() | % { "$($_.Key)=$($_.Value)" }) -join "; ")
 }

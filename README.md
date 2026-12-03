@@ -74,14 +74,14 @@ Chỉ dùng nguồn miễn phí. Các nguồn mất phí (Vietstock DataFeed, Fi
 | Khuyến nghị, giá mục tiêu của khoảng 30 công ty chứng khoán | VNDirect (tổng hợp từ Bloomberg và các CTCK) | Mỗi ngày |
 | Giá hàng hóa (thép HRC, quặng sắt, dầu, khí, vàng, cao su, đường, bông, cà phê, đồng, nhôm, ngô, đậu nành), tỷ giá USD/VND, CNY/VND | VNDirect | Mỗi ngày |
 | CPI, lạm phát cơ bản, IIP, bán lẻ, xuất nhập khẩu, giải ngân đầu tư công, FDI, thủy sản, vận tải, khách quốc tế, GDP, sản xuất điện | Cục Thống kê (báo cáo hằng tháng) | Mỗi tháng |
-| Tăng trưởng tín dụng, lãi suất liên ngân hàng | Ngân hàng Nhà nước | Mỗi tháng / mỗi ngày |
-| Lãi suất Fed, lợi suất TPCP Mỹ 2 và 10 năm, chỉ số USD | FRED | Mỗi tuần |
+| Tăng trưởng tín dụng, lãi suất liên ngân hàng | Ngân hàng Nhà nước (đọc qua máy chủ Cloudflare của trang nếu bị chặn khi tải hằng ngày) | Mỗi tháng / mỗi ngày |
+| Lãi suất Fed, lợi suất TPCP Mỹ 2 và 10 năm, chỉ số USD | FRED; khi FRED chặn thì dùng NY Fed và Yahoo Finance | Mỗi tuần |
 | GDP, lạm phát và dự báo; lãi suất cho vay, tín dụng/GDP | IMF, World Bank | Mỗi năm |
 | Công bố thông tin, tin doanh nghiệp | VNDirect | Khi mở trang |
 | Tin báo chí | CafeF, VnExpress (RSS) | Khi mở trang |
 | Mức độ bàn luận | Diễn đàn F319 | Khi mở trang |
 
-Cục Thống kê, Ngân hàng Nhà nước và F319 không có API nên trang đọc trực tiếp nội dung web; khi các trang này đổi giao diện, phần số liệu tương ứng có thể tạm thiếu (trang ghi rõ nguồn nào không đọc được). Chưa có nguồn miễn phí cho doanh thu theo từng mảng kinh doanh, giá urê, quỹ đất bất động sản.
+Cục Thống kê, Ngân hàng Nhà nước và F319 không có API nên trang đọc trực tiếp nội dung web; khi các trang này đổi giao diện, phần số liệu tương ứng có thể tạm thiếu (trang giữ số liệu lần trước và ghi rõ nguồn nào chưa cập nhật được). Chưa có nguồn miễn phí cho doanh thu theo từng mảng kinh doanh, giá urê, quỹ đất bất động sản.
 
 Tin tức trong hồ sơ mỗi mã được xếp theo mức độ tin cậy của nguồn:
 
@@ -122,8 +122,8 @@ Mỗi biến được đổi ra thang 0–100 theo mức thay đổi 3 tháng (g
 - `fetch-data.ps1` tải dữ liệu từ các nguồn ở trên: danh sách mã, phân ngành ICB cấp 2 và 4, giá 5 năm mỗi mã (260 phiên gần nhất theo ngày, cả 5 năm theo tuần), 20 quý chỉ số tài chính, P/E và P/B cuối tháng, khuyến nghị CTCK, số liệu vĩ mô và hàng hóa, khoảng 45 chỉ số tài chính của báo cáo quý gần nhất (định giá, tăng trưởng, sức khỏe, hiệu quả, quản trị, riêng ngân hàng có NIM, nợ xấu, CAR), giá tham chiếu/trần/sàn. Kết quả được ghi vào `data/`.
 - `.github/workflows/pages.yml` chạy script này rồi xuất bản trang lên Cloudflare Pages (dự án `vietstride`): mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions. Workflow cần 2 secret: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`.
 - Đăng nhập và đồng bộ chạy bằng Cloudflare Pages Functions (`functions/api/`, mã dùng chung trong `lib/auth.js`) cùng một KV namespace gắn với dự án dưới tên `DB`. Muốn tạo tài khoản phải có mã mời, đặt trong biến bí mật `INVITE_CODE` của dự án.
-- Khi mở trang, trình duyệt lấy thêm giá mới nhất, khối ngoại, tin tức và sự kiện trực tiếp từ VNDirect; bảng điện lấy từ VPS. Dữ liệu cập nhật theo phiên (giờ Việt Nam): trước 9:00 dùng số liệu phiên trước; 9:00–11:30 và 13:00–15:00 tự cập nhật mỗi phút; 11:30–13:00 giữ số liệu phiên sáng; từ 15:00 lấy số liệu cả ngày.
-- Mã nguồn trang: `index.html` (giao diện), `app.js` (xử lý dữ liệu), `functions/` và `lib/` (máy chủ đăng nhập, đồng bộ).
+- Khi mở trang, trình duyệt lấy thêm giá mới nhất, khối ngoại, tin tức, sự kiện và báo cáo tài chính chi tiết trực tiếp từ VNDirect; bảng điện lấy từ VPS. Tin báo chí (RSS) và mức bàn luận F319 đi qua `functions/api/feed.js`; số liệu NHNN khi bản tải hằng ngày bị chặn đi qua `functions/api/sbv.js`. Hai hàm này chỉ phục vụ người đã đăng nhập và lưu đệm kết quả. Dữ liệu cập nhật theo phiên (giờ Việt Nam): trước 9:00 dùng số liệu phiên trước; 9:00–11:30 và 13:00–15:00 tự cập nhật mỗi phút; 11:30–13:00 giữ số liệu phiên sáng; từ 15:00 lấy số liệu cả ngày.
+- Mã nguồn trang: `index.html` (giao diện), `app.js` (xử lý dữ liệu), `functions/` và `lib/` (máy chủ đăng nhập, đồng bộ, tin báo chí, số liệu NHNN).
 
 ## Chạy trên máy
 

@@ -189,6 +189,14 @@ let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null; const EXT={};
 async function loadExtras(){
   const get=n=>fetch("data/"+n+".json").then(r=>r.ok?r.json():null).catch(()=>null);
   [FQ,W5,RECS,MACRO]=await Promise.all(["fq","w5","recs","macro"].map(get));
+  // Trang NHNN chặn máy chủ tải dữ liệu ở nước ngoài: khi thiếu thì hỏi qua máy chủ Cloudflare của trang
+  const sbvOk=k=>/^ok/.test((MACRO&&MACRO.src&&MACRO.src[k])||"");
+  if(MACRO&&(!sbvOk("sbvCredit")||!sbvOk("sbvRate"))){
+    const s=await fetch("/api/sbv",{credentials:"same-origin",signal:AbortSignal.timeout(9000)}).then(r=>r.ok?r.json():null).catch(()=>null);
+    if(s){ MACRO.src=MACRO.src||{};
+      if(s.credit){ MACRO.credit=s.credit; MACRO.src.sbvCredit="ok"; }
+      if(s.interbank){ MACRO.interbank=s.interbank; MACRO.src.sbvRate="ok"; } }
+  }
   for(const k in EXT) delete EXT[k];
   MCTX=MACRO?buildMacro():null;
 }
@@ -265,10 +273,11 @@ function buildMacro(){
   const wbL=M.wb&&M.wb["FR.INR.LEND"]; if(wbL){ const e=Object.entries(wbL).sort().pop(); if(e) add("lend","Lãi suất cho vay bình quân",P(e[1],2),"năm "+e[0],lin(e[1],10,6),"World Bank"); }
   const fx=M.com&&M.com.USD_VND, fxc=wkChg(fx);
   if(fx) add("fx","Tỷ giá USD/VND",f0.format(lastPt(fx)[1]),"3 tháng "+pct(fxc,1),lin(fxc,.03,-.01),"VNDirect",lastPt(fx)[0]);
-  const F=M.fred||{};
-  if(F.DFF) add("fed","Lãi suất Fed",P(lastPt(F.DFF)[1],2),"6 tháng "+(wkDiff(F.DFF,26)>=0?"+":"")+f2.format(wkDiff(F.DFF,26))+" điểm %",lin(wkDiff(F.DFF,26),.5,-.5),"FRED",lastPt(F.DFF)[0]);
-  if(F.DGS10) add("us10","Lợi suất TPCP Mỹ 10 năm",P(lastPt(F.DGS10)[1],2),"3 tháng "+(wkDiff(F.DGS10)>=0?"+":"")+f2.format(wkDiff(F.DGS10))+" điểm %",lin(wkDiff(F.DGS10),.4,-.4),"FRED",lastPt(F.DGS10)[0]);
-  if(F.DTWEXBGS) add("dxy","Chỉ số USD (rộng)",f1.format(lastPt(F.DTWEXBGS)[1]),"3 tháng "+pct(wkChg(F.DTWEXBGS),1),lin(wkChg(F.DTWEXBGS),.04,-.04),"FRED",lastPt(F.DTWEXBGS)[0]);
+  const F=M.fred||{}, fs=k=>(M.fsrc&&M.fsrc[k])||"FRED";
+  if(F.DFF) add("fed","Lãi suất Fed",P(lastPt(F.DFF)[1],2),"6 tháng "+(wkDiff(F.DFF,26)>=0?"+":"")+f2.format(wkDiff(F.DFF,26))+" điểm %",lin(wkDiff(F.DFF,26),.5,-.5),fs("DFF"),lastPt(F.DFF)[0]);
+  if(F.DGS10) add("us10","Lợi suất TPCP Mỹ 10 năm",P(lastPt(F.DGS10)[1],2),"3 tháng "+(wkDiff(F.DGS10)>=0?"+":"")+f2.format(wkDiff(F.DGS10))+" điểm %",lin(wkDiff(F.DGS10),.4,-.4),fs("DGS10"),lastPt(F.DGS10)[0]);
+  const DX=F.DTWEXBGS||F.DXY, dxK=F.DTWEXBGS?"DTWEXBGS":"DXY";
+  if(DX) add("dxy",F.DTWEXBGS?"Chỉ số USD (rộng)":"Chỉ số USD (DXY)",f1.format(lastPt(DX)[1]),"3 tháng "+pct(wkChg(DX),1),lin(wkChg(DX),.04,-.04),fs(dxK),lastPt(DX)[0]);
   const score=avgS(it.map(x=>x.s));
   return {items:it,score,n:it.length};
 }
@@ -1056,8 +1065,10 @@ function renderMacro(){
   const right=tb(["Hàng hóa, tỷ giá","Giá","1 tháng","3 tháng","1 năm"],Object.keys(COM_N).filter(k=>com[k]).map(k=>{ const a=com[k], c=w=>wkChg(a,w);
     return el("tr",null,el("td",{class:"l",text:COM_N[k]}),el("td",{class:"num",text:nf(lastPt(a)[1]>=100?0:2).format(lastPt(a)[1])}),...[4,13,52].map(w=>el("td",{class:"num "+cls(c(w)||0),text:pct(c(w),1)}))); }));
   box.replaceChildren(left,right);
-  const bad=Object.entries(MACRO.src||{}).filter(([k,v])=>!/^ok/.test(v)).map(([k])=>({vnd:"VNDirect",fred:"FRED",imf:"IMF",wb:"World Bank",nso:"Cục Thống kê",sbvCredit:"NHNN (tín dụng)",sbvRate:"NHNN (lãi suất liên ngân hàng)"})[k]||k);
-  $("macNote").textContent="Điểm vĩ mô dùng trong mô hình chấm điểm: 50% số liệu kinh tế, 50% chế độ thị trường. Xanh là thuận lợi, đỏ là bất lợi cho thị trường chứng khoán. Cập nhật "+dmy(String(MACRO.updated).slice(0,10))+"."+(bad.length?" Lần cập nhật này không đọc được: "+bad.join(", ")+".":"");
+  const SN={vnd:"VNDirect",fred:"FRED",imf:"IMF",wb:"World Bank",nso:"Cục Thống kê",sbvCredit:"NHNN (tín dụng)",sbvRate:"NHNN (lãi suất liên ngân hàng)"}, st=MACRO.stale||{}, isOk=k=>/^ok/.test((MACRO.src||{})[k]||"");
+  const bad=Object.keys(MACRO.src||{}).filter(k=>!isOk(k)&&!st[k]).map(k=>SN[k]||k);
+  const old=Object.keys(st).filter(k=>!isOk(k)).map(k=>(SN[k]||k)+" ngày "+dmy(String(st[k]).slice(0,10)));
+  $("macNote").textContent="Điểm vĩ mô dùng trong mô hình chấm điểm: 50% số liệu kinh tế, 50% chế độ thị trường. Xanh là thuận lợi, đỏ là bất lợi cho thị trường chứng khoán. Cập nhật "+dmy(String(MACRO.updated).slice(0,10))+"."+(old.length?" Lần này chưa cập nhật được, đang dùng số liệu cũ: "+old.join(", ")+".":"")+(bad.length?" Lần cập nhật này không đọc được: "+bad.join(", ")+".":"");
 }
 function renderOverview(){
   safe(renderIdxCards); safe(renderBreadth); safe(()=>fillIdxChart(false));
