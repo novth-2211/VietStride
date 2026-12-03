@@ -17,9 +17,9 @@ Mỗi người dùng đăng nhập bằng tên đăng nhập và mật khẩu. D
 
 Mỗi mã đi qua quy trình từ trên xuống, kết hợp phân tích doanh nghiệp từ dưới lên:
 
-1. **Kinh tế vĩ mô**: chưa có nguồn số liệu lãi suất, lạm phát, tỷ giá, nên đo gián tiếp qua xu hướng VN-Index (so với MA50, MA200, 3 tháng), độ rộng thị trường và beta của mã.
-2. **Phân tích ngành**: tăng trưởng lợi nhuận trung vị, sức mạnh giá so với VN-Index, tỷ lệ mã trên MA50 và định giá của ngành. Trung vị ngành chỉ tính trên các mã có thanh khoản từ 0,5 tỷ/phiên.
-3. **Tài chính**: sức khỏe, hiệu quả và tăng trưởng theo đặc thù từng nhóm ngành (ngân hàng dùng NIM, nợ xấu, bao phủ nợ xấu, CAR, chi phí tín dụng).
+1. **Kinh tế vĩ mô**: số liệu thật từ Cục Thống kê (CPI, IIP, bán lẻ, xuất nhập khẩu, đầu tư công, FDI, GDP), Ngân hàng Nhà nước (tín dụng, lãi suất liên ngân hàng), IMF và World Bank (GDP, lạm phát, dự báo), FRED (lãi suất Fed, lợi suất TPCP Mỹ, chỉ số USD), tỷ giá USD/VND; kết hợp 50/50 với chế độ thị trường (VN-Index so với MA50, MA200, độ rộng) và khuếch đại theo beta của mã.
+2. **Phân tích ngành**: tăng trưởng lợi nhuận trung vị, sức mạnh giá so với VN-Index, tỷ lệ mã trên MA50 và định giá của ngành. Trung vị ngành chỉ tính trên các mã có thanh khoản từ 0,5 tỷ/phiên. Cộng thêm biến dẫn dắt từng ngành (giá hàng hóa, xuất khẩu, tín dụng…), xem bảng bên dưới.
+3. **Tài chính**: sức khỏe, hiệu quả và tăng trưởng theo đặc thù từng nhóm ngành (ngân hàng dùng NIM, nợ xấu, bao phủ nợ xấu, CAR, chi phí tín dụng). Thêm độ bền 5 năm: số quý có lãi, độ ổn định ROE, tăng trưởng kép doanh thu và lợi nhuận.
 4. **Định tính**: lợi thế cạnh tranh qua ROE, biên gộp so với ngành, thị phần lợi nhuận trong ngành; quản trị qua cổ tức, phát hành ESOP, tăng vốn, công bố thông tin.
 5. **Dự phóng và định giá**: dự phóng EPS và giá trị sổ sách 5 năm, định giá bằng các phương pháp hợp với nhóm ngành (bảng dưới); kèm phân tích kỹ thuật, dòng tiền và tâm lý thị trường.
 6. **Rủi ro và phản biện**: biến động, mức sụt giảm lớn nhất, đòn bẩy, chất lượng lợi nhuận; liệt kê luận điểm ủng hộ và phản bác.
@@ -57,11 +57,69 @@ Mỗi mã còn được kiểm tra theo 10 phương pháp đầu tư: Value (Gra
 | Chu kỳ (nguyên vật liệu, công nghiệp, năng lượng) | P/B ngành × ROE 40%, P/E trên lợi nhuận chuẩn hóa 40%, DCF 20% |
 | Khác | P/E ngành 40%, P/B ngành × ROE 30%, DCF 30% |
 
+Ngoài các phương pháp trên, mọi nhóm đều cộng thêm P/E và P/B trung vị 5 năm của chính mã, và giá mục tiêu bình quân của các công ty chứng khoán trong 9 tháng gần nhất (20% nếu có từ 2 CTCK). Trọng số được chuẩn hóa lại theo các phương pháp tính được.
+
 Giả định chung: chi phí vốn chủ sở hữu 12–18% theo beta; ROE chuẩn hóa = 60% ROE của mã + 40% ROE trung vị ngành; tăng trưởng ban đầu là trung vị của tăng trưởng lợi nhuận 3 năm, doanh thu 3 năm và lợi nhuận gần nhất (giới hạn −10% đến 15%), giảm dần về 5% vào năm thứ 5. EPS bất thường (vượt 1,6 lần mức ROE chuẩn hóa cho phép) được cắt về mức đó. Giá trị hợp lý được giới hạn trong khoảng 0,4–2 lần giá hiện tại; khi chạm giới hạn, tiềm năng hiển thị dạng "≥" hoặc "≤".
+
+
+## Nguồn dữ liệu
+
+Chỉ dùng nguồn miễn phí. Các nguồn mất phí (Vietstock DataFeed, FiinPro-X, Trading Economics, PMI của S&P Global, MarineTraffic, gói Vnstock Data) được thay bằng nguồn tương đương dưới đây.
+
+| Dữ liệu | Nguồn | Tần suất |
+|---|---|---|
+| Giá ngày 5 năm (biểu đồ), giá tuần 5 năm của mọi mã | VNDirect | Mỗi ngày |
+| Chỉ số tài chính 20 quý, P/E và P/B cuối tháng 5 năm | VNDirect | Mỗi ngày |
+| Báo cáo tài chính chi tiết: kết quả kinh doanh, cân đối kế toán, lưu chuyển tiền tệ, thuyết minh (8 quý, 6 năm) | VNDirect | Khi mở mã |
+| Khuyến nghị, giá mục tiêu của khoảng 30 công ty chứng khoán | VNDirect (tổng hợp từ Bloomberg và các CTCK) | Mỗi ngày |
+| Giá hàng hóa (thép HRC, quặng sắt, dầu, khí, vàng, cao su, đường, bông, cà phê, đồng, nhôm, ngô, đậu nành), tỷ giá USD/VND, CNY/VND | VNDirect | Mỗi ngày |
+| CPI, lạm phát cơ bản, IIP, bán lẻ, xuất nhập khẩu, giải ngân đầu tư công, FDI, thủy sản, vận tải, khách quốc tế, GDP, sản xuất điện | Cục Thống kê (báo cáo hằng tháng) | Mỗi tháng |
+| Tăng trưởng tín dụng, lãi suất liên ngân hàng | Ngân hàng Nhà nước | Mỗi tháng / mỗi ngày |
+| Lãi suất Fed, lợi suất TPCP Mỹ 2 và 10 năm, chỉ số USD | FRED | Mỗi tuần |
+| GDP, lạm phát và dự báo; lãi suất cho vay, tín dụng/GDP | IMF, World Bank | Mỗi năm |
+| Công bố thông tin, tin doanh nghiệp | VNDirect | Khi mở trang |
+| Tin báo chí | CafeF, VnExpress (RSS) | Khi mở trang |
+| Mức độ bàn luận | Diễn đàn F319 | Khi mở trang |
+
+Cục Thống kê, Ngân hàng Nhà nước và F319 không có API nên trang đọc trực tiếp nội dung web; khi các trang này đổi giao diện, phần số liệu tương ứng có thể tạm thiếu (trang ghi rõ nguồn nào không đọc được). Chưa có nguồn miễn phí cho doanh thu theo từng mảng kinh doanh, giá urê, quỹ đất bất động sản.
+
+Tin tức trong hồ sơ mỗi mã được xếp theo mức độ tin cậy của nguồn:
+
+| Tầng | Nguồn | Dùng để |
+|---|---|---|
+| S | Công bố thông tin, báo cáo tài chính (HOSE, HNX, UBCKNN) | Kiểm chứng sự kiện và thời điểm công bố |
+| A | Cục Thống kê, Ngân hàng Nhà nước, giá hàng hóa | Dự báo kết quả kinh doanh |
+| B | Báo cáo của các công ty chứng khoán | Đánh giá kỳ vọng của thị trường |
+| C | VNDirect News, CafeF, VnExpress | Theo dõi tin tức và mức độ lan truyền |
+| D | F319 | Chỉ đo tâm lý, không coi là dữ kiện |
+
+## Biến dẫn dắt ngành
+
+| Ngành | Biến đầu vào |
+|---|---|
+| Ngân hàng | Tăng trưởng tín dụng, lãi suất liên ngân hàng, tỷ giá, CPI |
+| Thép | Giá thép HRC, giá quặng sắt, giải ngân đầu tư công |
+| Bất động sản | Tín dụng, lãi suất, đầu tư công, FDI |
+| Xây dựng, vật liệu | Giải ngân đầu tư công, giá thép |
+| Cảng biển, vận tải | Xuất khẩu, nhập khẩu, vận tải hàng hóa |
+| Dầu khí | Giá dầu Brent, giá khí |
+| Hàng không | Giá dầu (nghịch), khách quốc tế |
+| Bán lẻ, tiêu dùng | Bán lẻ hàng hóa và dịch vụ, CPI |
+| Công nghệ | Tỷ giá USD/VND, lợi suất TPCP Mỹ |
+| Thủy sản | Sản lượng thủy sản, xuất khẩu, tỷ giá |
+| Dệt may | Xuất khẩu, giá bông (nghịch), tỷ giá |
+| Điện | Sản xuất và phân phối điện, giá khí (nghịch) |
+| Phân bón | Giá khí (nghịch), giá ngô |
+| Cao su, mía đường, kim loại màu | Giá cao su, đường, đồng, nhôm |
+| Khu công nghiệp | FDI, sản xuất công nghiệp |
+| Du lịch, khách sạn | Khách quốc tế, bán lẻ |
+| Thực phẩm, chăn nuôi | Bán lẻ, giá bột đậu nành và ngô (nghịch) |
+
+Mỗi biến được đổi ra thang 0–100 theo mức thay đổi 3 tháng (giá hàng hóa, tỷ giá) hoặc mức tăng so với cùng kỳ (số liệu thống kê). Điểm biến dẫn dắt chiếm 40% điểm "Triển vọng ngành".
 
 ## Cách hoạt động
 
-- `fetch-data.ps1` tải từ API công khai của VNDirect: danh sách mã, phân ngành ICB, khoảng 260 phiên giá mỗi mã, khoảng 45 chỉ số tài chính của báo cáo quý gần nhất (định giá, tăng trưởng, sức khỏe, hiệu quả, quản trị, riêng ngân hàng có NIM, nợ xấu, CAR), giá tham chiếu/trần/sàn. Kết quả được ghi vào `data/`.
+- `fetch-data.ps1` tải dữ liệu từ các nguồn ở trên: danh sách mã, phân ngành ICB cấp 2 và 4, giá 5 năm mỗi mã (260 phiên gần nhất theo ngày, cả 5 năm theo tuần), 20 quý chỉ số tài chính, P/E và P/B cuối tháng, khuyến nghị CTCK, số liệu vĩ mô và hàng hóa, khoảng 45 chỉ số tài chính của báo cáo quý gần nhất (định giá, tăng trưởng, sức khỏe, hiệu quả, quản trị, riêng ngân hàng có NIM, nợ xấu, CAR), giá tham chiếu/trần/sàn. Kết quả được ghi vào `data/`.
 - `.github/workflows/pages.yml` chạy script này rồi xuất bản trang lên Cloudflare Pages (dự án `vietstride`): mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions. Workflow cần 2 secret: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`.
 - Đăng nhập và đồng bộ chạy bằng Cloudflare Pages Functions (`functions/api/`, mã dùng chung trong `lib/auth.js`) cùng một KV namespace gắn với dự án dưới tên `DB`. Muốn tạo tài khoản phải có mã mời, đặt trong biến bí mật `INVITE_CODE` của dự án.
 - Khi mở trang, trình duyệt lấy thêm giá mới nhất, khối ngoại, tin tức và sự kiện trực tiếp từ VNDirect; bảng điện lấy từ VPS. Dữ liệu cập nhật theo phiên (giờ Việt Nam): trước 9:00 dùng số liệu phiên trước; 9:00–11:30 và 13:00–15:00 tự cập nhật mỗi phút; 11:30–13:00 giữ số liệu phiên sáng; từ 15:00 lấy số liệu cả ngày.

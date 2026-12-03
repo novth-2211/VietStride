@@ -1,41 +1,86 @@
-﻿# Tải dữ liệu toàn thị trường (HOSE, HNX, UPCOM) từ VNDirect vào thư mục data/
-#   data/universe.json : danh sách mã, ngành, chỉ số cơ bản, giá trần/sàn, 4 chỉ số thị trường (VN-Index, VN30, HNX, UPCoM)
-#   data/h-<chữ cái>.json : lịch sử giá ~260 phiên, chia theo chữ cái đầu của mã
+﻿# Tải dữ liệu toàn thị trường (HOSE, HNX, UPCOM) vào thư mục data/
+#   data/universe.json : danh sách mã, ngành (ICB cấp 2 và 4), chỉ số tài chính quý gần nhất, giá trần/sàn, 4 chỉ số thị trường
+#   data/h-<chữ cái>.json : lịch sử giá ngày 260 phiên gần nhất, chia theo chữ cái đầu của mã
+#   data/w5.json   : giá đóng cửa theo tuần 5 năm của mọi mã và chỉ số
+#   data/fq.json   : 20 quý chỉ số tài chính (ROE, biên lợi nhuận, tăng trưởng, nợ…) và P/E, P/B cuối tháng 5 năm
+#   data/recs.json : khuyến nghị và giá mục tiêu của các công ty chứng khoán 12 tháng gần nhất
+#   data/macro.json: vĩ mô và dữ liệu dẫn dắt ngành (hàng hóa, tỷ giá, Fed, IMF, World Bank, Cục Thống kê, NHNN)
+# Chạy riêng một phần để thử: ./fetch-data.ps1 -Only macro   (macro | recs | fq)
+param([string]$Only = "")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
 $BARS = 260
+$YEARS = 5
 $http = New-Object System.Net.Http.HttpClient
-$http.Timeout = [TimeSpan]::FromSeconds(60)
-$http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0")
-function Get-Json($url) { ($http.GetStringAsync($url)).GetAwaiter().GetResult() | ConvertFrom-Json }
+$http.Timeout = [TimeSpan]::FromSeconds(90)
+$UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+$http.DefaultRequestHeaders.UserAgent.ParseAdd($UA)
+# .NET đôi khi không kết nối được một số máy chủ (FRED); khi đó thử lại bằng curl
+function Get-Text($url) {
+  try { ($http.GetStringAsync($url)).GetAwaiter().GetResult() }
+  catch { $exe = if ($env:OS -eq "Windows_NT") { "curl.exe" } else { "curl" }; $t = & $exe -s -f -L -m 60 -A $UA $url; if ($LASTEXITCODE -ne 0 -or -not $t) { throw }; $t -join "`n" }
+}
+function Get-Json($url) { Get-Text $url | ConvertFrom-Json }
 function R2($x) { if ($null -eq $x) { return $null }; [math]::Round([double]$x, 2) }
+function G4($x) { if ($null -eq $x) { return $null }; [double]("{0:G4}" -f [double]$x) }
+function IsoOf($t) { [DateTimeOffset]::FromUnixTimeSeconds([long]$t).UtcDateTime.ToString("yyyy-MM-dd") }
+$enc = New-Object Text.UTF8Encoding $false
+function Save($name, $obj, $depth = 6) { [IO.File]::WriteAllText((Join-Path $outDir $name), ($obj | ConvertTo-Json -Depth $depth -Compress), $enc) }
+# Chạy nhiều yêu cầu song song, trả về bảng url → nội dung (lỗi thì bỏ qua)
+function Get-Many($urls, $par = 8) {
+  $out = @{}
+  for ($b = 0; $b -lt $urls.Count; $b += $par) {
+    $batch = $urls[$b..([Math]::Min($b + $par - 1, $urls.Count - 1))]
+    $tasks = @{}; foreach ($u in $batch) { $tasks[$u] = $http.GetStringAsync($u) }
+    foreach ($u in $batch) { try { $out[$u] = $tasks[$u].GetAwaiter().GetResult() } catch { } }
+  }
+  $out
+}
 
 $outDir = Join-Path $PSScriptRoot "data"
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-$to = $now + 86400; $from = $now - 86400 * 400
+$to = $now + 86400; $from = $now - [long](86400 * 366 * $YEARS + 86400 * 20)
+$VN = "https://api-finfo.vndirect.com.vn/v4"
 
-# 1. Danh sách mã + ngành (ICB cấp 2)
-$stocks = (Get-Json "https://api-finfo.vndirect.com.vn/v4/stocks?q=type:stock~status:listed~floor:HOSE,HNX,UPCOM&size=5000&fields=code,companyName,shortName,floor,indexCode").data
-$ind = @{}
-foreach ($g in (Get-Json "https://api-finfo.vndirect.com.vn/v4/industry_classification?q=industryLevel:2&size=100").data) {
+# 1. Danh sách mã + ngành ICB cấp 2 và cấp 4
+$stocks = (Get-Json "$VN/stocks?q=type:stock~status:listed~floor:HOSE,HNX,UPCOM&size=5000&fields=code,companyName,shortName,floor,indexCode").data
+$ind = @{}; $ind4 = @{}
+foreach ($g in (Get-Json "$VN/industry_classification?q=industryLevel:2&size=100").data) {
   foreach ($c in ($g.codeList -split ',')) { if ($c) { $ind[$c.Trim()] = $g.vietnameseName.Trim() } }
 }
+foreach ($g in (Get-Json "$VN/industry_classification?q=industryLevel:4&size=300").data) {
+  foreach ($c in ($g.codeList -split ',')) { if ($c) { $ind4[$c.Trim()] = $g.vietnameseName.Trim() } }
+}
+$codes = @($stocks | % { $_.code })
 "Mã: $($stocks.Count)"
 
-# 2. Chỉ số thị trường => lịch phiên chung
+# 2. Chỉ số thị trường 5 năm => lịch phiên chung D5, 260 phiên cuối là D
+$ix5 = [ordered]@{}
+foreach ($s in @("VNINDEX","VN30","HNX","UPCOM")) { $ix5[$s] = Get-Json "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$s&from=$from&to=$to" }
+$D5 = @($ix5.VNINDEX.t | % { [long]$_ })
+$N5 = $D5.Count
+$k0 = [Math]::Max(0, $N5 - $BARS)
+$D = @($D5[$k0..($N5 - 1)])
+$pos = @{}; for ($i = 0; $i -lt $N5; $i++) { $pos[$D5[$i]] = $i }
 $indices = [ordered]@{}
-foreach ($s in @("VNINDEX","VN30","HNX","UPCOM")) {
-  $j = Get-Json "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$s&from=$from&to=$to"
-  $k = [Math]::Max(0, $j.t.Count - $BARS); $e = $j.t.Count - 1
+foreach ($s in $ix5.Keys) {
+  $j = $ix5[$s]; $k = [Math]::Max(0, $j.t.Count - $BARS); $e = $j.t.Count - 1
   $indices[$s] = [ordered]@{ t = @($j.t[$k..$e]); o = @($j.o[$k..$e] | % { R2 $_ }); h = @($j.h[$k..$e] | % { R2 $_ }); l = @($j.l[$k..$e] | % { R2 $_ }); c = @($j.c[$k..$e] | % { R2 $_ }); v = @($j.v[$k..$e]) }
 }
-$D = $indices.VNINDEX.t
-$pos = @{}; for ($i = 0; $i -lt $D.Count; $i++) { $pos[[long]$D[$i]] = $i }
+# tuần: phiên cuối cùng của mỗi tuần (thứ Hai → thứ Sáu); tháng: phiên cuối cùng của mỗi tháng
+$wIdx = @(); $mIdx = @()
+for ($i = 0; $i -lt $N5; $i++) {
+  $wk = [Math]::Floor(($D5[$i] / 86400 + 3) / 7)
+  if ($i -eq $N5 - 1 -or [Math]::Floor(($D5[$i + 1] / 86400 + 3) / 7) -ne $wk) { $wIdx += $i }
+  if ($i -eq $N5 - 1 -or (IsoOf $D5[$i + 1]).Substring(0, 7) -ne (IsoOf $D5[$i]).Substring(0, 7)) { $mIdx += $i }
+}
+$mIdx = @($mIdx | Select-Object -Last 60)
+$monthDates = @($mIdx | % { IsoOf $D5[$_] })
 
-# 3. Lịch sử từng mã (song song 16 yêu cầu một lúc)
-$hist = @{}
-$codes = @($stocks | % { $_.code })
+if (-not $Only -or $Only -eq "prices") {
+# 3. Lịch sử từng mã 5 năm (song song 16 yêu cầu một lúc)
+$hist = @{}; $week = [ordered]@{}
 for ($b = 0; $b -lt $codes.Count; $b += 16) {
   $batch = $codes[$b..([Math]::Min($b + 15, $codes.Count - 1))]
   $tasks = @{}
@@ -43,7 +88,7 @@ for ($b = 0; $b -lt $codes.Count; $b += 16) {
   foreach ($c in $batch) {
     try { $j = $tasks[$c].GetAwaiter().GetResult() | ConvertFrom-Json } catch { continue }
     if (-not $j.t -or $j.t.Count -eq 0) { continue }
-    $n = $D.Count
+    $n = $N5
     $o = New-Object object[] $n; $h = New-Object object[] $n; $l = New-Object object[] $n; $cl = New-Object object[] $n; $v = New-Object object[] $n
     for ($q = 0; $q -lt $j.t.Count; $q++) {
       $p = $pos[[long]$j.t[$q]]; if ($null -eq $p) { continue }
@@ -52,14 +97,19 @@ for ($b = 0; $b -lt $codes.Count; $b += 16) {
     $s = 0; while ($s -lt $n -and $null -eq $cl[$s]) { $s++ }
     if ($s -ge $n) { continue }
     for ($p = $s + 1; $p -lt $n; $p++) { if ($null -eq $cl[$p]) { $x = $cl[$p-1]; $o[$p] = $x; $h[$p] = $x; $l[$p] = $x; $cl[$p] = $x; $v[$p] = 0 } }
-    $hist[$c] = [ordered]@{ s = $s; o = @($o[$s..($n-1)]); h = @($h[$s..($n-1)]); l = @($l[$s..($n-1)]); c = @($cl[$s..($n-1)]); v = @($v[$s..($n-1)]) }
+    $week[$c] = @($wIdx | % { if ($_ -ge $s) { $cl[$_] } else { $null } })
+    if ($s -lt $k0) { $s = $k0 }
+    if ($s -le $n - 1) {
+      $hist[$c] = [ordered]@{ s = $s - $k0; o = @($o[$s..($n-1)]); h = @($h[$s..($n-1)]); l = @($l[$s..($n-1)]); c = @($cl[$s..($n-1)]); v = @($v[$s..($n-1)]) }
+    }
   }
   Write-Progress -Activity "Lịch sử giá" -Status "$($b + $batch.Count)/$($codes.Count)" -PercentComplete (100 * ($b + $batch.Count) / $codes.Count)
 }
 "Có lịch sử: $($hist.Count)"
+$wix = [ordered]@{}; foreach ($s in $ix5.Keys) { $cc = $ix5[$s].c; $wix[$s] = @($wIdx | % { R2 $cc[$_] }) }
+Save "w5.json" ([ordered]@{ t = @($wIdx | % { $D5[$_] }); idx = $wix; c = $week }) 4
 
-# 4. Chỉ số tài chính theo lô 40 mã (báo cáo quý gần nhất, VNDirect ratios)
-#    định giá, tăng trưởng, sức khỏe tài chính, hiệu quả, quản trị; riêng ngân hàng có NIM, nợ xấu, CAR…
+# 4. Chỉ số tài chính quý gần nhất theo lô 40 mã (VNDirect ratios)
 $fund = @{}
 $map = [ordered]@{
   "51003"="mcap"; "51006"="pe"; "51007"="beta"; "51012"="pb"; "51023"="bvps"; "51030"="eqg"; "51033"="dy"; "51055"="eqg3";
@@ -71,10 +121,11 @@ $map = [ordered]@{
   "57012"="ldr"; "57016"="npl"; "57017"="cov"; "57031"="cc"; "57050"="nim"; "57052"="fown"; "57066"="ff"
 }
 $items = ($map.Keys) -join ','
-for ($b = 0; $b -lt $codes.Count; $b += 40) {
-  $list = ($codes[$b..([Math]::Min($b + 39, $codes.Count - 1))]) -join ','
-  $r = Get-Json "https://api-finfo.vndirect.com.vn/v4/ratios/latest?filter=itemCode:$items&where=code:$list&order=reportDate&fields=code,itemCode,value,reportDate&size=5000"
-  foreach ($row in $r.data) {
+$urls = @(); for ($b = 0; $b -lt $codes.Count; $b += 40) { $urls += "$VN/ratios/latest?filter=itemCode:$items&where=code:$((($codes[$b..([Math]::Min($b + 39, $codes.Count - 1))]) -join ','))&order=reportDate&fields=code,itemCode,value,reportDate&size=5000" }
+$res = Get-Many $urls 6
+foreach ($u in $urls) {
+  if (-not $res[$u]) { continue }
+  foreach ($row in ($res[$u] | ConvertFrom-Json).data) {
     if ($null -eq $row.value) { continue }
     if (-not $fund[$row.code]) { $fund[$row.code] = [ordered]@{} }
     $k = $map[[string]$row.itemCode]; if ($k) { $fund[$row.code][$k] = [double]("{0:G5}" -f [double]$row.value) }
@@ -83,13 +134,13 @@ for ($b = 0; $b -lt $codes.Count; $b += 40) {
 }
 
 # 5. Giá tham chiếu/trần/sàn phiên gần nhất
-$lastDate = [DateTimeOffset]::FromUnixTimeSeconds([long]$D[-1]).UtcDateTime.ToString("yyyy-MM-dd")
+$lastDate = IsoOf $D[-1]
 $band = @{}
-foreach ($p in (Get-Json "https://api-finfo.vndirect.com.vn/v4/stock_prices?q=date:$lastDate~type:STOCK&size=5000&fields=code,basicPrice,ceilingPrice,floorPrice").data) {
+foreach ($p in (Get-Json "$VN/stock_prices?q=date:$lastDate~type:STOCK&size=5000&fields=code,basicPrice,ceilingPrice,floorPrice").data) {
   $band[$p.code] = @((R2 $p.basicPrice), (R2 $p.ceilingPrice), (R2 $p.floorPrice))
 }
 
-# 6. Ghi file
+# 6. Ghi file giá ngày và danh sách mã
 $shards = @{}
 $list = @()
 foreach ($st in ($stocks | Sort-Object code)) {
@@ -98,13 +149,170 @@ foreach ($st in ($stocks | Sort-Object code)) {
   if (-not $shards[$sh]) { $shards[$sh] = [ordered]@{} }
   $shards[$sh][$c] = $hist[$c]
   $nm = if ($st.shortName) { $st.shortName } else { $st.companyName }
-  $list += ,([ordered]@{ c = $c; n = ([string]$nm).Trim(); f = $st.floor; i = $ind[$c]; x = $st.indexCode; fu = $fund[$c]; b = $band[$c] })
+  $list += ,([ordered]@{ c = $c; n = ([string]$nm).Trim(); f = $st.floor; i = $ind[$c]; i4 = $ind4[$c]; x = $st.indexCode; fu = $fund[$c]; b = $band[$c] })
 }
-$enc = New-Object Text.UTF8Encoding $false
-foreach ($k in $shards.Keys) {
-  [IO.File]::WriteAllText((Join-Path $outDir "h-$k.json"), ($shards[$k] | ConvertTo-Json -Depth 4 -Compress), $enc)
+foreach ($k in $shards.Keys) { Save "h-$k.json" $shards[$k] 4 }
+Save "universe.json" ([ordered]@{ updated = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ssK"); source = "VNDirect"; dates = $D; bandDate = $lastDate; indices = $indices; shards = @($shards.Keys | Sort-Object); stocks = $list })
 }
-$uni = [ordered]@{ updated = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ssK"); source = "VNDirect"; dates = $D; bandDate = $lastDate; indices = $indices; shards = @($shards.Keys | Sort-Object); stocks = $list }
-[IO.File]::WriteAllText((Join-Path $outDir "universe.json"), ($uni | ConvertTo-Json -Depth 6 -Compress), $enc)
+
+if (-not $Only -or $Only -eq "fq") {
+# 7. 20 quý chỉ số tài chính và P/E, P/B cuối tháng 5 năm (lô 10 mã)
+$qmap = [ordered]@{ "52002"="roe"; "52001"="roa"; "52015"="np"; "52016"="rev"; "52005"="npg"; "53030"="rg"; "53006"="gm"; "52021"="nm"; "53007"="eps"; "54018"="de"; "57050"="nim"; "57016"="npl" }
+$qFrom = (Get-Date).AddMonths(-63).ToString("yyyy-MM-dd")
+$fq = @{}; $qDates = @{}
+$urls = @(); for ($b = 0; $b -lt $codes.Count; $b += 10) { $urls += "$VN/ratios?q=code:$((($codes[$b..([Math]::Min($b + 9, $codes.Count - 1))]) -join ','))~itemCode:$(($qmap.Keys) -join ',')~reportDate:gte:$qFrom&size=5000&fields=code,itemCode,value,reportDate" }
+$res = Get-Many $urls 6
+foreach ($u in $urls) {
+  if (-not $res[$u]) { continue }
+  foreach ($row in ($res[$u] | ConvertFrom-Json).data) {
+    if ($null -eq $row.value) { continue }
+    $d = [string]$row.reportDate; if ($d.Substring(5) -notin @("03-31","06-30","09-30","12-31")) { continue }
+    $qDates[$d] = 1
+    if (-not $fq[$row.code]) { $fq[$row.code] = @{} }
+    $fq[$row.code][$qmap[[string]$row.itemCode] + "|" + $d] = G4 $row.value
+  }
+}
+$qd = @($qDates.Keys | Sort-Object | Select-Object -Last 20)
+$mmap = [ordered]@{ "51006"="pe"; "51012"="pb" }
+$urls = @(); for ($b = 0; $b -lt $codes.Count; $b += 40) { $urls += "$VN/ratios?q=code:$((($codes[$b..([Math]::Min($b + 39, $codes.Count - 1))]) -join ','))~itemCode:51006,51012~reportDate:$($monthDates -join ',')&size=5000&fields=code,itemCode,value,reportDate" }
+$res = Get-Many $urls 6
+foreach ($u in $urls) {
+  if (-not $res[$u]) { continue }
+  foreach ($row in ($res[$u] | ConvertFrom-Json).data) {
+    if ($null -eq $row.value) { continue }
+    if (-not $fq[$row.code]) { $fq[$row.code] = @{} }
+    $fq[$row.code][$mmap[[string]$row.itemCode] + "|" + [string]$row.reportDate] = G4 $row.value
+  }
+}
+$fqOut = [ordered]@{}
+foreach ($c in ($fq.Keys | Sort-Object)) {
+  $h = $fq[$c]; $o = [ordered]@{}
+  foreach ($k in $qmap.Values) { $a = @($qd | % { $h["$k|$_"] }); if (@($a | ? { $null -ne $_ }).Count) { $o[$k] = $a } }
+  foreach ($k in $mmap.Values) { $a = @($monthDates | % { $h["$k|$_"] }); if (@($a | ? { $null -ne $_ }).Count) { $o[$k] = $a } }
+  if ($o.Count) { $fqOut[$c] = $o }
+}
+Save "fq.json" ([ordered]@{ q = $qd; m = $monthDates; s = $fqOut }) 4
+"Lịch sử chỉ số: $($fqOut.Count) mã, $($qd.Count) quý, $($monthDates.Count) tháng"
+}
+
+if (-not $Only -or $Only -eq "recs") {
+# 8. Khuyến nghị, giá mục tiêu của các công ty chứng khoán 12 tháng gần nhất (VNDirect tổng hợp từ Bloomberg và các CTCK)
+$rFrom = (Get-Date).AddMonths(-12).ToString("yyyy-MM-dd")
+$recs = [ordered]@{}
+foreach ($r in ((Get-Json "$VN/recommendations?q=reportDate:gte:$rFrom&sort=reportDate:desc&size=10000").data)) {
+  if (-not $recs[$r.code]) { $recs[$r.code] = @() }
+  $recs[$r.code] += ,@($r.firm, $r.type, $r.reportDate, (R2 $r.reportPrice), (R2 $r.targetPrice))
+}
+Save "recs.json" ([ordered]@{ from = $rFrom; s = $recs }) 4
+"Khuyến nghị CTCK: $($recs.Count) mã"
+}
+
+if (-not $Only -or $Only -eq "macro") {
+# 9. Vĩ mô và dữ liệu dẫn dắt ngành. Mỗi nguồn chạy độc lập: lỗi nguồn nào thì ghi nhận và bỏ qua nguồn đó.
+$macro = [ordered]@{ updated = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ssK"); src = [ordered]@{} }
+$since = (Get-Date).AddYears(-3).ToString("yyyy-MM-dd")
+function Weekly($pairs) {   # [[iso, value]…] tăng dần → giá trị cuối mỗi tuần
+  $o = [ordered]@{}; foreach ($p in $pairs) { $d = [datetime]::ParseExact($p[0], "yyyy-MM-dd", $null); $k = $d.AddDays(-(([int]$d.DayOfWeek + 6) % 7)).ToString("yyyy-MM-dd"); $o[$k] = @($p[0], $p[1]) }
+  @($o.Values)
+}
+# 9a. Hàng hóa và tỷ giá (VNDirect)
+try {
+  $com = [ordered]@{}
+  $cl = @("GEN1ST_BRENT_OIL","GEN1ST_WTI_OIL","GEN1ST_N_GAS","HRC_3MM_EXPORT","GEN1ST_TIO","SPOT_IRON_QINGDAO","SPOT_GOLDS","GEN1ST_RUB_TCM","GEN1ST_RUB_SHAI","GEN1ST_SUGAR11","GEN1ST_COTTON2","GEN1ST_COFF_C","GEN1ST_COPPER","GEN1ST_ALUMI","GEN1ST_SOY_MEAL","GEN1ST_CORN")
+  $urls = @($cl | % { "$VN/commodities?q=code:$_~locale:EN_GB~tradingDate:gte:$since&sort=tradingDate:asc&size=2000&fields=code,commonName,tradingDate,closePrice" })
+  $urls += @("USD_VND","CNY_VND") | % { "$VN/currencies?q=code:$_~tradingDate:gte:$since&sort=tradingDate:asc&size=2000&fields=code,tradingDate,closePrice,locale" }
+  $res = Get-Many $urls 6
+  foreach ($u in $urls) {
+    if (-not $res[$u]) { continue }
+    $rows = @(($res[$u] | ConvertFrom-Json).data | ? { $_.closePrice -gt 0 }); if (-not $rows.Count) { continue }
+    $seen = @{}; $pairs = @(); foreach ($r in $rows) { if ($seen[$r.tradingDate]) { continue }; $seen[$r.tradingDate] = 1; $pairs += ,@([string]$r.tradingDate, (G4 $r.closePrice)) }
+    $com[$rows[0].code] = Weekly $pairs
+  }
+  $macro.com = $com; $macro.src.vnd = "ok " + $com.Count
+} catch { $macro.src.vnd = "lỗi: " + $_.Exception.Message }
+# 9b. FRED: lãi suất Fed, lợi suất TPCP Mỹ 2 và 10 năm, chỉ số USD
+try {
+  $fred = [ordered]@{}
+  foreach ($id in @("DFF","DGS2","DGS10","DTWEXBGS")) {
+    try { $lines = (Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=$since&fq=Weekly%2C%20Ending%20Friday&fam=avg") -split "`n" | Select-Object -Skip 1 } catch { continue }
+    $pairs = @(); foreach ($ln in $lines) { $p = $ln.Trim() -split ','; if ($p.Count -eq 2 -and $p[1] -ne '.' -and $p[1] -ne '') { $pairs += ,@($p[0], (G4 ([double]::Parse($p[1], [Globalization.CultureInfo]::InvariantCulture)))) } }
+    if ($pairs.Count) { $fred[$id] = $pairs }
+  }
+  $macro.fred = $fred; $macro.src.fred = $(if ($fred.Count) { "ok " + $fred.Count } else { "lỗi: không tải được" })
+} catch { $macro.src.fred = "lỗi: " + $_.Exception.Message }
+# 9c. IMF (có dự báo) và World Bank: số liệu năm của Việt Nam
+try {
+  $imf = [ordered]@{}; $y0 = (Get-Date).Year - 4; $per = (($y0)..((Get-Date).Year + 2)) -join ','
+  foreach ($id in @("NGDP_RPCH","PCPIPCH","BCA_NGDPD","GGXWDG_NGDP")) {
+    $j = Get-Json "https://www.imf.org/external/datamapper/api/v1/$id/VNM?periods=$per"
+    $v = $j.values.$id.VNM; if ($v) { $o = [ordered]@{}; foreach ($p in $v.PSObject.Properties) { $o[$p.Name] = G4 $p.Value }; $imf[$id] = $o }
+  }
+  $macro.imf = $imf; $macro.src.imf = "ok " + $imf.Count
+} catch { $macro.src.imf = "lỗi: " + $_.Exception.Message }
+try {
+  $wb = [ordered]@{}
+  foreach ($id in @("FR.INR.LEND","FS.AST.PRVT.GD.ZS","NY.GDP.MKTP.KD.ZG")) {
+    $j = Get-Json "https://api.worldbank.org/v2/country/VN/indicator/$($id)?format=json&mrv=6"
+    $o = [ordered]@{}; foreach ($r in $j[1]) { if ($null -ne $r.value) { $o[$r.date] = G4 $r.value } }; $wb[$id] = $o
+  }
+  $macro.wb = $wb; $macro.src.wb = "ok " + $wb.Count
+} catch { $macro.src.wb = "lỗi: " + $_.Exception.Message }
+# 9d. Cục Thống kê (NSO): báo cáo kinh tế - xã hội hằng tháng và chỉ số sản xuất công nghiệp (qua WordPress API của trang)
+function Plain($html) { $t = [regex]::Replace($html, "<[^>]+>", " "); $t = [Net.WebUtility]::HtmlDecode($t); [regex]::Replace($t, "\s+", " ") }
+function YoY($text, $anchor) {
+  $i = $text.IndexOf($anchor); if ($i -lt 0) { return $null }
+  $seg = $text.Substring($i, [Math]::Min(700, $text.Length - $i))
+  $m = [regex]::Match($seg, "([0-9]+(?:,[0-9]+)?)%\s*so với cùng kỳ"); if (-not $m.Success) { return $null }
+  $pre = $seg.Substring(0, $m.Index); $ti = $pre.LastIndexOf("tăng"); $gi = $pre.LastIndexOf("giảm")
+  $v = [double]::Parse($m.Groups[1].Value.Replace(",", "."), [Globalization.CultureInfo]::InvariantCulture)
+  if ($gi -gt $ti) { -$v } else { $v }
+}
+try {
+  $nso = @()
+  # thẻ 727 = "báo cáo tình hình kinh tế - xã hội"; nếu trang đổi thẻ thì tìm theo tiêu đề
+  $posts = @((Get-Json "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=13&tags=727&_fields=date,link,title,content") | % { $_ })
+  if ($posts.Count -lt 3) { $posts = @((Get-Json "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=100&search=$([uri]::EscapeDataString('Báo cáo tình hình kinh tế'))&_fields=date,link,title,content") | % { $_ }) }
+  $posts = @($posts | ? { (Plain $_.title.rendered) -match "^Báo cáo tình hình kinh tế" } | Sort-Object { $_.date } -Descending | Select-Object -First 13)
+  foreach ($p in $posts) {
+    $t = Plain $p.content.rendered
+    $r = [ordered]@{ d = ([string]$p.date).Substring(0, 10); title = (Plain $p.title.rendered).Trim(); url = $p.link
+      cpi = YoY $t "Chỉ số giá tiêu dùng (CPI)"; iip = YoY $t "Chỉ số sản xuất công nghiệp (IIP)"; retail = YoY $t "Tổng mức bán lẻ hàng hóa và doanh thu dịch vụ tiêu dùng"
+      exp = YoY $t "Kim ngạch xuất khẩu hàng hóa"; imp = YoY $t "Kim ngạch nhập khẩu hàng hóa"; pubinv = YoY $t "Vốn đầu tư thực hiện từ nguồn ngân sách nhà nước"
+      fdi = YoY $t "Vốn đầu tư trực tiếp nước ngoài thực hiện tại Việt Nam"; fish = YoY $t "Sản lượng thủy sản"; freight = YoY $t "Vận tải hàng hóa"
+      tourist = YoY $t "Khách quốc tế đến Việt Nam"; gdp = YoY $t "Tổng sản phẩm trong nước (GDP)" }
+    $m = [regex]::Match($t, "lạm phát cơ bản (tăng|giảm) ([0-9]+(?:,[0-9]+)?)%"); if ($m.Success) { $r.core = [double]$m.Groups[2].Value.Replace(",", ".") * $(if ($m.Groups[1].Value -eq "giảm") { -1 } else { 1 }) }
+    $nso += ,$r
+  }
+  $iipPosts = @((Get-Json "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=13&search=$([uri]::EscapeDataString('Chỉ số sản xuất công nghiệp tháng'))&_fields=date,link,title,content") | % { $_ } | ? { (Plain $_.title.rendered) -match "^Chỉ số sản xuất công nghiệp" })
+  $iip = @()
+  foreach ($p in ($iipPosts | Sort-Object { $_.date } -Descending)) {
+    $t = Plain $p.content.rendered
+    $iip += ,([ordered]@{ d = ([string]$p.date).Substring(0, 10); url = $p.link; mfg = YoY $t "ngành chế biến, chế tạo"; power = YoY $t "ngành sản xuất và phân phối điện"; mining = YoY $t "ngành khai khoáng" })
+  }
+  $macro.nso = $nso; $macro.nsoIip = $iip; $macro.src.nso = "ok " + $nso.Count + "/" + $iip.Count
+} catch { $macro.src.nso = "lỗi: " + $_.Exception.Message }
+# 9e. Ngân hàng Nhà nước: tăng trưởng tín dụng (so với cuối năm trước) và lãi suất liên ngân hàng
+try {
+  $h = Get-Text "https://sbv.gov.vn/vi/du-no-tin-dung-doi-voi-nen-kt-dttktt"
+  $lab = [regex]::Match($h, "const labels\s*=\s*\[([^\]]*)\]"); $tot = [regex]::Match($h, "const tongCong\s*=\s*\[([^\]]*)\]")
+  if ($lab.Success -and $tot.Success) {
+    $L = @($lab.Groups[1].Value -split ',' | % { $_.Trim().Trim('"') }); $V = @($tot.Groups[1].Value -split ',' | % { [double]::Parse($_.Trim(), [Globalization.CultureInfo]::InvariantCulture) })
+    $macro.credit = @(for ($i = 0; $i -lt [Math]::Min($L.Count, $V.Count); $i++) { ,@($L[$i], $V[$i]) })
+  }
+  $macro.src.sbvCredit = if ($macro.credit) { "ok" } else { "không đọc được bảng" }
+} catch { $macro.src.sbvCredit = "lỗi: " + $_.Exception.Message }
+try {
+  $t = Plain (Get-Text "https://dttktt.sbv.gov.vn/webcenter/portal/vi/menu/rm/ls/lsttlnh")
+  $ib = [ordered]@{}
+  foreach ($k in @("Qua đêm","1 Tuần","1 Tháng","3 Tháng")) { $m = [regex]::Match($t, [regex]::Escape($k) + "\s+([0-9]+,[0-9]+)"); if ($m.Success) { $ib[$k] = [double]$m.Groups[1].Value.Replace(",", ".") } }
+  $m = [regex]::Match($t, "Ngày áp dụng:?\s*([0-9]{2}/[0-9]{2}/[0-9]{4})"); if ($m.Success) { $ib.d = $m.Groups[1].Value }
+  if ($ib.Count) { $macro.interbank = $ib }
+  $macro.src.sbvRate = if ($ib.Count) { "ok" } else { "không đọc được bảng" }
+} catch { $macro.src.sbvRate = "lỗi: " + $_.Exception.Message }
+Save "macro.json" $macro 6
+"Vĩ mô: " + (($macro.src.GetEnumerator() | % { "$($_.Key)=$($_.Value)" }) -join "; ")
+}
 $tot = (Get-ChildItem $outDir | Measure-Object Length -Sum).Sum
-"Đã lưu $($list.Count) mã, $($shards.Count) tệp lịch sử, tổng $([math]::Round($tot/1MB,1)) MB"
+"Tổng dữ liệu $([math]::Round($tot/1MB,1)) MB"
+# curl dự phòng có thể để lại mã lỗi; dữ liệu thiếu đã được ghi nhận trong macro.src
+exit 0

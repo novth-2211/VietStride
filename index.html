@@ -264,6 +264,30 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
 .cm li{margin:2px 0}
 
 /* news & events */
+/* biến dẫn dắt ngành, lịch sử 5 năm, tin theo tầng nguồn, BCTC chi tiết */
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:10px;margin-bottom:10px}
+.dcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.dcard b{font-size:1.35rem}
+.dcard small{color:var(--muted);font-size:.74rem}
+.dcard small.up{color:var(--up)}.dcard small.down{color:var(--down)}
+.dflow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.78rem;color:var(--muted);margin:2px 0 10px}
+.dflow span{border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.dfind{border-radius:10px;padding:10px 12px;background:var(--soft)}
+.dfind.up{background:var(--up-bg)}.dfind.down{background:var(--down-bg)}
+.dfind p{margin:4px 0 0;font-size:.85rem}
+svg.spark{width:120px;height:28px;display:block}
+svg.spark path{fill:none;stroke:var(--accent);stroke-width:1.5}
+svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
+.tiers{display:flex;flex-direction:column;gap:12px}
+.tier{border:1px solid var(--line);border-radius:10px;padding:10px 0 0;min-width:0}
+.tier-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:0 14px 6px}
+.tier-h small{color:var(--muted);font-size:.76rem;flex:1 1 260px}
+.tier .rnote,.tier>p{padding:0 14px}
+.tier .feed{max-height:340px}
+.tier-b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font-weight:700;font-size:.8rem;color:#fff;align-self:center}
+.tier-b.tS{background:#2e7d4f}.tier-b.tA{background:#3b6fd8}.tier-b.tB{background:#6b7785}.tier-b.tC{background:#b07a1c}.tier-b.tD{background:#b8392f}
+.fstbl td.l{white-space:normal;min-width:240px}
+.fstbl tr.lv1 td{font-weight:600}
 .feed{list-style:none;margin:0;padding:0;max-height:520px;overflow-y:auto}
 .feed li{padding:9px 14px;border-bottom:1px solid var(--soft)}
 .feed .meta{font-size:.72rem;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -490,6 +514,12 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
       </div>
     </article>
 
+    <article class="card c12">
+      <div class="card-h"><h2>Kinh tế vĩ mô &amp; hàng hóa <span class="sub" id="macSub"></span></h2><span class="sub">Cục Thống kê · Ngân hàng Nhà nước · IMF · World Bank · Fed · VNDirect</span></div>
+      <div class="card-b"><div class="r2" id="macro"><div class="loading">Đang tải số liệu vĩ mô…</div></div></div>
+      <div class="card-f" id="macNote">Điểm vĩ mô dùng trong mô hình chấm điểm: 50% số liệu kinh tế, 50% chế độ thị trường. Màu xanh là thuận lợi cho thị trường chứng khoán, đỏ là bất lợi.</div>
+    </article>
+
     <article class="card c4">
       <div class="card-h">
         <h2>Top biến động mạnh</h2>
@@ -576,6 +606,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
         <div class="seg" id="newsSeg" role="group" aria-label="Loại tin">
           <button type="button" data-v="market" aria-pressed="true">Thị trường</button>
           <button type="button" data-v="disc" aria-pressed="false">Công bố DN</button>
+          <button type="button" data-v="press" aria-pressed="false">Báo chí</button>
           <button type="button" data-v="star" aria-pressed="false">★ Mã theo dõi</button>
         </div>
       </div>
@@ -789,9 +820,18 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
                 <span><i style="background:var(--ceil)"></i>MA200</span>
                 <span><i style="background:var(--muted)"></i>Bollinger 20,2</span>
               </div>
+              <div class="actions">
+                <div class="seg" id="rangeSeg" role="group" aria-label="Khung thời gian">
+                  <button type="button" data-n="65" aria-pressed="false">3T</button>
+                  <button type="button" data-n="130" aria-pressed="true">6T</button>
+                  <button type="button" data-n="250" aria-pressed="false">1N</button>
+                  <button type="button" data-n="750" aria-pressed="false">3N</button>
+                  <button type="button" data-n="1300" aria-pressed="false">5N</button>
+                </div>
               <div class="seg" id="indSeg" role="group" aria-label="Chỉ báo phụ">
                 <button type="button" data-i="rsi" aria-pressed="true">RSI 14</button>
                 <button type="button" data-i="macd" aria-pressed="false">MACD</button>
+              </div>
               </div>
             </div>
             <div id="priceChart"></div><div id="indChart"></div>
@@ -830,7 +870,7 @@ dialog::backdrop{background:rgba(5,10,16,.55)}
   </section>
 
   <footer class="foot">
-    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo mô hình 100 điểm (sức khỏe tài chính 20, tăng trưởng 15, định giá 20, lợi thế cạnh tranh 10, vĩ mô 5, ngành 10, kỹ thuật 5, dòng tiền 5, tâm lý 2, rủi ro 8) và định giá theo từng nhóm ngành. Vĩ mô được đo gián tiếp qua thị trường vì chưa có nguồn số liệu lãi suất, lạm phát. Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%. Nguồn dữ liệu: VNDirect, bảng điện VPS.</p>
+    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo mô hình 100 điểm (sức khỏe tài chính 20, tăng trưởng 15, định giá 20, lợi thế cạnh tranh 10, vĩ mô 5, ngành 10, kỹ thuật 5, dòng tiền 5, tâm lý 2, rủi ro 8) và định giá theo từng nhóm ngành. Vĩ mô lấy từ Cục Thống kê, Ngân hàng Nhà nước, IMF, World Bank và FRED; biến dẫn dắt ngành dùng giá hàng hóa và tỷ giá. Tin tức xếp theo độ tin cậy: S chính thức, A dữ liệu ngành, B công ty chứng khoán, C báo chí, D diễn đàn (chỉ đo tâm lý). Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%. Nguồn dữ liệu: VNDirect, bảng điện VPS, Cục Thống kê, Ngân hàng Nhà nước, IMF, World Bank, FRED, CafeF, VnExpress, F319.</p>
     <p class="note" id="liveNote"></p>
   </footer>
 </div>
