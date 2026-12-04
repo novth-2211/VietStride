@@ -1247,6 +1247,47 @@ function renderEarly(){
   box.replaceChildren(earlyTable(L.slice(0,300),true));
   $("ePricedNote").textContent=Object.values(SIGL.priced).map(x=>x.n+": "+x.d).join(" ");
   $("eTypeNote").replaceChildren(el("b",{text:"Các nhóm tín hiệu. "}),...Object.values(SIGL.types).map(T=>el("span",null,el("b",{text:T.n+": "}),T.d+" ")));
+  safe(renderBT);
+}
+/* ---------- hiệu quả tín hiệu: kết quả kiểm định do máy chủ tính (data/a/bt/summary.json, xem backtest.js) ---------- */
+let BT=null, btH=20, btLoading=null;
+function ensureBT(){
+  if(BT||btLoading) return btLoading;
+  return btLoading=fetch("data/a/bt/summary.json").then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{ BT=j||{missing:true}; if(tab==="early") safe(renderBT); });
+}
+const PCT=x=>x==null?"—":pct(x,1);
+function btCells(s){
+  if(!s||!s.n) return [el("td",{class:"num",text:"0"}),el("td",{class:"num muted",colspan:"5",text:"Chưa có mẫu"})];
+  const hit=s.ci?el("span",{title:"Khoảng tin cậy 95%: "+Math.round(s.ci[0]*100)+"–"+Math.round(s.ci[1]*100)+"%"},nf(0).format(s.hit*100)+"% ",el("small",{class:"muted",text:"("+Math.round(s.ci[0]*100)+"–"+Math.round(s.ci[1]*100)+"%)"}))
+    :el("span",{title:"Dưới "+BT.minN+" mẫu: chưa đủ để coi là tỷ lệ đúng"},el("span",{class:"muted",text:nf(0).format(s.hit*100)+"%"}),el("small",{class:"muted",text:" chưa đủ mẫu"}));
+  return [el("td",{class:"num",title:s.days+" phiên phát hiện khác nhau",text:nf(0).format(s.n)}),el("td",{class:"num"},hit),
+    el("td",{class:"num",text:nf(0).format(s.fa*100)+"%"}),el("td",{class:"num "+cls(s.mean),text:PCT(s.mean)}),el("td",{class:"num "+cls(s.med),text:PCT(s.med)}),
+    el("td",{class:"num "+(s.meanI!=null?cls(s.meanI):""),text:PCT(s.meanI)})];
+}
+const BT_HEAD=["Số mẫu","Tỷ lệ đúng","Cảnh báo sai","Vượt chuẩn bình quân","Trung vị","Vượt VN-Index bình quân"];
+function renderBT(){
+  const box=$("btBox"); if(!box) return;
+  if(!BT){ ensureBT(); return; }
+  if(BT.missing){ box.replaceChildren(el("div",{class:"empty",text:"Chưa có kết quả kiểm định. Kết quả được tính ở lần cập nhật dữ liệu sau phiên kế tiếp."})); return; }
+  const R=BT.replay, hk="h"+btH, T=BT.types;
+  $("btSub").textContent="· chạy lại "+nf(0).format(R.n)+" tín hiệu từ "+dmy(R.from)+" đến "+dmy(R.to);
+  const dirN=d=>d==="1"?"Tích cực":"Tiêu cực";
+  const keys=Object.keys(R.type).sort((p,q)=>{ const a=p.split("|"),b=q.split("|"); return Object.keys(T).indexOf(a[0])-Object.keys(T).indexOf(b[0])||(+b[1])-(+a[1]); });
+  const tbl=(head,rows)=>el("div",{class:"tbl-wrap"},el("table",{class:"rtbl"},el("thead",null,el("tr",null,...head.map((t,k)=>el("th",{class:k<2?"l":"",text:t})))),el("tbody",null,...rows)));
+  const byType=tbl(["Nhóm tín hiệu","Hướng",...BT_HEAD],[el("tr",{style:"font-weight:600"},el("td",{class:"l",text:"Tất cả"}),el("td",{class:"l",text:""}),...btCells(R.all.all[hk]))]
+    .concat(keys.map(k=>{ const [t,d]=k.split("|"); return el("tr",null,el("td",{class:"l",text:(T[t]||{n:t}).n}),el("td",{class:"l"},dirTag(+d)),...btCells(R.type[k][hk])); })));
+  const pr=["chua","dang","da","nguoc"].filter(c=>R.pricedAll[c]);
+  const byPriced=tbl(["Mức đã phản ánh lúc phát hiện","",...BT_HEAD],pr.map(c=>el("tr",null,el("td",{class:"l"},el("span",{class:"prc "+c,text:BT.priced[c].n})),el("td"),...btCells(R.pricedAll[c][hk]))));
+  const sk=Object.keys(R.score).sort((p,q)=>{ const a=p.split("|"),b=q.split("|"); return Object.keys(T).indexOf(a[0])-Object.keys(T).indexOf(b[0])||BT.buckets.indexOf(a[1])-BT.buckets.indexOf(b[1]); });
+  const byScore=tbl(["Nhóm tín hiệu","Điểm",...BT_HEAD],sk.map(k=>{ const [t,b]=k.split("|"); return el("tr",null,el("td",{class:"l",text:(T[t]||{n:t}).n}),el("td",{class:"l",text:b}),...btCells(R.score[k][hk])); }));
+  const L=BT.live, ls=L.all&&L.all.all?L.all.all[hk]:null;
+  box.replaceChildren(
+    el("p",{class:"rnote",style:"margin:0 0 8px",text:"Tỷ lệ đúng: phần tín hiệu mà sau "+btH+" phiên, theo hướng của tín hiệu, mã (hoặc rổ ngành) vượt chuẩn sau khi trừ phí. Chuẩn là chỉ số ngành tự tính; tín hiệu theo ngành thì so với VN-Index. Với tín hiệu tiêu cực, đúng nghĩa là mã kém chuẩn, tức bán sớm tránh được thua lỗ."}),
+    byType,
+    el("div",{class:"label",style:"margin:14px 0 6px",text:"Theo mức đã phản ánh vào giá lúc phát hiện (mọi nhóm)"}),byPriced,
+    el("details",{style:"margin-top:14px"},el("summary",{class:"label",style:"cursor:pointer",text:"Theo khoảng điểm: điểm cao có thật sự tốt hơn không"}),byScore),
+    el("p",{class:"rnote",style:"margin:12px 0 0",text:"Sổ thời gian thực (tín hiệu ghi đúng lúc phát hiện, không tính lại): "+nf(0).format(L.n)+" tín hiệu, "+(ls&&ls.n?nf(0).format(ls.n)+" mẫu đã đủ "+btH+" phiên, tỷ lệ đúng "+nf(0).format(ls.hit*100)+"%"+(ls.ci?"":" (chưa đủ mẫu)"):"chưa có mẫu nào đủ "+btH+" phiên")+"."}));
+  $("btNote").textContent="Cách tính: vào lệnh ở giá mở cửa phiên kế tiếp sau phiên phát hiện, đo đến giá đóng cửa sau "+btH+" phiên; trừ phí "+nf(2).format(BT.cost.fee*100)+"% mỗi chiều và thuế bán "+nf(1).format(BT.cost.tax*100)+"% (tín hiệu tích cực: mua và bán; tiêu cực: chỉ bán). Mã ngừng giao dịch, thiếu giá thì bỏ mẫu. Chỉ số ngành là bình quân đều các mã cùng ngành có GTGD từ 1 tỷ/phiên. Khoảng tin cậy 95% chỉ hiện khi có từ "+BT.minN+" mẫu; điểm tín hiệu không phải xác suất. Hạn chế: chỉ có các mã đang niêm yết (thiếu mã đã hủy niêm yết, kết quả có thể đẹp hơn thực tế); các mẫu chồng lấn thời gian nên không độc lập; công bố thông tin chỉ có từ 01/2024 và số liệu quý là bản mới nhất của nguồn. Cập nhật "+String(BT.updated||"").replace("Z"," UTC")+", quy tắc "+BT.ver+".";
 }
 /* tín hiệu của một mã trong Phân tích mã: tín hiệu riêng của mã và tín hiệu ngành có chứa mã, 30 ngày gần nhất */
 function earlyBlock(code){
@@ -1887,6 +1928,7 @@ $("sInd").addEventListener("change",()=>{ SG.ind=$("sInd").value; renderSignals(
 $("sClear").addEventListener("click",()=>{ SG.on.clear(); renderSignals(); });
 for(const [id,k,f] of [["eDir","dir",String],["ePriced","priced",String],["eDays","days",Number],["eMin","min",Number]]) $(id).addEventListener("change",()=>{ EG[k]=f($(id).value); renderEarly(); });
 $("eStar").addEventListener("click",()=>{ EG.star=!EG.star; $("eStar").setAttribute("aria-pressed",String(EG.star)); renderEarly(); });
+segBind("btH",b=>{ btH=+b.dataset.h; renderBT(); });
 $("bSearch").addEventListener("input",()=>renderBoard());
 $("boardRefresh").addEventListener("click",()=>loadBoard());
 $("board").querySelector("thead").addEventListener("click",e=>{ const th=e.target.closest("th.sortable"); if(!th) return; const k=th.dataset.k; if(k===BRD.sortK) BRD.dir*=-1; else { BRD.sortK=k; BRD.dir=k==="code"?1:-1; } sortBoard(); });

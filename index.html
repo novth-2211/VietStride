@@ -794,6 +794,18 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
       <div class="card-b flush tbl-wrap" id="eList"><div class="loading">Đang tải sổ tín hiệu…</div></div>
     </article>
     <article class="card c12">
+      <div class="card-h"><h2>Hiệu quả tín hiệu <span class="sub" id="btSub"></span></h2>
+        <div class="seg" id="btH" role="group" aria-label="Số phiên nắm giữ">
+          <button type="button" data-h="1" aria-pressed="false">1 phiên</button>
+          <button type="button" data-h="5" aria-pressed="false">5 phiên</button>
+          <button type="button" data-h="20" aria-pressed="true">20 phiên</button>
+          <button type="button" data-h="60" aria-pressed="false">60 phiên</button>
+        </div>
+      </div>
+      <div class="card-b" id="btBox"><div class="loading">Đang tải kết quả kiểm định…</div></div>
+      <div class="card-f" id="btNote"></div>
+    </article>
+    <article class="card c12">
       <div class="card-b">
         <p class="note"><b>Cách đọc.</b> Mỗi ngày giao dịch, sau khi kho dữ liệu cập nhật lúc 15:30, máy chủ dò toàn thị trường theo 10 nhóm tín hiệu và ghi vào sổ kèm thời điểm phát hiện; dòng đã ghi không bị sửa, để sau này kiểm định được hiệu quả thật. <b>Hướng</b> là chiều của bản thân thông tin, không phải dự báo giá. <b>Điểm</b> 0–100 là độ mạnh theo quy tắc, chưa được hiệu chỉnh nên không phải xác suất.</p>
         <p class="note"><b>Mức đã phản ánh vào giá</b> so lợi nhuận của mã từ 20 phiên trước sự kiện đến phiên phát hiện với trung vị ngành (thiếu ngành thì với VN-Index), có xét khối lượng tăng trước tin, vị trí P/E và khoảng cách tới giá mục tiêu đồng thuận: <span id="ePricedNote"></span></p>

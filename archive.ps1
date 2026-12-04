@@ -11,6 +11,7 @@
 #   a/recs.json              : khuyến nghị và giá mục tiêu từng CTCK từ 2019
 #   a/disc/<năm-tháng>.json  : công bố thông tin chính thức (HOSE, HNX, UPCoM) có giờ công bố và tệp gốc, từ 01/2024
 #   a/fspub.json             : thời điểm công bố BCTC thực tế của từng quý
+#   a/ix.json                : VN-Index theo ngày (giá mở, đóng cửa), cộng dồn, làm chuẩn so sánh khi kiểm định
 #   a/adj.json               : các lần nguồn điều chỉnh lại giá quá khứ (chia cổ tức, phát hành thêm)
 #   a/rev/<năm>.json         : các lần nguồn sửa số liệu đã lưu [thời điểm phát hiện, loại, mã, trường, ngày dữ liệu, cũ, mới]
 # Thời điểm ghi theo giờ UTC dạng "yyyy-MM-dd HH:mmZ". Không tự tạo số liệu: nguồn không có thì để trống.
@@ -145,6 +146,22 @@ $ix = Get-One "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&sy
 $closed = if ($vnNow.TimeOfDay -ge [TimeSpan]::FromMinutes(15 * 60 + 10)) { $today } else { Iso $vnNow.AddDays(-1) }
 $CAL = @($ix.t | % { Iso ([DateTimeOffset]::FromUnixTimeSeconds([long]$_).UtcDateTime) } | ? { $_ -le $closed })
 $firstDate = if ($MAN.firstDate) { Str $MAN.firstDate } else { $CAL[0] }
+
+# ---------- 1b. VN-Index theo ngày (giá mở, đóng cửa), cộng dồn: chuẩn so sánh khi kiểm định tín hiệu ----------
+try {
+  $IXo = ReadA "ix.json"; $ixm = @{}
+  if ($IXo -and $IXo.VNINDEX) { $o = $IXo.VNINDEX; for ($k = 0; $k -lt $o.t.Count; $k++) { $ixm[(Str $o.t[$k])] = @((Num $o.o[$k]), (Num $o.c[$k])) } }
+  $ixNew = 0
+  for ($k = 0; $k -lt $ix.t.Count; $k++) {
+    $d = Iso ([DateTimeOffset]::FromUnixTimeSeconds([long]$ix.t[$k]).UtcDateTime); if ($d -gt $closed) { continue }
+    $v = @((Num $ix.o[$k]), (Num $ix.c[$k])); $old = $ixm[$d]
+    if ($old) { if ($null -ne $old[1] -and $null -ne $v[1] -and [Math]::Abs($old[1] - $v[1]) -gt 0.01) { Rev "ix" "VNINDEX" "c" $d $old[1] $v[1] } } else { $ixNew++ }
+    $ixm[$d] = $v
+  }
+  $ixd = @($ixm.Keys | Sort-Object)
+  SaveA "ix.json" ([ordered]@{ VNINDEX = [ordered]@{ t = $ixd; o = @($ixd | % { $ixm[$_][0] }); c = @($ixd | % { $ixm[$_][1] }) } })
+  $status.ix = "ok: $ixNew phiên mới, $($ixd.Count) phiên"
+} catch { $status.ix = "lỗi: " + $_.Exception.Message }
 $lastDate = Str $MAN.lastDate
 
 # ---------- 2. giá ngày, P/E, P/B ----------

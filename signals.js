@@ -33,7 +33,7 @@ const PRICED={
 
 /* ---------- dựng dữ liệu ---------- */
 const isoOfUnix=t=>new Date((+t+7*3600)*1000).toISOString().slice(0,10);
-/* raw = {shards:[{t,s}] (tệp a/p), uni (universe.json), q, recs, ev, disc:[{r}], mk, fspub} */
+/* raw = {shards:[{t,s}] (tệp a/p), uni (universe.json), q, recs, ev, disc:[{r}], mk, fspub, ix (a/ix.json)} */
 function build(raw){
   const ds=new Set(); for(const sh of raw.shards) for(const d of sh.t) ds.add(d);
   const dates=[...ds].sort(), N=dates.length, di={}; dates.forEach((d,i)=>di[d]=i);
@@ -42,11 +42,11 @@ function build(raw){
     const ix=sh.t.map(d=>di[d]);
     for(const code in sh.s){
       const r=sh.s[code]; let P=px[code];
-      if(!P) P=px[code]={c:mk(),h:mk(),l:mk(),raw:mk(),v:mk(),val:mk(),pe:mk()};
+      if(!P) P=px[code]={o:mk(),c:mk(),h:mk(),l:mk(),raw:mk(),v:mk(),val:mk(),pe:mk()};
       for(let j=0;j<ix.length;j++){
         const i=ix[j], c=r.c[j]; if(!num(c)||!(c>0)) continue;
         const f=r.ac&&num(r.ac[j])?r.ac[j]/c:1;
-        P.c[i]=c*f; P.raw[i]=c; P.h[i]=num(r.h[j])?r.h[j]*f:c*f; P.l[i]=num(r.l[j])?r.l[j]*f:c*f;
+        P.c[i]=c*f; P.raw[i]=c; P.o[i]=num(r.o[j])&&r.o[j]>0?r.o[j]*f:null; P.h[i]=num(r.h[j])?r.h[j]*f:c*f; P.l[i]=num(r.l[j])?r.l[j]*f:c*f;
         P.v[i]=num(r.v[j])?r.v[j]:0; P.val[i]=num(r.val[j])?r.val[j]:0; P.pe[i]=r.pe&&num(r.pe[j])?r.pe[j]:null;
       }
     }
@@ -54,12 +54,15 @@ function build(raw){
   const info={};
   for(const s of (raw.uni&&raw.uni.stocks)||[]) info[s.c]={n:s.n,f:s.f,i:s.i,i4:s.i4,mcap:s.fu&&s.fu.mcap};
   const idx=mk(), I=raw.uni&&raw.uni.indices&&raw.uni.indices.VNINDEX;
-  if(I) I.t.forEach((t,j)=>{ const i=di[isoOfUnix(t)]; if(i!=null&&num(I.c[j])) idx[i]=I.c[j]; });
+  const idxo=mk(), X=raw.ix&&raw.ix.VNINDEX;                    // VN-Index 5 năm trong kho (a/ix.json); thiếu thì dùng 1 năm trong universe.json
+  if(X) X.t.forEach((d,j)=>{ const i=di[d]; if(i!=null&&num(X.c[j])){ idx[i]=X.c[j]; idxo[i]=num(X.o[j])?X.o[j]:null; } });
+  else if(I) I.t.forEach((t,j)=>{ const i=di[isoOfUnix(t)]; if(i!=null&&num(I.c[j])){ idx[i]=I.c[j]; idxo[i]=num(I.o[j])?I.o[j]:null; } });
   const recs={};
   for(const x of (raw.recs&&raw.recs.r)||[]) (recs[x[0]]=recs[x[0]]||[]).push([x[1],x[2],x[3],x[4],x[5],x[6]]);
-  const disc=[]; for(const f of raw.disc||[]) for(const x of f.r||[]) disc.push(x);
+  const disc=[]; for(const f of raw.disc||[]) for(const x of f.r||[]) if(x[3]) disc.push(x);
+  disc.sort((p,q)=>p[3]<q[3]?-1:p[3]>q[3]?1:0);                 // sắp theo ngày để tìm nhanh cửa sổ ngày
   const sectors={}; for(const c in info){ const k=info[c].i; if(k&&px[c]) (sectors[k]=sectors[k]||[]).push(c); }
-  return {dates,di,N,px,info,idx,recs,disc,sectors,q:(raw.q&&raw.q.s)||{},ev:raw.ev||{},mk:(raw.mk&&raw.mk.s)||{},fspub:raw.fspub||{}};
+  return {dates,di,N,px,info,idx,idxo,recs,disc,sectors,q:(raw.q&&raw.q.s)||{},ev:raw.ev||{},mk:(raw.mk&&raw.mk.s)||{},fspub:raw.fspub||{}};
 }
 
 /* ---------- tiện ích chuỗi giá ---------- */
@@ -140,7 +143,9 @@ function volAt(P,i){
 function rotAt(D,sec,i){
   if(i<70) return null;
   let s5=0,s60=0,t5=0,t60=0; const top=[];
-  for(const c in D.px){ const P=D.px[c]; const a=sum(P.val,i-4,i+1), b=sum(P.val,i-64,i-4); t5+=a; t60+=b; }
+  const TT=D._tot||(D._tot={});                                  // tổng GTGD toàn thị trường theo phiên, tính một lần
+  if(!TT[i]){ let a5=0,a60=0; for(const c in D.px){ const P=D.px[c]; a5+=sum(P.val,i-4,i+1); a60+=sum(P.val,i-64,i-4); } TT[i]=[a5,a60]; }
+  t5=TT[i][0]; t60=TT[i][1];
   const L=[];
   for(const c of D.sectors[sec]||[]){ const P=D.px[c]; if(!liquid(P,i-4)) continue; const a=sum(P.val,i-4,i+1), b=sum(P.val,i-64,i-4); s5+=a; s60+=b; const r=ret(P.c,i-5,i); if(r!=null) L.push(r); top.push([c,a]); }
   if(L.length<5||!t5||!t60||!s60) return null;
@@ -294,8 +299,9 @@ function detect(D,opt={}){
     }
   }
   /* 8, 9c, 10: tin công bố */
-  for(const x of D.disc){
-    const d=x[3]; if(!d||d<from||d>asOf) continue;
+  let k0=0,k1=D.disc.length; while(k0<k1){ const m=(k0+k1)>>1; if(D.disc[m][3]<from) k0=m+1; else k1=m; }
+  for(let k=k0;k<D.disc.length&&D.disc[k][3]<=asOf;k++){
+    const x=D.disc[k], d=x[3];
     const t=x[6]||"", codes=String(x[1]||"").split(/[,;\s]+/).filter(c=>D.info[c]&&D.px[c]); if(!codes.length) continue;
     const iEv=lastIdx(D,d); if(iEv<0) continue;
     const src={id:x[0],url:x[7]||null,ty:x[2]};
