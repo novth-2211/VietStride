@@ -131,7 +131,32 @@ function revisionsOf(rows,asOf){
     net:cmp?(d90.up-d90.down)/cmp:null};                         // (nâng − hạ) / số lần đổi giá mục tiêu trong 90 ngày: là điểm, không phải xác suất
 }
 
-const M={STYLES,BAND_PCT,SIGDEF,sma,ema,rsi,macd,stdev,atr,maxOf,minOf,WEIGHTS,METHODS,GRP,GRP_INFO,VAL_NAME,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,avgRange,
+/* ---------- biến dẫn dắt từng ngành: [khóa, chiều tác động, mốc trung tính, biên độ] (dùng chung cho trang và bộ tín hiệu sớm) ---------- */
+const DRV=[
+  {n:"Hàng không",codes:["HVN","VJC","ACV","SCS","NCT","SAS","AST","SGN"],d:[["com:GEN1ST_BRENT_OIL",-1],["nso:tourist",1,10,20]]},
+  {n:"Phân bón",codes:["DPM","DCM","BFC","LAS","DDV","SFG","VAF","PMB","NFC"],d:[["com:GEN1ST_N_GAS",-1],["com:GEN1ST_CORN",1]],note:"Chưa có nguồn giá urê miễn phí; dùng giá khí (chi phí đầu vào) và giá ngô (nhu cầu nông nghiệp)."},
+  {n:"Cao su",codes:["GVR","PHR","DPR","TRC","DRI","BRR","TNC","RTB","HRC"],d:[["com:GEN1ST_RUB_TCM",1],["com:GEN1ST_RUB_SHAI",1],["nso:fdi",1,5,10]]},
+  {n:"Mía đường",codes:["SBT","LSS","QNS","KTS","SLS"],d:[["com:GEN1ST_SUGAR11",1]]},
+  {n:"Thủy sản",codes:["VHC","ANV","FMC","IDI","MPC","CMX","ACL","ABT","AAM","SPH","NGC"],d:[["nso:fish",1,3,5],["nso:exp",1,8,15],["fx:USD_VND",1]]},
+  {n:"Dệt may",codes:["TCM","STK","MSH","TNG","VGT","GIL","ADS","M10","HTG","EVE","PPH","TVT","NDT","VGG","GMC","HSM","X20","MNB"],d:[["nso:exp",1,8,15],["com:GEN1ST_COTTON2",-1],["fx:USD_VND",1]]},
+  {n:"Khu công nghiệp",codes:["KBC","IDC","SZC","BCM","VGC","NTC","LHG","TIP","SIP","D2D","ITA","SNZ","IJC"],d:[["nso:fdi",1,5,10],["nso:iip",1,8,6]]},
+  {n:"Cảng biển, vận tải biển",codes:["GMD","VSC","SGP","PHP","CDN","HAH","DVP","PDN","VOS","VTO","PVT","VIP","TCL","SFI"],d:[["nso:exp",1,8,15],["nso:imp",1,8,15],["nso:freight",1,5,10]]},
+  {n:"Ngân hàng",i4:["Ngân hàng"],d:[["credit",1],["ib",-1],["fx:USD_VND",-1],["nso:cpi",-1,4,3]]},
+  {n:"Thép",i4:["Thép"],d:[["com:HRC_3MM_EXPORT",1],["com:SPOT_IRON_QINGDAO",-1],["nso:pubinv",1,10,15]]},
+  {n:"Bất động sản",i4:["Đầu tư và phát triển bất động sản","Dịch vụ bất động sản"],d:[["credit",1],["ib",-1],["nso:pubinv",1,10,15],["nso:fdi",1,5,10]]},
+  {n:"Xây dựng, đầu tư công",i4:["Xây dựng công trình","Vật liệu xây dựng","Xây dựng, chế tạo nhà ở"],d:[["nso:pubinv",1,10,15],["com:HRC_3MM_EXPORT",-1]]},
+  {n:"Vận tải, logistics",i4:["Vận tải biển","Dịch vụ giao nhận","Dịch vụ vận tải","Vận tải xe tải","Đường sắt"],d:[["nso:exp",1,8,15],["nso:imp",1,8,15],["nso:freight",1,5,10]]},
+  {n:"Dầu khí",i4:["Dầu khí tổng hợp","Khai thác và sản xuất dầu khí","Dịch vụ và Thiết bị dầu khí","Gas"],d:[["com:GEN1ST_BRENT_OIL",1],["com:GEN1ST_N_GAS",1]]},
+  {n:"Bán lẻ",i4:["Bán lẻ tổng hợp","Bán lẻ thực phẩm","Bán lẻ dụng cụ gia đình","Bán lẻ dược phẩm","Cửa hàng chuyên dụng","Bán lẻ quần áo"],d:[["nso:retail",1,8,6],["nso:cpi",-1,4,3]]},
+  {n:"Công nghệ",i4:["Phần mềm","Dịch vụ máy tính","Phần cứng","Thiết bị viễn thông"],d:[["fx:USD_VND",1],["fred:DGS10",-1]]},
+  {n:"Điện",i4:["Điện","Điện tái tạo"],d:[["nso:power",1,8,6],["com:GEN1ST_N_GAS",-1]]},
+  {n:"Du lịch, khách sạn",i4:["Du lịch","Khách sạn","Dịch vụ vui chơi giải trí","Sòng bạc","Nhà hàng & quầy bar"],d:[["nso:tourist",1,10,20],["nso:retail",1,8,6]]},
+  {n:"Kim loại màu",i4:["Kim loại màu","Nhôm"],d:[["com:GEN1ST_COPPER",1],["com:GEN1ST_ALUMI",1]]},
+  {n:"Thực phẩm, chăn nuôi",i4:["Sản xuất thực phẩm","Nông sản và thủy hải sản"],d:[["nso:retail",1,8,6],["com:GEN1ST_SOY_MEAL",-1],["com:GEN1ST_CORN",-1]]},
+  {n:"Đồ uống, tiêu dùng",i4:["Sản xuất bia","Nước ngọt","Rượu, đồ uống có cồn","Sản phẩm gia dụng không lâu bền","Vật dụng cá nhân","Đồ may mặc, trang sức, phụ kiện"],d:[["nso:retail",1,8,6],["nso:cpi",-1,4,3]]}];
+const drvGroupOf=(code,i4)=>DRV.find(g=>g.codes&&g.codes.includes(code))||DRV.find(g=>g.i4&&i4&&g.i4.includes(i4))||null;
+
+const M={DRV,drvGroupOf,STYLES,BAND_PCT,SIGDEF,sma,ema,rsi,macd,stdev,atr,maxOf,minOf,WEIGHTS,METHODS,GRP,GRP_INFO,VAL_NAME,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,avgRange,
   lastNum,nums,sdOf,recSide,REC_VN,adjusted,weekKey,monthKey,resample,isoMinus,consensusAt,revisionsOf,CONS_DAYS,CONS_MIN};
 if(typeof module==="object"&&module.exports) module.exports=M; else root.VSModel=M;
 })(typeof globalThis!=="undefined"?globalThis:this);

@@ -133,16 +133,33 @@ Mỗi biến được đổi ra thang 0–100 theo mức thay đổi 3 tháng (g
 
   Mỗi phiên, mỗi quý và mỗi dòng đều ghi thời điểm hệ thống nhận được (`seen`). Nhờ vậy về sau có thể kiểm định mà không dùng dữ liệu chưa công bố tại thời điểm đó.
 - `model.js` chứa phần tính toán thuần dùng chung (chỉ báo kỹ thuật, thống kê, trọng số và cách định giá theo nhóm ngành, gộp nến tuần, tháng). Trang dùng qua `window.VSModel`; script kiểm định về sau dùng qua `require`.
-- `.github/workflows/pages.yml` chạy hai script này rồi xuất bản trang lên Cloudflare Pages (dự án `vietstride`): mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions. Workflow cần 2 secret: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`.
+- `signals.js` là **bộ tín hiệu sớm**; `run-signals.js` chạy nó mỗi ngày sau `archive.ps1` và ghi sổ tín hiệu `data/a/sig/` (theo tháng phát hiện, chỉ thêm, không sửa; `latest.json` là 30 ngày gần nhất cho trang). Bộ tín hiệu chỉ dùng dữ liệu đã có tại phiên đang xét: giá đến phiên đó; tin, khuyến nghị, sự kiện có ngày không muộn hơn; số liệu quý chỉ khi BCTC đã công bố. Mỗi tín hiệu có hướng của thông tin (tích cực, tiêu cực, chưa rõ), điểm 0–100 (độ mạnh theo quy tắc, chưa hiệu chỉnh, không phải xác suất) và mức đã phản ánh vào giá:
+
+  | Nhóm | Quy tắc chính |
+  |---|---|
+  | Dòng tiền bất thường | GTGD 5 phiên ≥ 1,8 lần bình quân 60 phiên trước đó, dòng tiền Chaikin 5 phiên ≥ 0,15 cùng chiều giá |
+  | Khối lượng bất thường | KL ≥ 3 lần bình quân 20 phiên và ≥ 2 lần bình quân 60 phiên; bứt phá, thủng nền, tăng/giảm mạnh, hoặc đi ngang (chưa rõ hướng) |
+  | Luân chuyển ngành | Tỷ trọng GTGD 5 phiên của ngành so với 60 phiên ≥ 1,3 hoặc ≤ 0,7, trung vị giá ngành hơn/kém VN-Index ≥ 1 điểm % |
+  | Thay đổi dự phóng | Nâng/hạ giá mục tiêu ≥ 5%, đổi khuyến nghị, hoặc báo cáo mới lệch ≥ 10% so với đồng thuận các CTCK khác |
+  | Chính sách | Chờ AI (giai đoạn 5) |
+  | Giá nguyên vật liệu | Biến động 20 phiên vượt 1,5 độ lệch chuẩn của chính chuỗi trong một năm, gán cho ngành theo bảng biến dẫn dắt |
+  | Cung cầu ngành | Khi đa số doanh nghiệp ngành đã công bố quý: trung vị biên gộp ±2 điểm % và doanh thu cùng chiều |
+  | Hợp đồng lớn, backlog | Tiêu đề công bố có ký hợp đồng, trúng thầu, đơn hàng (chưa đánh giá quy mô) |
+  | Chất xúc tác | Lợi nhuận quý ±30% vượt xu hướng 4 quý, có lãi trở lại, cổ tức tiền ≥ 3% thị giá, nội bộ đăng ký mua ≥ 0,3% cổ phiếu, phát hành thêm |
+  | Rủi ro mới | Diện cảnh báo, kiểm soát, đình chỉ, hủy niêm yết; ý kiến kiểm toán; chậm nộp; xử phạt; nội bộ đăng ký bán ≥ 0,3%; chuyển lỗ; nợ vay/vốn chủ tăng ≥ 0,5 lần |
+
+  Mức đã phản ánh so lợi nhuận của mã từ 20 phiên trước sự kiện đến phiên phát hiện với trung vị ngành (thiếu ngành thì với VN-Index): ngược chiều thông tin từ 5% là "phản ứng ngược chiều"; cùng chiều từ 15%, hoặc từ 8% khi P/E đã ở 20% cao nhất lịch sử (thấp nhất với tin xấu) hay giá đã sát mục tiêu đồng thuận, là "đã phản ánh"; từ 4%, hoặc khối lượng 5 phiên trước tin ≥ 1,8 lần bình thường, là "đang phản ánh"; còn lại là "chưa phản ánh". Chỉ xét mã có GTGD bình quân từ 1 tỷ đồng/phiên.
+- `.github/workflows/pages.yml` chạy `fetch-data.ps1`, `archive.ps1`, `run-signals.js` rồi xuất bản trang lên Cloudflare Pages (dự án `vietstride`): mỗi lần đẩy code, mỗi ngày giao dịch lúc 15:30, hoặc khi bấm **Run workflow** trong tab Actions. Workflow cần 2 secret: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`.
 - Đăng nhập và đồng bộ chạy bằng Cloudflare Pages Functions (`functions/api/`, mã dùng chung trong `lib/auth.js`) cùng một KV namespace gắn với dự án dưới tên `DB`. Muốn tạo tài khoản phải có mã mời, đặt trong biến bí mật `INVITE_CODE` của dự án.
 - Khi mở trang, trình duyệt lấy thêm giá mới nhất, khối ngoại, tin tức, sự kiện và báo cáo tài chính chi tiết trực tiếp từ VNDirect; bảng điện lấy từ VPS. Tin báo chí (RSS) và mức bàn luận F319 đi qua `functions/api/feed.js`; số liệu NHNN khi bản tải hằng ngày bị chặn đi qua `functions/api/sbv.js`. Hai hàm này chỉ phục vụ người đã đăng nhập và lưu đệm kết quả. Dữ liệu cập nhật theo phiên (giờ Việt Nam): trước 9:00 dùng số liệu phiên trước; 9:00–11:30 và 13:00–15:00 tự cập nhật mỗi phút; 11:30–13:00 giữ số liệu phiên sáng; từ 15:00 lấy số liệu cả ngày.
-- Mã nguồn trang: `index.html` (giao diện), `model.js` (tính toán thuần), `app.js` (xử lý dữ liệu, hiển thị), `functions/` và `lib/` (máy chủ đăng nhập, đồng bộ, tin báo chí, số liệu NHNN).
+- Mã nguồn trang: `index.html` (giao diện), `model.js` (tính toán thuần), `signals.js` (bộ tín hiệu sớm), `app.js` (xử lý dữ liệu, hiển thị), `functions/` và `lib/` (máy chủ đăng nhập, đồng bộ, tin báo chí, số liệu NHNN).
 
 ## Chạy trên máy
 
 ```powershell
 ./fetch-data.ps1
 ./archive.ps1 -Codes HPG,FPT,VCB   # thử kho dữ liệu với vài mã; bỏ -Codes để chạy toàn thị trường
+node run-signals.js   # cần Node; dò tín hiệu sớm trên kho data/a
 python -m http.server 8000
 ```
 

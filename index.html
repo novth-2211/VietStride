@@ -329,6 +329,10 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
 .chip b{font-family:var(--f-num);font-weight:600}
 .chip[aria-pressed="true"].buy{background:var(--up-bg);border-color:var(--up);color:var(--up)}
 .chip[aria-pressed="true"].sell{background:var(--down-bg);border-color:var(--down);color:var(--down)}
+.chip[aria-pressed="true"].info{background:var(--soft);border-color:var(--accent);color:var(--ink)}
+.prc{font-size:.7rem;font-weight:600;padding:1px 7px;border-radius:5px;white-space:nowrap}
+.prc.chua{background:var(--up-bg);color:var(--up)}.prc.dang{background:var(--soft);color:var(--ink)}.prc.da{background:var(--soft);color:var(--muted)}.prc.nguoc{background:var(--down-bg);color:var(--down)}
+.etbl td.ti{white-space:normal;min-width:260px;max-width:520px}
 
 /* analysis tab (screener + dossier) */
 .main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
@@ -447,6 +451,7 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
     <button class="navbtn" role="tab" type="button" data-tab="board" aria-selected="false" title="Bảng điện tử"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span class="tx">Bảng điện tử</span></button>
     <button class="navbtn" role="tab" type="button" data-tab="watch" aria-selected="false" title="Danh sách theo dõi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span class="tx">Danh sách theo dõi</span><span class="cnt" id="starCnt">0</span></button>
     <button class="navbtn" role="tab" type="button" data-tab="signals" aria-selected="false" title="Bộ lọc tín hiệu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span class="tx">Bộ lọc tín hiệu</span><span class="cnt wide" id="sigCnt">…</span></button>
+    <button class="navbtn" role="tab" type="button" data-tab="early" aria-selected="false" title="Tín hiệu sớm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg><span class="tx">Tín hiệu sớm</span><span class="cnt wide" id="earlyCnt">…</span></button>
     <button class="navbtn" role="tab" type="button" data-tab="screener" aria-selected="false" title="Bộ lọc cổ phiếu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><span class="tx">Bộ lọc cổ phiếu</span></button>
     <button class="navbtn" role="tab" type="button" data-tab="analysis" aria-selected="false" title="Phân tích mã"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/></svg><span class="tx">Phân tích mã</span></button>
   </nav>
@@ -747,6 +752,52 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
     <article class="card c12">
       <div class="card-b">
         <p class="note"><b>Cách đọc tín hiệu.</b> Tín hiệu được dò trên nến ngày của phiên gần nhất (một số tín hiệu xét 3 đến 5 phiên gần đây). Phá nền: giá đóng cửa vượt đỉnh 20 phiên trước với khối lượng từ 1,5 lần bình quân. Về hỗ trợ MA50: xu hướng tăng (MA50 trên MA200), giá chạm MA50 rồi đóng cửa phía trên, RSI 40 đến 60. Cắt lỗ động: giá đóng cửa thấp hơn đỉnh 20 phiên trừ 2,5 lần ATR và nằm dưới MA20. Thủng nền: giá đóng cửa dưới đáy 20 phiên với khối lượng từ 1,2 lần bình quân. Mã đang theo dõi được xếp lên đầu danh sách cảnh báo.</p>
+      </div>
+    </article>
+  </section>
+
+  <!-- ===================== TÍN HIỆU SỚM ===================== -->
+  <section id="tab-early" role="tabpanel" aria-label="Tín hiệu sớm" class="grid" hidden>
+    <article class="card c12">
+      <div class="filters" style="border:0">
+        <select id="eDir" class="btn" aria-label="Hướng của thông tin">
+          <option value="">Mọi hướng</option>
+          <option value="1">Tích cực</option>
+          <option value="-1">Tiêu cực</option>
+          <option value="0">Chưa rõ hướng</option>
+        </select>
+        <select id="ePriced" class="btn" aria-label="Mức đã phản ánh vào giá">
+          <option value="">Mọi mức phản ánh</option>
+          <option value="chua">Chưa phản ánh</option>
+          <option value="dang">Đang phản ánh</option>
+          <option value="da">Đã phản ánh</option>
+          <option value="nguoc">Phản ứng ngược chiều</option>
+        </select>
+        <select id="eDays" class="btn" aria-label="Khoảng thời gian">
+          <option value="3">3 ngày</option>
+          <option value="7" selected>7 ngày</option>
+          <option value="30">30 ngày</option>
+        </select>
+        <select id="eMin" class="btn" aria-label="Điểm tối thiểu">
+          <option value="0">Mọi điểm</option>
+          <option value="50" selected>Điểm từ 50</option>
+          <option value="70">Điểm từ 70</option>
+        </select>
+        <button type="button" class="btn sm" id="eStar" aria-pressed="false">★ Chỉ mã theo dõi</button>
+      </div>
+      <div class="card-b" style="padding-top:0">
+        <div class="chips" id="eTypes"></div>
+      </div>
+    </article>
+    <article class="card c12">
+      <div class="card-h"><h2>Tín hiệu sớm <span class="sub" id="eSub"></span></h2><span class="sub" id="eUpd"></span></div>
+      <div class="card-b flush tbl-wrap" id="eList"><div class="loading">Đang tải sổ tín hiệu…</div></div>
+    </article>
+    <article class="card c12">
+      <div class="card-b">
+        <p class="note"><b>Cách đọc.</b> Mỗi ngày giao dịch, sau khi kho dữ liệu cập nhật lúc 15:30, máy chủ dò toàn thị trường theo 10 nhóm tín hiệu và ghi vào sổ kèm thời điểm phát hiện; dòng đã ghi không bị sửa, để sau này kiểm định được hiệu quả thật. <b>Hướng</b> là chiều của bản thân thông tin, không phải dự báo giá. <b>Điểm</b> 0–100 là độ mạnh theo quy tắc, chưa được hiệu chỉnh nên không phải xác suất.</p>
+        <p class="note"><b>Mức đã phản ánh vào giá</b> so lợi nhuận của mã từ 20 phiên trước sự kiện đến phiên phát hiện với trung vị ngành (thiếu ngành thì với VN-Index), có xét khối lượng tăng trước tin, vị trí P/E và khoảng cách tới giá mục tiêu đồng thuận: <span id="ePricedNote"></span></p>
+        <p class="note" id="eTypeNote"></p>
       </div>
     </article>
   </section>

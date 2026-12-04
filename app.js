@@ -2,7 +2,7 @@
    Dữ liệu lịch sử đi kèm trang (data/), dữ liệu trong phiên lấy trực tiếp từ API công khai của VNDirect và VPS. */
 (() => {
 "use strict";
-const {STYLES,BAND_PCT,SIGDEF,WEIGHTS,METHODS,GRP,GRP_INFO,VAL_NAME,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,avgRange,lastNum,nums,sdOf,recSide,REC_VN,revisionsOf,CONS_DAYS,CONS_MIN}=VSModel;   // model.js
+const {DRV,drvGroupOf,STYLES,BAND_PCT,SIGDEF,WEIGHTS,METHODS,GRP,GRP_INFO,VAL_NAME,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,avgRange,lastNum,nums,sdOf,recSide,REC_VN,revisionsOf,CONS_DAYS,CONS_MIN}=VSModel;   // model.js
 const LS = "hose-signal-book-v2";
 const PAGE = 50;
 const VND = "https://api-finfo.vndirect.com.vn/v4/";
@@ -134,10 +134,10 @@ function analyse(code, full){
 }
 
 /* ---------- dữ liệu mở rộng: 20 quý chỉ số, giá tuần 5 năm, khuyến nghị CTCK, vĩ mô và biến dẫn dắt ngành ---------- */
-let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null; const EXT={};
+let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null; const EXT={};
 async function loadExtras(){
   const get=n=>fetch("data/"+n+".json").then(r=>r.ok?r.json():null).catch(()=>null);
-  let RA; [FQ,W5,RECS,MACRO,RA]=await Promise.all(["fq","w5","recs","macro","a/recs"].map(get));
+  let RA; [FQ,W5,RECS,MACRO,RA,SIGL]=await Promise.all(["fq","w5","recs","macro","a/recs","a/sig/latest"].map(get));
   // lịch sử khuyến nghị CTCK từ 2019 trong kho dữ liệu: [mã, CTCK, chuyên viên, khuyến nghị, ngày, giá lúc báo cáo, giá mục tiêu, thời điểm ghi nhận]
   RVROWS=null;
   if(RA&&Array.isArray(RA.r)){ RVROWS={}; for(const x of RA.r){ (RVROWS[x[0]]=RVROWS[x[0]]||[]).push([x[1],x[2],x[3],x[4],x[5],x[6]]); } }
@@ -230,31 +230,9 @@ function buildMacro(){
 }
 
 /* --- 02 · biến dẫn dắt từng ngành (dữ liệu đầu vào trước khi có báo cáo tài chính) --- */
-const DRV=[
-  {n:"Hàng không",codes:["HVN","VJC","ACV","SCS","NCT","SAS","AST","SGN"],d:[["com:GEN1ST_BRENT_OIL",-1],["nso:tourist",1,10,20]]},
-  {n:"Phân bón",codes:["DPM","DCM","BFC","LAS","DDV","SFG","VAF","PMB","NFC"],d:[["com:GEN1ST_N_GAS",-1],["com:GEN1ST_CORN",1]],note:"Chưa có nguồn giá urê miễn phí; dùng giá khí (chi phí đầu vào) và giá ngô (nhu cầu nông nghiệp)."},
-  {n:"Cao su",codes:["GVR","PHR","DPR","TRC","DRI","BRR","TNC","RTB","HRC"],d:[["com:GEN1ST_RUB_TCM",1],["com:GEN1ST_RUB_SHAI",1],["nso:fdi",1,5,10]]},
-  {n:"Mía đường",codes:["SBT","LSS","QNS","KTS","SLS"],d:[["com:GEN1ST_SUGAR11",1]]},
-  {n:"Thủy sản",codes:["VHC","ANV","FMC","IDI","MPC","CMX","ACL","ABT","AAM","SPH","NGC"],d:[["nso:fish",1,3,5],["nso:exp",1,8,15],["fx:USD_VND",1]]},
-  {n:"Dệt may",codes:["TCM","STK","MSH","TNG","VGT","GIL","ADS","M10","HTG","EVE","PPH","TVT","NDT","VGG","GMC","HSM","X20","MNB"],d:[["nso:exp",1,8,15],["com:GEN1ST_COTTON2",-1],["fx:USD_VND",1]]},
-  {n:"Khu công nghiệp",codes:["KBC","IDC","SZC","BCM","VGC","NTC","LHG","TIP","SIP","D2D","ITA","SNZ","IJC"],d:[["nso:fdi",1,5,10],["nso:iip",1,8,6]]},
-  {n:"Cảng biển, vận tải biển",codes:["GMD","VSC","SGP","PHP","CDN","HAH","DVP","PDN","VOS","VTO","PVT","VIP","TCL","SFI"],d:[["nso:exp",1,8,15],["nso:imp",1,8,15],["nso:freight",1,5,10]]},
-  {n:"Ngân hàng",i4:["Ngân hàng"],d:[["credit",1],["ib",-1],["fx:USD_VND",-1],["nso:cpi",-1,4,3]]},
-  {n:"Thép",i4:["Thép"],d:[["com:HRC_3MM_EXPORT",1],["com:SPOT_IRON_QINGDAO",-1],["nso:pubinv",1,10,15]]},
-  {n:"Bất động sản",i4:["Đầu tư và phát triển bất động sản","Dịch vụ bất động sản"],d:[["credit",1],["ib",-1],["nso:pubinv",1,10,15],["nso:fdi",1,5,10]]},
-  {n:"Xây dựng, đầu tư công",i4:["Xây dựng công trình","Vật liệu xây dựng","Xây dựng, chế tạo nhà ở"],d:[["nso:pubinv",1,10,15],["com:HRC_3MM_EXPORT",-1]]},
-  {n:"Vận tải, logistics",i4:["Vận tải biển","Dịch vụ giao nhận","Dịch vụ vận tải","Vận tải xe tải","Đường sắt"],d:[["nso:exp",1,8,15],["nso:imp",1,8,15],["nso:freight",1,5,10]]},
-  {n:"Dầu khí",i4:["Dầu khí tổng hợp","Khai thác và sản xuất dầu khí","Dịch vụ và Thiết bị dầu khí","Gas"],d:[["com:GEN1ST_BRENT_OIL",1],["com:GEN1ST_N_GAS",1]]},
-  {n:"Bán lẻ",i4:["Bán lẻ tổng hợp","Bán lẻ thực phẩm","Bán lẻ dụng cụ gia đình","Bán lẻ dược phẩm","Cửa hàng chuyên dụng","Bán lẻ quần áo"],d:[["nso:retail",1,8,6],["nso:cpi",-1,4,3]]},
-  {n:"Công nghệ",i4:["Phần mềm","Dịch vụ máy tính","Phần cứng","Thiết bị viễn thông"],d:[["fx:USD_VND",1],["fred:DGS10",-1]]},
-  {n:"Điện",i4:["Điện","Điện tái tạo"],d:[["nso:power",1,8,6],["com:GEN1ST_N_GAS",-1]]},
-  {n:"Du lịch, khách sạn",i4:["Du lịch","Khách sạn","Dịch vụ vui chơi giải trí","Sòng bạc","Nhà hàng & quầy bar"],d:[["nso:tourist",1,10,20],["nso:retail",1,8,6]]},
-  {n:"Kim loại màu",i4:["Kim loại màu","Nhôm"],d:[["com:GEN1ST_COPPER",1],["com:GEN1ST_ALUMI",1]]},
-  {n:"Thực phẩm, chăn nuôi",i4:["Sản xuất thực phẩm","Nông sản và thủy hải sản"],d:[["nso:retail",1,8,6],["com:GEN1ST_SOY_MEAL",-1],["com:GEN1ST_CORN",-1]]},
-  {n:"Đồ uống, tiêu dùng",i4:["Sản xuất bia","Nước ngọt","Rượu, đồ uống có cồn","Sản phẩm gia dụng không lâu bền","Vật dụng cá nhân","Đồ may mặc, trang sức, phụ kiện"],d:[["nso:retail",1,8,6],["nso:cpi",-1,4,3]]}];
 function drvGroup(code){
   const i4=(INFO[code]||{}).i4;
-  return DRV.find(g=>g.codes&&g.codes.includes(code))||DRV.find(g=>g.i4&&i4&&g.i4.includes(i4))||null;
+  return drvGroupOf(code,i4);
 }
 function driverItem(spec){
   const [key,sign,base,span]=spec, [kind,id]=key.split(":");
@@ -1227,11 +1205,64 @@ function renderSignals(){
   $("sBuyN").textContent="· "+buys.length+" mã"+(buys.length>150?" (hiện 150)":"");
   $("sSellN").textContent="· "+sells.length+" mã"+(sells.length>150?" (hiện 150)":"");
 }
+/* ---------- tín hiệu sớm: đọc sổ tín hiệu do máy chủ ghi mỗi ngày (data/a/sig/latest.json, xem signals.js) ---------- */
+const EG={types:new Set(),dir:"",priced:"",days:7,min:50,star:false};
+const DIRTXT={"1":"Tích cực","-1":"Tiêu cực","0":"Chưa rõ"};
+const prcTag=p=>p&&p.cls&&SIGL.priced[p.cls]?el("span",{class:"prc "+p.cls,title:SIGL.priced[p.cls].d,text:SIGL.priced[p.cls].n}):el("span",{class:"muted",text:"—"});
+const dirTag=d=>el("span",{class:"tag "+(d>0?"buy":d<0?"sell":"info"),text:DIRTXT[String(d)]});
+function earlyRows(){
+  if(!SIGL||!Array.isArray(SIGL.r)) return [];
+  const from=VSModel.isoMinus(SIGL.asOf,EG.days);
+  return SIGL.r.filter(s=>s.d>=from&&s.sc>=EG.min&&(!EG.types.size||EG.types.has(s.t))&&(EG.dir===""||String(s.dir)===EG.dir)
+    &&(!EG.priced||(s.p&&s.p.cls===EG.priced))&&(!EG.star||(s.code?stars.has(s.code):(s.codes||[]).some(c=>stars.has(c)))));
+}
+function earlyTable(list,withCode){
+  const tb=el("tbody");
+  for(const s of list){
+    const T=SIGL.types[s.t]||{n:s.t}, p=s.p, ex=p?(p.exS!=null?p.exS:p.exI):null, now=s.code&&A[s.code]?A[s.code].px:null;
+    const since=now&&p&&p.px?now/p.px-1:null;
+    const who=s.code?el("td",{class:"l"},codeBtn(s.code)):el("td",{class:"l",style:"white-space:normal;min-width:130px"},el("div",{style:"font-weight:600",text:s.g}),
+      el("div",null,...(s.codes||[]).filter(c=>INFO[c]).slice(0,4).map(c=>el("span",{style:"margin-right:4px"},codeBtn(c)))));
+    const ti=el("td",{class:"l ti"},s.ti,s.src&&s.src.url?el("span",null," · ",el("a",{href:s.src.url,target:"_blank",rel:"noopener",text:"văn bản gốc"})):null,
+      s.x&&s.x.ai?el("span",{class:"muted",text:" · cần AI đánh giá quy mô"}):null);
+    tb.append(el("tr",null,el("td",{class:"l num",text:dmy(s.d)}),withCode?who:null,el("td",{class:"l",text:T.n}),el("td",{class:"l"},dirTag(s.dir)),
+      el("td",{class:"num",text:String(s.sc)}),ti,el("td",{class:"l"},prcTag(p)),
+      el("td",{class:"num "+(ex!=null?cls(ex):""),title:p&&p.r!=null?"Mã "+pct(p.r,1)+" trong 20 phiên trước đến phiên phát hiện":"",text:ex!=null?pct(ex,1):"—"}),
+      el("td",{class:"num "+(since!=null?cls(since):""),title:p&&p.pxD?"Giá "+f2.format(p.px)+" ngày "+dmy(p.pxD):"",text:since!=null?pct(since,1):"—"})));
+  }
+  if(!list.length) tb.append(el("tr",null,el("td",{colspan:"9",class:"empty",text:"Không có tín hiệu nào khớp bộ lọc."})));
+  return el("table",{class:"rtbl etbl"},el("thead",null,el("tr",null,...["Ngày",withCode?"Mã / ngành":null,"Loại","Hướng","Điểm","Nội dung","Đã phản ánh","Vượt ngành 20 phiên","Từ lúc phát hiện"].filter(Boolean)
+    .map((t,k)=>el("th",{class:k<4||t==="Nội dung"||t==="Đã phản ánh"||t==="Mã / ngành"?"l":"",text:t})))),tb);
+}
+function renderEarly(){
+  const box=$("eList"); if(!box) return;
+  if(!SIGL||!Array.isArray(SIGL.r)){ box.replaceChildren(el("div",{class:"empty",text:loading?"Đang tải sổ tín hiệu…":"Chưa có sổ tín hiệu. Sổ được tạo ở lần cập nhật dữ liệu sau phiên kế tiếp."})); return; }
+  const from=VSModel.isoMinus(SIGL.asOf,EG.days), base=SIGL.r.filter(s=>s.d>=from), cnt={};
+  for(const s of base) cnt[s.t]=(cnt[s.t]||0)+1;
+  $("eTypes").replaceChildren(...Object.keys(SIGL.types).map(k=>{ const T=SIGL.types[k];
+    return el("button",{type:"button",class:"chip info","data-etype":k,"aria-pressed":String(EG.types.has(k)),disabled:T.pending?"":null,title:T.d},el("span",{text:T.n}),el("b",{text:T.pending?"chờ AI":String(cnt[k]||0)})); }));
+  const L=earlyRows().sort((p,q)=>q.d.localeCompare(p.d)||q.sc-p.sc);
+  $("eSub").textContent="· "+L.length+" tín hiệu"+(L.length>300?" (hiện 300)":"");
+  $("eUpd").textContent="Dữ liệu đến phiên "+dmy(SIGL.asOf)+" · quét lúc "+String(SIGL.updated||"").replace("Z"," UTC")+" · quy tắc "+SIGL.ver;
+  box.replaceChildren(earlyTable(L.slice(0,300),true));
+  $("ePricedNote").textContent=Object.values(SIGL.priced).map(x=>x.n+": "+x.d).join(" ");
+  $("eTypeNote").replaceChildren(el("b",{text:"Các nhóm tín hiệu. "}),...Object.values(SIGL.types).map(T=>el("span",null,el("b",{text:T.n+": "}),T.d+" ")));
+}
+/* tín hiệu của một mã trong Phân tích mã: tín hiệu riêng của mã và tín hiệu ngành có chứa mã, 30 ngày gần nhất */
+function earlyBlock(code){
+  if(!SIGL||!Array.isArray(SIGL.r)) return null;
+  const L=SIGL.r.filter(s=>s.code===code||(!s.code&&(s.codes||[]).includes(code))).sort((p,q)=>q.d.localeCompare(p.d)||q.sc-p.sc);
+  return el("div",{class:"wbox",style:"margin:14px 0 0"},
+    el("div",{class:"label",style:"margin-bottom:6px",text:"Tín hiệu sớm 30 ngày gần nhất"}),
+    L.length?el("div",{class:"tbl-wrap"},earlyTable(L.slice(0,20),false)):el("div",{class:"muted",style:"font-size:.86rem",text:"Không có tín hiệu nào cho mã này hoặc ngành của mã trong 30 ngày."}),
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"Điểm là độ mạnh theo quy tắc, chưa hiệu chỉnh, không phải xác suất. Hướng là chiều của thông tin; cột Đã phản ánh cho biết giá đã đi theo thông tin tới đâu so với ngành."}));
+}
 function updateCounts(){
   $("starCnt").textContent=String([...stars].filter(c=>INFO[c]).length);
   if(loading) return;
   const liq=Object.values(A).filter(r=>r.gt>=1e9);
   $("sigCnt").textContent=liq.filter(r=>has(r,"buy")).length+"↑ "+liq.filter(r=>has(r,"sell")).length+"↓";
+  if(SIGL&&Array.isArray(SIGL.r)){ const f=VSModel.isoMinus(SIGL.asOf,3); $("earlyCnt").textContent=String(SIGL.r.filter(s=>s.d>=f&&s.sc>=50).length); } else $("earlyCnt").textContent="—";
 }
 
 /* =====================================================================
@@ -1546,7 +1577,7 @@ function renderReport(a){
   box.replaceChildren(
     el("div",{class:"label",style:"margin-bottom:8px",text:"07 · Báo cáo nghiên cứu tổng hợp"}),summary,
     el("div",{class:"wbox"},el("div",{class:"label",style:"margin-bottom:8px",text:"Mô hình trọng số · định hướng dài hạn · tổng 100 điểm"}),...bars),
-    el("div",{class:"rgrid"},s1,s2,s3,s4),sDrv,sHist,s5,s5b,s6,
+    el("div",{class:"rgrid"},s1,s2,s3,s4),sDrv,sHist,s5,s5b,earlyBlock(a.code),s6,
     el("div",{class:"label",style:"margin:14px 0 8px",text:"Góc nhìn theo 10 phương pháp đầu tư"}),meth,
     el("div",{class:"label",style:"margin:18px 0 8px",text:"Tin tức và thông tin theo mức độ ưu tiên"}),el("div",{id:"dNews"}),
     el("div",{class:"label",style:"margin:18px 0 8px",text:"Báo cáo tài chính chi tiết"}),el("div",{id:"dFS"}));
@@ -1710,8 +1741,8 @@ function renderPeers(a){
 /* =====================================================================
    ĐIỀU HƯỚNG, SỰ KIỆN
    ===================================================================== */
-const TABS={overview:"tong-quan",board:"bang-dien",watch:"theo-doi",signals:"tin-hieu",screener:"bo-loc",analysis:"phan-tich"};
-const TITLES={overview:"Tổng quan thị trường",board:"Bảng điện tử",watch:"Danh sách theo dõi",signals:"Bộ lọc tín hiệu",screener:"Bộ lọc cổ phiếu",analysis:"Phân tích mã"};
+const TABS={overview:"tong-quan",board:"bang-dien",watch:"theo-doi",signals:"tin-hieu",early:"tin-hieu-som",screener:"bo-loc",analysis:"phan-tich"};
+const TITLES={overview:"Tổng quan thị trường",board:"Bảng điện tử",watch:"Danh sách theo dõi",signals:"Bộ lọc tín hiệu",early:"Tín hiệu sớm",screener:"Bộ lọc cổ phiếu",analysis:"Phân tích mã"};
 function showTab(name,push){
   if(!TABS[name]) name="overview";
   tab=name; ls.set("tab",name);
@@ -1730,6 +1761,7 @@ function renderActive(){
   else if(tab==="board") safe(renderBoard);
   else if(tab==="watch") safe(renderWatch);
   else if(tab==="signals") safe(renderSignals);
+  else if(tab==="early") safe(renderEarly);
   else if(tab==="screener") safe(renderRows);
   else { safe(renderDossier); safe(renderRecent); }
   updateCounts();
@@ -1812,6 +1844,7 @@ document.addEventListener("click",e=>{
     document.querySelectorAll("#floorSeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v==="all")));
     document.querySelectorAll("#filter button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.f==="all")));
     showTab("screener"); window.scrollTo({top:0,behavior:"smooth"}); return; }
+  const et=e.target.closest("[data-etype]"); if(et){ const k=et.dataset.etype; EG.types.has(k)?EG.types.delete(k):EG.types.add(k); renderEarly(); return; }
   const sg=e.target.closest("[data-sig]"); if(sg){ const k=sg.dataset.sig; SG.on.has(k)?SG.on.delete(k):SG.on.add(k); renderSignals(); return; }
 });
 document.addEventListener("keydown",e=>{ if(e.key!=="Enter") return; const t=e.target; if(!t.matches) return;
@@ -1852,6 +1885,8 @@ $("icards").addEventListener("click",e=>{ const c=e.target.closest(".icard"); if
 $("sLiq").addEventListener("change",()=>{ SG.liq=+$("sLiq").value; renderSignals(); });
 $("sInd").addEventListener("change",()=>{ SG.ind=$("sInd").value; renderSignals(); });
 $("sClear").addEventListener("click",()=>{ SG.on.clear(); renderSignals(); });
+for(const [id,k,f] of [["eDir","dir",String],["ePriced","priced",String],["eDays","days",Number],["eMin","min",Number]]) $(id).addEventListener("change",()=>{ EG[k]=f($(id).value); renderEarly(); });
+$("eStar").addEventListener("click",()=>{ EG.star=!EG.star; $("eStar").setAttribute("aria-pressed",String(EG.star)); renderEarly(); });
 $("bSearch").addEventListener("input",()=>renderBoard());
 $("boardRefresh").addEventListener("click",()=>loadBoard());
 $("board").querySelector("thead").addEventListener("click",e=>{ const th=e.target.closest("th.sortable"); if(!th) return; const k=th.dataset.k; if(k===BRD.sortK) BRD.dir*=-1; else { BRD.sortK=k; BRD.dir=k==="code"?1:-1; } sortBoard(); });

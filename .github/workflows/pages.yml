@@ -33,14 +33,19 @@ jobs:
       - name: Cập nhật kho dữ liệu theo thời điểm
         shell: pwsh
         run: ./archive.ps1
-      - name: Gom các tệp của trang
-        run: |
-          mkdir -p _site
-          cp index.html model.js app.js _site/
-          cp -r data _site/
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Bộ tín hiệu sớm (signals.js): dò toàn thị trường trên kho vừa cập nhật và ghi thêm vào sổ data/a/sig.
+      # Lỗi ở bước này không chặn việc xuất bản: trang vẫn có dữ liệu mới, chỉ thiếu tín hiệu của ngày hôm đó.
+      - name: Dò tín hiệu sớm và ghi sổ tín hiệu
+        continue-on-error: true
+        run: node run-signals.js 3
+      - name: Gom các tệp của trang
+        run: |
+          mkdir -p _site
+          cp index.html model.js signals.js app.js _site/
+          cp -r data _site/
       - name: Tạo dự án Cloudflare Pages nếu chưa có
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
