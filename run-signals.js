@@ -20,7 +20,7 @@ const files=Object.keys(man.files);
 const uni=JSON.parse(fs.readFileSync(path.join(__dirname,"data","universe.json"),"utf8"));
 let t0=Date.now();
 const D=S.build({shards:files.filter(f=>/^p\//.test(f)).map(rd),uni,q:rd("q.json"),recs:rd("recs.json"),ev:rd("ev.json"),
-  disc:files.filter(f=>/^disc\//.test(f)).map(rd).filter(Boolean),mk:rd("mk.json"),fspub:rd("fspub.json"),ix:rd("ix.json")});
+  disc:files.filter(f=>/^disc\//.test(f)).map(rd).filter(Boolean),mk:rd("mk.json"),fspub:rd("fspub.json"),ix:rd("ix.json"),fcr:rd("fc/rev.json")});
 console.log(`Dữ liệu: ${D.N} phiên (${D.dates[0]} đến ${D.dates[D.N-1]}), ${Object.keys(D.px).length} mã, ${D.disc.length} công bố, ${ms(t0)}`);
 const res=S.detect(D,{look});
 /* lần chạy đầu (chưa có sổ): tính lại 22 phiên gần nhất theo đúng dữ liệu có tại từng phiên, đánh dấu bf=1 để không lẫn với phát hiện thời gian thực */

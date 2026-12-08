@@ -134,10 +134,10 @@ function analyse(code, full){
 }
 
 /* ---------- dữ liệu mở rộng: 20 quý chỉ số, giá tuần 5 năm, khuyến nghị CTCK, vĩ mô và biến dẫn dắt ngành ---------- */
-let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null; const EXT={};
+let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null, FCR=null; const EXT={};
 async function loadExtras(){
   const get=n=>fetch("data/"+n+".json").then(r=>r.ok?r.json():null).catch(()=>null);
-  let RA; [FQ,W5,RECS,MACRO,RA,SIGL]=await Promise.all(["fq","w5","recs","macro","a/recs","a/sig/latest"].map(get));
+  let RA; [FQ,W5,RECS,MACRO,RA,SIGL,FCR]=await Promise.all(["fq","w5","recs","macro","a/recs","a/sig/latest","a/fc/rev"].map(get));
   // lịch sử khuyến nghị CTCK từ 2019 trong kho dữ liệu: [mã, CTCK, chuyên viên, khuyến nghị, ngày, giá lúc báo cáo, giá mục tiêu, thời điểm ghi nhận]
   RVROWS=null;
   if(RA&&Array.isArray(RA.r)){ RVROWS={}; for(const x of RA.r){ (RVROWS[x[0]]=RVROWS[x[0]]||[]).push([x[1],x[2],x[3],x[4],x[5],x[6]]); } }
@@ -1298,6 +1298,25 @@ function earlyBlock(code){
     L.length?el("div",{class:"tbl-wrap"},earlyTable(L.slice(0,20),false)):el("div",{class:"muted",style:"font-size:.86rem",text:"Không có tín hiệu nào cho mã này hoặc ngành của mã trong 30 ngày."}),
     el("p",{class:"rnote",style:"margin:6px 0 0",text:"Điểm là độ mạnh theo quy tắc, chưa hiệu chỉnh, không phải xác suất. Hướng là chiều của thông tin; cột Đã phản ánh cho biết giá đã đi theo thông tin tới đâu so với ngành."}));
 }
+/* thay đổi dự phóng đọc từ báo cáo PDF của CTCK (fc-run.js, fc-parse.js) */
+function fcBlock(code){
+  if(!FCR||!Array.isArray(FCR.e)) return null;
+  const L=FCR.e.filter(e=>e.c===code).slice(0,12); if(!L.length) return null;
+  const MN={np:"LNST",pbt:"LNTT",eps:"EPS",rev:"Doanh thu"}, n0=x=>Math.round(x).toLocaleString("vi-VN"), pc=x=>(x>0?"+":"")+(x*100).toFixed(1).replace(".",",")+"%";
+  const rows=L.map(e=>{
+    const ch=(e.ch||[]).filter(c=>c[0]!=="rev").slice(0,3).map(c=>MN[c[0]]+" "+c[1]+": "+n0(c[2])+" → "+n0(c[3])+(c[0]==="eps"?" đ":" tỷ")+" ("+pc(c[4])+")").join("; ");
+    const pg=e.m&&e.m[5]?e.m[5]:null;
+    return el("tr",null,el("td",{text:e.d}),el("td",{text:e.br}),el("td",{text:e.rt||"—"}),
+      el("td",{class:"r",text:e.tp!=null?(e.tp0!=null?String(e.tp0).replace(".",",")+" → ":"")+String(e.tp).replace(".",","):"—"}),
+      el("td",{class:"l",text:(ch||"—")+(e.ev!=null?(ch?"; ":"")+(e.ev<0?"KQKD thấp hơn dự phóng":e.ev>0?"KQKD cao hơn dự phóng":"KQKD phù hợp dự phóng"):"")}),
+      el("td",{class:"c",text:e.dir>0?"↑":e.dir<0?"↓":"·"}),
+      el("td",null,e.u?el("a",{href:e.u+(pg?"#page="+pg:""),target:"_blank",rel:"noopener",text:pg?"PDF tr. "+pg:"PDF"}):"—"));
+  });
+  return el("div",{class:"wbox",style:"margin:14px 0 0"},
+    el("div",{class:"label",style:"margin-bottom:6px",text:"Dự phóng của CTCK đọc từ báo cáo PDF"}),
+    el("div",{class:"tbl-wrap"},el("table",{class:"etbl"},el("thead",null,el("tr",null,...["Ngày","CTCK","Khuyến nghị","Giá mục tiêu","Thay đổi dự phóng","Hướng","Nguồn"].map(t=>el("th",{text:t})))),el("tbody",null,...rows))),
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"So với báo cáo trước của cùng CTCK. Số lấy tự động từ câu văn của báo cáo (không đọc bảng), có thể thiếu; mở PDF để kiểm chứng. Giá mục tiêu theo nghìn đồng."}));
+}
 function updateCounts(){
   $("starCnt").textContent=String([...stars].filter(c=>INFO[c]).length);
   if(loading) return;
@@ -1618,7 +1637,7 @@ function renderReport(a){
   box.replaceChildren(
     el("div",{class:"label",style:"margin-bottom:8px",text:"07 · Báo cáo nghiên cứu tổng hợp"}),summary,
     el("div",{class:"wbox"},el("div",{class:"label",style:"margin-bottom:8px",text:"Mô hình trọng số · định hướng dài hạn · tổng 100 điểm"}),...bars),
-    el("div",{class:"rgrid"},s1,s2,s3,s4),sDrv,sHist,s5,s5b,earlyBlock(a.code),s6,
+    el("div",{class:"rgrid"},s1,s2,s3,s4),sDrv,sHist,s5,s5b,earlyBlock(a.code),fcBlock(a.code),s6,
     el("div",{class:"label",style:"margin:14px 0 8px",text:"Góc nhìn theo 10 phương pháp đầu tư"}),meth,
     el("div",{class:"label",style:"margin:18px 0 8px",text:"Tin tức và thông tin theo mức độ ưu tiên"}),el("div",{id:"dNews"}),
     el("div",{class:"label",style:"margin:18px 0 8px",text:"Báo cáo tài chính chi tiết"}),el("div",{id:"dFS"}));
@@ -1896,7 +1915,8 @@ setCollapsed(ls.get("collapsed",window.innerWidth<760));
 $("collapse").addEventListener("click",()=>{ const v=!side.classList.contains("collapsed"); setCollapsed(v); ls.set("collapsed",v); });
 $("aForm").addEventListener("submit",e=>{ e.preventDefault(); const c=$("aSearch").value.trim().toUpperCase(); if(INFO[c]){ $("aSearch").value=""; openCode(c); } else $("aSearch").setCustomValidity?.(""); });
 document.querySelector(".tabs").addEventListener("click",e=>{ const b=e.target.closest("[data-tab]"); if(!b) return; showTab(b.dataset.tab); if(window.innerWidth<=760) setCollapsed(true); });
-window.addEventListener("hashchange",()=>{ const k=Object.keys(TABS).find(x=>"#"+TABS[x]===location.hash); if(k&&k!==tab) showTab(k,false); });
+const hashCode=()=>{ const m=/^#phan-tich\/([A-Za-z0-9]{3,})$/.exec(location.hash); const c=m&&m[1].toUpperCase(); return c&&INFO[c]?c:null; };   // liên kết sâu từ email cảnh báo
+window.addEventListener("hashchange",()=>{ const hc=hashCode(); if(hc){ openCode(hc); return; } const k=Object.keys(TABS).find(x=>"#"+TABS[x]===location.hash); if(k&&k!==tab) showTab(k,false); });
 
 $("rows").addEventListener("click",e=>{ if(e.target.closest("[data-star]")) return; const tr=e.target.closest("tr[data-s]"); if(tr) openCode(tr.dataset.s); });
 $("rows").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.matches("tr[data-s]")) openCode(e.target.dataset.s); });
@@ -2037,7 +2057,8 @@ async function boot(){
   if(delta){ Object.keys(delta.days).map(Number).sort((a,b)=>a-b).forEach(t=>{ if(t>=D[D.length-1]) addDate(t); });
     for(const k in delta.band) BAND[k]=delta.band[k]; if(delta.bandDate) bandDate=delta.bandDate; for(const s in delta.idx) mergeIndex(s,delta.idx[s]); }
   buildCharts(); buildIdxChart(); buildLiqChart(); setAsOf(); updateCounts();
-  const fromHash=Object.keys(TABS).find(x=>"#"+TABS[x]===location.hash);
+  const hc=hashCode(); if(hc){ selected=hc; ls.set("sel",hc); recent=[hc,...recent.filter(c=>c!==hc)].slice(0,10); ls.set("recent",recent); }
+  const fromHash=hc?"analysis":Object.keys(TABS).find(x=>"#"+TABS[x]===location.hash);
   showTab(fromHash||ls.get("tab","overview"),!!fromHash||undefined);
   new ResizeObserver(()=>{ if(tab==="overview"&&U) safe(renderIdxCards); }).observe($("icards"));
   loadForeign("1").then(()=>{ if(tab==="overview"){ safe(renderForeign); if(!loading) safe(renderComment); } }).catch(()=>{});

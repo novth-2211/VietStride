@@ -9,14 +9,14 @@
 const VM=(typeof module==="object"&&module.exports)?require("./model.js"):root.VSModel;
 const {DRV,drvGroupOf,clamp,num,median,sortedOf,pctOf,isoMinus,revisionsOf,consensusAt}=VM;
 
-const VER="s1";                       // phiên bản bộ quy tắc, ghi vào từng tín hiệu để kiểm định theo phiên bản
+const VER="s2";                       // phiên bản bộ quy tắc, ghi vào từng tín hiệu để kiểm định theo phiên bản
 const EV_DAYS=10;                     // tin, khuyến nghị, sự kiện: xét trong 10 ngày lịch gần nhất (sổ tín hiệu tự bỏ trùng theo mã định danh)
 const LIQ=1000;                       // thanh khoản tối thiểu: GTGD bình quân 1 tỷ đồng/phiên (đơn vị kho: triệu đồng)
 const TYPES={
   flow:{n:"Dòng tiền bất thường",d:"GTGD 5 phiên từ 1,8 lần bình quân 60 phiên trước đó, kèm vị trí đóng cửa trong biên độ phiên (dòng tiền Chaikin 5 phiên)."},
   vol:{n:"Khối lượng bất thường",d:"Khối lượng một phiên từ 3 lần bình quân 20 phiên và 2 lần bình quân 60 phiên; phân loại bứt phá, thủng nền, hấp thụ."},
   rot:{n:"Luân chuyển ngành",d:"Tỷ trọng GTGD của ngành trong 5 phiên so với 60 phiên trước đó, cùng mức vượt trội của trung vị giá ngành so với VN-Index."},
-  rev:{n:"Thay đổi dự phóng",d:"CTCK nâng hoặc hạ giá mục tiêu từ 5%, đổi khuyến nghị, hoặc báo cáo mới lệch từ 10% so với đồng thuận của các CTCK khác."},
+  rev:{n:"Thay đổi dự phóng",d:"CTCK nâng hoặc hạ giá mục tiêu từ 5%, đổi khuyến nghị, hoặc báo cáo mới lệch từ 10% so với đồng thuận của các CTCK khác. Thêm: báo cáo PDF nâng hoặc hạ dự phóng LNST, LNTT, EPS năm nay hoặc năm sau từ 5%, hoặc KQKD thấp, cao hơn dự phóng của CTCK."},
   policy:{n:"Chính sách",d:"Cần đọc văn bản chính sách bằng AI, chưa tự động hóa.",pending:true},
   com:{n:"Giá nguyên vật liệu",d:"Biến động 20 phiên của hàng hóa, tỷ giá vượt 1,5 độ lệch chuẩn của chính nó trong một năm; gán cho ngành theo chiều tác động."},
   sd:{n:"Cung cầu ngành",d:"Khi đa số doanh nghiệp trong ngành đã công bố quý: trung vị biên lợi nhuận gộp và doanh thu so với cùng kỳ cùng cải thiện hoặc cùng xấu đi."},
@@ -62,7 +62,8 @@ function build(raw){
   const disc=[]; for(const f of raw.disc||[]) for(const x of f.r||[]) if(x[3]) disc.push(x);
   disc.sort((p,q)=>p[3]<q[3]?-1:p[3]>q[3]?1:0);                 // sắp theo ngày để tìm nhanh cửa sổ ngày
   const sectors={}; for(const c in info){ const k=info[c].i; if(k&&px[c]) (sectors[k]=sectors[k]||[]).push(c); }
-  return {dates,di,N,px,info,idx,idxo,recs,disc,sectors,q:(raw.q&&raw.q.s)||{},ev:raw.ev||{},mk:(raw.mk&&raw.mk.s)||{},fspub:raw.fspub||{}};
+  const fcr={}; for(const e of (raw.fcr&&raw.fcr.e)||[]) if(e&&e.c&&e.dir) (fcr[e.c]=fcr[e.c]||[]).push(e);   // thay đổi dự phóng từ báo cáo PDF (fc-run.js)
+  return {dates,di,N,px,info,idx,idxo,recs,disc,sectors,q:(raw.q&&raw.q.s)||{},ev:raw.ev||{},mk:(raw.mk&&raw.mk.s)||{},fspub:raw.fspub||{},fcr:fcr};
 }
 
 /* ---------- tiện ích chuỗi giá ---------- */
@@ -231,6 +232,24 @@ function detect(D,opt={}){
         x:{firm:e.firm,type:e.type,target:e.target,prev:e.prevTarget??null,chg:r2(e.chg)}},pricedIn(D,code,iEv,iNow,dir));
     }
   }
+  /* 4b: báo cáo PDF của CTCK: nâng, hạ dự phóng lợi nhuận; KQKD lệch dự phóng (giá mục tiêu đã có ở mục 4) */
+  const MN={np:"LNST",pbt:"LNTT",eps:"EPS",rev:"doanh thu"};
+  for(const code in D.fcr||{}){
+    if(!D.info[code]||!D.px[code]) continue;
+    for(const e of D.fcr[code]){
+      if(e.d<from||e.d>asOf) continue;
+      const iEv=lastIdx(D,e.d); if(iEv<0) continue;
+      let s=0, why="";
+      if(e.m&&e.m[0]!=="rev"&&Math.abs(e.m[4])>=.05&&Math.sign(e.m[4])===e.dir){
+        s=45+200*Math.min(Math.abs(e.m[4]),.3);
+        why=(e.dir>0?"nâng":"hạ")+" dự phóng "+MN[e.m[0]]+" "+e.m[1]+" "+Math.round(Math.abs(e.m[4])*100)+"% ("+Math.round(e.m[2]).toLocaleString("vi-VN")+" → "+Math.round(e.m[3]).toLocaleString("vi-VN")+(e.m[0]==="eps"?" đồng)":" tỷ)");
+      } else if(e.ev&&e.ev===e.dir){ s=40; why="KQKD "+(e.ev>0?"cao":"thấp")+" hơn dự phóng"; }
+      if(!s) continue;
+      add({id:"rev|"+code+"|pdf|"+e.br+"|"+e.d+"|"+e.id,t:"rev",code,d:e.d,dir:e.dir,sc:sc(s),ti:e.br+" "+why,
+        src:e.u?{url:e.u+(e.m&&e.m[5]?"#page="+e.m[5]:""),name:"Báo cáo PDF của "+e.br}:undefined,
+        x:{firm:e.br,pdf:1,m:e.m||null,ev:e.ev??null}},pricedIn(D,code,iEv,iNow,e.dir));
+    }
+  }
   /* 6 */
   for(const id in D.mk){
     const m=comAt(D.mk[id],asOf); if(!m||m.d<from) continue;
@@ -322,6 +341,6 @@ function detect(D,opt={}){
   return {asOf,ver:VER,n:out.length,signals:out.sort((p,q)=>q.sc-p.sc)};
 }
 
-const S={VER,TYPES,PRICED,COM_N,EV_DAYS,build,detect,pricedIn,classify,isoOfUnix};
+const S={VER,TYPES,PRICED,COM_N,EV_DAYS,RX_RISK,RX_RISK_NO,RX_DEAL,RX_DEAL_NO,build,detect,pricedIn,classify,isoOfUnix};
 if(typeof module==="object"&&module.exports) module.exports=S; else root.VSSignals=S;
 })(typeof globalThis!=="undefined"?globalThis:this);

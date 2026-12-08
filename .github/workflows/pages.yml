@@ -36,6 +36,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Báo cáo phân tích PDF của CTCK (fc-run.js): mỗi báo cáo đọc một lần, lưu số dự phóng vào data/a/fc.
+      # Lần đầu đọc dần kho cũ, tối đa 120 báo cáo mỗi lần chạy. Lỗi không chặn việc xuất bản.
+      - name: Đọc báo cáo phân tích của CTCK
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq poppler-utils > /dev/null || echo "Không cài được poppler-utils"
+          node fc-run.js 120
       # Bộ tín hiệu sớm (signals.js): dò toàn thị trường trên kho vừa cập nhật và ghi thêm vào sổ data/a/sig.
       # Lỗi ở bước này không chặn việc xuất bản: trang vẫn có dữ liệu mới, chỉ thiếu tín hiệu của ngày hôm đó.
       - name: Dò tín hiệu sớm và ghi sổ tín hiệu

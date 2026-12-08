@@ -1,0 +1,45 @@
+# Cảnh báo qua email (alerts-run.js). Giờ trong cron là UTC; giờ Việt Nam = UTC + 7.
+# Cần secret trong repo: ALERT_TOKEN, SMTP_USER, SMTP_PASS (mật khẩu ứng dụng Gmail), ALERT_TO (không bắt buộc).
+# Dự án Pages cần biến bí mật ALERT_TOKEN (trùng giá trị) và ALERT_USER (tài khoản có danh sách theo dõi).
+# Thiếu ALERT_TOKEN thì bước gửi tự bỏ qua, không báo lỗi.
+name: Cảnh báo qua email
+
+on:
+  schedule:
+    - cron: "*/15 0-8 * * 1-5"   # 07:00–15:59 giờ VN: bản tin trước giờ mở cửa, trong phiên, sau phiên
+    - cron: "*/30 9-11 * * 1-5"  # 16:00–18:59: chờ dữ liệu cuối ngày để gửi tổng kết
+    - cron: "0 12-16 * * 1-5"    # 19:00–23:00: tin công bố buổi tối
+    - cron: "0 2,10 * * 0,6"     # cuối tuần: tin công bố
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            alerts-run.js
+            model.js
+            signals.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Cài thư viện gửi email
+        run: npm install --no-save --no-audit --no-fund nodemailer@6
+      - name: Kiểm tra và gửi cảnh báo
+        env:
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+        run: node alerts-run.js

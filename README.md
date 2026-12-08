@@ -156,6 +156,40 @@ Mỗi biến được đổi ra thang 0–100 theo mức thay đổi 3 tháng (g
 - Khi mở trang, trình duyệt lấy thêm giá mới nhất, khối ngoại, tin tức, sự kiện và báo cáo tài chính chi tiết trực tiếp từ VNDirect; bảng điện lấy từ VPS. Tin báo chí (RSS) và mức bàn luận F319 đi qua `functions/api/feed.js`; số liệu NHNN khi bản tải hằng ngày bị chặn đi qua `functions/api/sbv.js`. Hai hàm này chỉ phục vụ người đã đăng nhập và lưu đệm kết quả. Dữ liệu cập nhật theo phiên (giờ Việt Nam): trước 9:00 dùng số liệu phiên trước; 9:00–11:30 và 13:00–15:00 tự cập nhật mỗi phút; 11:30–13:00 giữ số liệu phiên sáng; từ 15:00 lấy số liệu cả ngày.
 - Mã nguồn trang: `index.html` (giao diện), `model.js` (tính toán thuần), `signals.js` (bộ tín hiệu sớm), `app.js` (xử lý dữ liệu, hiển thị), `functions/` và `lib/` (máy chủ đăng nhập, đồng bộ, tin báo chí, số liệu NHNN).
 
+## Báo cáo phân tích của CTCK (dự phóng)
+
+`fc-run.js` chạy trong `pages.yml` sau `archive.ps1`: lấy danh sách báo cáo công ty của VNDirect (API tin công khai, bản tiếng Việt), tải PDF, tách chữ bằng `pdftotext` (gói `poppler-utils`), rồi dùng `fc-parse.js` để lấy:
+
+- giá hiện tại, giá mục tiêu, giá mục tiêu kỳ trước, khuyến nghị (từ ô thông tin trang đầu hoặc phần tóm tắt);
+- dự phóng doanh thu, LNTT, LNST, EPS theo năm tài chính, **chỉ từ câu văn** có năm và đơn vị rõ ràng (ví dụ "dự phóng doanh thu thuần đạt 231.461 tỷ đồng năm 2026"), kèm số trang. Bảng số trong PDF bị `pdftotext` làm lệch dòng nên không đọc bảng;
+- nhãn KQKD "[Thấp hơn/Cao hơn/Phù hợp dự phóng]", giả định chính (WACC, P/E hay P/B mục tiêu, phương pháp định giá).
+
+Mỗi báo cáo và mỗi tệp PDF (theo mã băm) chỉ đọc một lần; báo cáo không lấy được gì được đánh dấu "chờ AI". Lần đầu đọc dần kho cũ từ 2016, tối đa 120 báo cáo mỗi lần chạy. Kết quả ở `data/a/fc/` (`idx.json` sổ đã xử lý, `r-<năm>.json` bản ghi, `rev.json` các lần thay đổi dự phóng). Không lưu, không đăng lại PDF; trang chỉ hiện số trích ra và đường dẫn tới trang PDF gốc.
+
+Earnings Revision Engine (`revisions` trong `fc-parse.js`) so từng báo cáo với giá trị gần nhất trước đó của cùng CTCK, cùng mã: giá mục tiêu, khuyến nghị, dự phóng từng năm. Hướng ưu tiên dự phóng lợi nhuận năm nay và năm sau (đổi từ 3%), rồi giá mục tiêu (từ 5%), khuyến nghị, nhãn KQKD. Bộ tín hiệu (quy tắc `s2`) đưa các lần nâng, hạ dự phóng lợi nhuận từ 5% và nhãn KQKD vào nhóm "Thay đổi dự phóng"; trang Phân tích mã có khối "Dự phóng của CTCK đọc từ báo cáo PDF".
+
+Các CTCK khác (SSI, BSC, MBS, Rồng Việt, ACBS, VCBS, SHS) chưa thu thập: mỗi trang cần bộ đọc danh sách riêng và cần xem điều khoản sử dụng trước.
+
+## Cảnh báo qua email
+
+`alerts-run.js` chạy theo lịch trong `.github/workflows/alerts.yml` (15 phút một lần trong giờ giao dịch, thưa hơn buổi tối và cuối tuần):
+
+- 7:45–8:59: bản tin trước giờ mở cửa (tín hiệu mạnh hoặc của mã đang theo dõi, tin mới qua đêm);
+- trong phiên: VN-Index ±1,5% (±2,5% là Khẩn); mã theo dõi hoặc đang nắm giữ chạm trần/sàn, ±5%, khối lượng gấp 3 lần nhịp bình thường, vào vùng mua tích lũy, vùng quá mua, thủng ngưỡng cắt lỗ (giá vốn − 2 × ATR 14);
+- mọi lần chạy: công bố thông tin mới (rủi ro, mã đang theo dõi, mã vốn hóa lớn), báo cáo phân tích mới của CTCK;
+- sau phiên (khi trang đã cập nhật dữ liệu ngày, muộn nhất 18:00): tín hiệu sớm mới và bản tổng kết các mục "Theo dõi".
+
+Phân cấp Khẩn, Quan trọng (gửi ngay, gộp một email mỗi lần chạy, tối đa 15 email mỗi ngày), Theo dõi (chỉ vào bản tổng kết). Tín hiệu tích cực mà kiểm định chưa chứng minh hiệu quả chỉ vào bản tổng kết. Chống trùng theo khóa từng cảnh báo, lưu ở KV (`alert:state`). Mỗi cảnh báo có mã, thời điểm phát hiện, nguồn, lý do, độ tin cậy (tỷ lệ đúng trong kiểm định nếu đủ mẫu), rủi ro và liên kết `https://vietstride.pages.dev/#phan-tich/<MÃ>`.
+
+Cài đặt (tự nhập các giá trị bí mật, không gửi cho ai):
+
+1. Gmail: bật xác minh 2 bước, tạo **mật khẩu ứng dụng** tại myaccount.google.com/apppasswords.
+2. Tự tạo một chuỗi ngẫu nhiên dài làm khóa cảnh báo, ví dụ chạy trong PowerShell: `[guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")`.
+3. GitHub, repo → Settings → Secrets and variables → Actions, thêm: `ALERT_TOKEN` (khóa ở bước 2), `SMTP_USER` (địa chỉ Gmail gửi), `SMTP_PASS` (mật khẩu ứng dụng), `ALERT_TO` (địa chỉ nhận, bỏ trống thì gửi về `SMTP_USER`).
+4. Cloudflare, dự án Pages `vietstride` → Settings → Variables and Secrets, thêm biến bí mật `ALERT_TOKEN` (cùng giá trị) và `ALERT_USER` (tên đăng nhập có danh sách theo dõi, lệnh mua), rồi chạy lại workflow xuất bản để hàm `/api/alert` nhận biến.
+
+Thiếu `ALERT_TOKEN` thì workflow cảnh báo tự bỏ qua. Chạy thử không gửi: `node alerts-run.js --dry --at=2026-12-08T10:30`.
+
 ## Chạy trên máy
 
 ```powershell

@@ -181,3 +181,21 @@ Kết quả xếp vào một trong bốn nhóm: chưa phản ánh, đang phản 
    - (c) Mua dữ liệu (FiinPro, Vietstock).
 3. **AI:** dùng hay không, model nào cho phân tích sâu (Sonnet 5.5 hoặc Opus 5.5), và trần ngân sách tháng.
 4. **Kênh thông báo:** chỉ trên web, hay thêm Telegram hoặc email.
+
+### Đã chốt ngày 08/12/2026
+1. **Workers:** chưa nâng. Việc chạy định kỳ tiếp tục dùng GitHub Actions (miễn phí vì kho mã công khai).
+2. **Dự phóng CTCK:** phương án (b) kết hợp (a), chưa mua FiinPro hay Vietstock.
+   - Nguồn đầu tiên: VNDirect công khai báo cáo phân tích qua API tin tức (`newsGroup:analytic_report`): 1.947 báo cáo công ty từ 03/2016, mỗi báo cáo có tệp PDF. Các CTCK khác chỉ thêm sau khi xem điều khoản sử dụng của từng trang (robots.txt của SSI, BSC, MBS, Rồng Việt, ACBS, VCBS, SHS cho phép thu thập chung, nhưng báo cáo thường ghi cấm sao chép, phân phối).
+   - Chỉ lưu số liệu trích ra (doanh thu, LNST, EPS theo năm tài chính, giá mục tiêu, khuyến nghị, giả định chính) kèm đường dẫn và số trang của PDF gốc để kiểm chứng; không đăng lại tệp PDF.
+   - Mỗi PDF xử lý một lần, khóa theo mã tin và mã băm nội dung. Lưu vào kho `data/a/fc/` (chưa có D1 vì token Cloudflare hiện tại không có quyền).
+   - Khi chưa có AI: đọc chữ bằng `pdftotext` trên máy chạy GitHub, trích theo mẫu báo cáo của từng CTCK; báo cáo không khớp mẫu được xếp hàng "chờ AI". Khi chọn AI thì cho AI xử lý hàng chờ đó.
+   - Earnings Revision Engine: so từng lần CTCK đổi dự phóng cho cùng mã và cùng năm tài chính, xu hướng nâng/hạ 30/90 ngày, đồng thuận dự phóng khi đủ CTCK; đưa vào bộ tín hiệu (nhóm "Thay đổi dự phóng") và kiểm định như các nhóm khác.
+3. **AI:** quyết định sau.
+4. **Thông báo:** qua email. Loại: cơ hội, rủi ro, dòng tiền bất thường, thay đổi dự phóng, tin tức và chính sách quan trọng (hai loại sau cần AI, trước đó chỉ lọc theo từ khóa và nguồn chính thức).
+   - Mỗi cảnh báo có mã, thời điểm phát hiện, nguồn, lý do, độ tin cậy (tỷ lệ đúng lịch sử của nhóm tín hiệu khi đủ 100 mẫu, nếu chưa thì ghi "chưa đủ mẫu"), rủi ro, đường dẫn tới trang Phân tích mã.
+   - Phân cấp: Khẩn (gửi ngay), Quan trọng (gộp theo đợt), Theo dõi (chỉ trong bản tổng hợp ngày). Chống trùng theo mã định danh tín hiệu; mỗi mã tối đa một email mỗi đợt; trần số email mỗi ngày.
+
+### Tiến độ ngày 08/12/2026
+- **Cảnh báo email:** xong phần mã (`alerts-run.js`, `functions/api/alert.js`, `.github/workflows/alerts.yml`), đã chạy thử không gửi trên máy cho các khung giờ trước phiên, trong phiên, sau phiên. Liên kết `#phan-tich/<MÃ>` mở thẳng mã trên trang. Chờ chủ trang tự đặt secret (README, mục "Cảnh báo qua email") thì mới gửi thật.
+- **Báo cáo PDF:** xong nguồn VNDirect (`fc-run.js`, `fc-parse.js`). Thử trên 7 báo cáo thật: 5 báo cáo lấy đúng giá mục tiêu, khuyến nghị và dự phóng LNST/doanh thu từ câu văn; 2 ghi chép gặp nhà đầu tư vào hàng "chờ AI". Phát hiện: bảng số trong PDF bị tách lệch dòng nên không dùng; bảng chỉ đọc được khi có AI. Bộ tín hiệu lên quy tắc `s2` (thêm nâng/hạ dự phóng lợi nhuận và nhãn KQKD so với dự phóng vào nhóm "Thay đổi dự phóng").
+- **Còn lại:** bộ đọc danh sách báo cáo cho SSI, BSC, MBS, Rồng Việt, ACBS, VCBS, SHS (mỗi trang một cấu trúc, cần xem điều khoản trước); đồng thuận dự phóng nhiều CTCK khi đủ nguồn; tin chính sách và đánh giá mức ảnh hưởng của tin (chờ quyết định AI).
