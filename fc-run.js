@@ -107,6 +107,17 @@ const VNDS={
     if(i>=0) L[i]=rec; else L.push(rec); touched.add(y);
     await sleep(800);
   }
+  /* bộ đọc đổi phiên bản: tải lại và đọc lại các PDF đã đọc bằng phiên bản cũ (trong phần thời gian còn lại) */
+  const byId=new Map(list.map(x=>["vnd:"+x.newsId,x])); let redo=0;
+  for(const y of Object.keys(years).sort().reverse()) for(const [i,r] of years[y].entries()){
+    if(r.pv===F.VER||!r.u||r.nopdf||n+redo>=MAX*2||Date.now()-t0>BUDGET) continue;
+    const buf=await getPDF(r.u); if(!buf) continue;
+    const {lay,pl}=pdfText(buf), x=byId.get(r.id);
+    const rec=F.parse({id:r.id,code:r.c,br:r.br,d:r.d,t:r.t,u:r.u},lay,pl,x?strip(x.newsContent):""); rec.h=r.h;
+    years[y][i]=rec; idx.ids[r.id]=[rec.st,r.h]; touched.add(y); redo++;
+    await sleep(800);
+  }
+  if(redo) console.log(`Đọc lại ${redo} báo cáo bằng bộ đọc ${F.VER}`);
   if(done&&list.length) idx.last=list.reduce((m,x)=>x.newsDate>m?x.newsDate:m,idx.last||"");
   idx.upd=at;
 

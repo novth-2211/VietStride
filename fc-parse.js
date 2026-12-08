@@ -10,7 +10,7 @@
    Báo cáo không lấy được gì thì để trạng thái "ai" (chờ AI đọc khi có quyết định dùng mô hình). */
 (function(root,factory){ const m=factory(); if(typeof module==="object"&&module.exports) module.exports=m; else root.VSFc=m; })(typeof self!=="undefined"?self:this,function(){
 "use strict";
-const VER="f1";
+const VER="f2";
 const MET={rev:"Doanh thu",pbt:"LNTT",np:"LNST",eps:"EPS"};
 const RTS=[["kém khả quan",-1],["kém hiệu quả",-1],["mua mạnh",2],["khả quan",1],["tích lũy",1],["vượt trội",1],["trung lập",0],["nắm giữ",0],["theo dõi",0],["phù hợp thị trường",0],["mua",2],["bán",-2]];
 const RT_ALT=RTS.map(r=>r[0]).join("|");
@@ -102,7 +102,14 @@ function forecasts(plain,ry){
     for(let i=segs.length-2;i>=0;i--){ const a=segs[i], b=segs[i+1];
       if(!A0.some(x=>x.at>=a.at&&x.at<a.to)&&/^\s*(và|\/|,|&|cũng như)?\s*$/i.test(s.slice(a.end,b.at))){ b.Ms=[...new Set([...a.Ms,...b.Ms])]; b.at=a.at; segs.splice(i,1); } }
     for(const sg of segs){
-    const A=A0.filter(x=>x.at>=sg.at&&x.at<sg.to); if(!A.length) continue;
+    /* chỉ nhận số đứng ngay sau động từ giá trị ("đạt", "lên", "là", "khoảng"...) hoặc nối tiếp số trước bằng "và", dấu phẩy;
+       loại số của danh từ khác, ví dụ "không còn thu nhập bất thường hơn 240 tỷ trong 2025" */
+    const A=[]; let prev=sg.at;
+    for(const x of A0.filter(x=>x.at>=sg.at&&x.at<sg.to)){
+      const gap=s.slice(prev,x.at), bare=gap.replace(/\([^)]*\)/g," ").replace(/(?:năm|trong|cả năm)?\s*20\d\d(?:\/\d{2})?/g," ").replace(/[+-]?\d+(?:,\d+)?\s?%\s*(?:svck|yoy)?/gi," ");
+      if(/(đạt|lên|xuống|là|còn|khoảng|ở mức|mức|tương ứng|lần lượt|:)\s*(khoảng|gần|hơn|trên|xấp xỉ)?\s*$/i.test(gap)||(A.length&&/^[\s,;]*(và)?[\s,;]*$/i.test(bare))){ A.push(x); prev=x.end; }
+    }
+    if(!A.length) continue;
     const yy=yearsIn(s.slice(sg.at,sg.to)), Y=yy.slash.length||yy.singles.length?{slash:yy.slash,singles:yy.singles.map(y=>({...y,at:y.at+sg.at,end:y.end+sg.at}))}:Y0;
     for(const eps of [false,true]){
       const Ms=sg.Ms.filter(m=>(m==="eps")===eps), G=A.filter(a=>a.D===eps);
@@ -116,6 +123,11 @@ function forecasts(plain,ry){
       }
       if(multi.length||Ms.length!==1) continue;                      // nhiều chỉ tiêu mà không ghép được: bỏ, chờ AI
       const m=Ms[0];
+      /* một số: ưu tiên năm nằm giữa chỉ tiêu và số ("LN ròng 2026 dự kiến đạt X", "LNST năm 2026 ... lên X") */
+      if(single.length===1){
+        const mid=[...s.slice(sg.at,single[0].at).matchAll(/(?<![\d\/–-]\s?)(20\d\d)(?![\d\/–-])/g)].pop();
+        if(mid){ put(m,+mid[1],single[0].vals[0]); continue; }
+      }
       /* "X tỷ đồng năm 2026, Y tỷ đồng năm 2027" */
       const near=single.map(g=>Y.singles.find(y=>y.at>=g.end&&y.at-g.end<=12));
       if(near.every(Boolean)&&new Set(near.map(y=>y.y)).size===near.length){ single.forEach((g,i)=>put(m,near[i].y,g.vals[0])); continue; }
@@ -144,7 +156,7 @@ function parse(meta,layout,plain,abstract){
   layout=norm(layout); plain=norm(plain); abstract=norm(abstract);
   const lay1=layout.split("\f").slice(0,1).join("\n"), plain1=plain.split("\f")[0]||"";
   const ry=+String(meta.d).slice(0,4);
-  const r={id:meta.id,c:meta.code,br:meta.br,d:meta.d,t:meta.t,k:kindOf(meta.t||""),u:meta.u};
+  const r={id:meta.id,c:meta.code,br:meta.br,d:meta.d,t:meta.t,k:kindOf(meta.t||""),u:meta.u,pv:VER};
   let m;
   r.tp=(m=RX_TP.exec(lay1))?price(m[1]):null;
   if(r.tp==null) r.tp=(m=RX_TP_TXT.exec(abstract)||RX_TP_TXT.exec(plain.replace(/\s+/g," ")))?price(m[1]):null;
