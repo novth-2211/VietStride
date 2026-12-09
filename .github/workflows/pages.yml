@@ -32,6 +32,8 @@ jobs:
       # Nếu không đọc được kho cũ thì bước này báo lỗi và dừng, để không xuất bản đè mất lịch sử.
       - name: Cập nhật kho dữ liệu theo thời điểm
         shell: pwsh
+        env:
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
         run: ./archive.ps1
       - uses: actions/setup-node@v4
         with:

@@ -1,21 +1,23 @@
 /* VietStride: thu thập báo cáo phân tích PDF của CTCK, trích dự phóng (fc-parse.js), tính thay đổi dự phóng.
    Chạy trên GitHub Actions sau archive.ps1, trước run-signals.js; cần pdftotext (gói poppler-utils).
-   Nguồn: VNDirect (API tin công khai, nhóm analytic_report, loại company_report, bản tiếng Việt).
+   Nguồn: VNDirect (API tin công khai, nhóm analytic_report, loại company_report, bản tiếng Việt);
+   ACBS, SHS, BSC (phần công khai trên trang của CTCK, xem fc-src.js). Mỗi lần chạy lần lượt từng nguồn một báo cáo, mới trước.
    Lưu trong data/a/fc/ và ghi vào manifest.json để archive.ps1 chép lại ở lần chạy sau:
-   - idx.json: {v, last, ids:{"vnd:<id>":[trạng thái, mã băm PDF]}}: mỗi báo cáo, mỗi tệp PDF chỉ xử lý một lần.
+   - idx.json: {v, last, ids:{"<nguồn>:<id>":[trạng thái, mã băm PDF]}, src:{acbs|shs|bsc:{pg, done, q}}}:
+     mỗi báo cáo, mỗi tệp PDF chỉ xử lý một lần; pg = trang danh sách cũ sẽ lật tiếp, q = hàng chờ chưa xử lý.
      Trạng thái: ok (lấy được số), ai (không khớp mẫu, chờ AI), note (ghi chép gặp gỡ, không có dự phóng),
      nopdf (không tải được PDF, chỉ đọc phần tóm tắt), dup (trùng tệp đã đọc), en (bản tiếng Anh, bỏ qua), nocode.
-   - r-<năm>.json: {r:[bản ghi của fc-parse.js]} theo năm phát hành.
+   - r-<năm>.json: {r:[bản ghi của fc-parse.js]} theo năm phát hành. Bản ghi có web=1: chỉ đọc trang tóm tắt công khai (BSC).
    - rev.json: {upd, ver, n, e:[sự kiện thay đổi dự phóng]} cho trang và bộ tín hiệu (nhóm "Thay đổi dự phóng").
    Không lưu và không đăng lại PDF; chỉ lưu số trích ra kèm đường dẫn và số trang trong tệp gốc để kiểm chứng.
    Chạy: node fc-run.js [số báo cáo tối đa mỗi lần, mặc định 120] */
 "use strict";
 const fs=require("fs"), path=require("path"), os=require("os"), crypto=require("crypto"), {execFileSync}=require("child_process");
-const F=require("./fc-parse.js");
+const F=require("./fc-parse.js"), S=require("./fc-src.js");
 const A=path.join(__dirname,"data","a");
 const rd=p=>{ const f=path.join(A,p); return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,"utf8")):null; };
 const wr=(p,o)=>{ const f=path.join(A,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); return fs.statSync(f).size; };
-const MAX=+(process.argv[2]||120), BUDGET=9*60e3, t0=Date.now();
+const MAX=+(process.argv[2]||120), BUDGET=11*60e3, t0=Date.now();
 const at=new Date().toISOString().slice(0,16).replace("T"," ")+"Z";
 const VND="https://api-finfo.vndirect.com.vn/v4";
 const HDR={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"};
@@ -65,52 +67,106 @@ const VNDS={
   }
 };
 
+/* ---------- các CTCK khác (fc-src.js): đọc trang danh sách, xếp hàng chờ, mỗi lần chạy lật thêm vài trang cũ ---------- */
+async function getText(url){
+  for(let t=0;t<2;t++){
+    try{ const r=await fetch(url,{headers:HDR,signal:AbortSignal.timeout(60000)}); if(r.ok) return await r.text(); if(r.status===404) return null; }
+    catch(e){}
+    await sleep(3000);
+  }
+  return null;
+}
+const BACKPAGES=12;                                                   // số trang cũ lật thêm mỗi lần chạy (mỗi nguồn)
+async function listOther(src,st,codes,known){
+  const out=[], add=L=>{ for(const x of L) if(!known(x.key)&&!out.some(o=>o.key===x.key)) out.push(x); };
+  if(src===S.SHS){                                                    // API: vài trăm báo cáo, đọc hết mỗi lần
+    for(let p=1,pc=1;p<=pc&&p<=20;p++){ const t=await getText(src.page(p)); let j=null; try{ j=JSON.parse(t); }catch(e){} if(!j) break;
+      const r=src.list(j,codes); add(r.items); pc=r.pages; await sleep(700); }
+    return out;
+  }
+  let p=1;                                                            // báo cáo mới: từ trang 1 tới trang đã đọc hết
+  for(;p<=8;p++){ const h=await getText(src.page(p)); const L=h?src.list(h,codes):[]; if(!L.length) break; const n0=out.length; add(L); if(out.length===n0) break; await sleep(700); }
+  if(!st.done&&(st.q||[]).length<60){                                 // báo cáo cũ: lật tiếp từ chỗ dừng lần trước
+    let q=Math.max(st.pg||1,p+1);
+    for(let i=0;i<BACKPAGES;i++,q++){ const h=await getText(src.page(q)); const L=h?src.list(h,codes):[]; if(!h) break; if(!L.length){ st.done=true; break; } add(L); await sleep(700); }
+    st.pg=q;
+  }
+  return out;
+}
+
 (async()=>{
   const man=rd("manifest.json"); if(!man||!man.files) throw new Error("Không có data/a/manifest.json, chạy archive.ps1 trước");
   man.status=man.status||{};
   let tool=true; try{ execFileSync("pdftotext",["-v"],{stdio:"ignore"}); }catch(e){ tool=false; console.log("Không có pdftotext: chỉ đọc phần tóm tắt, PDF để lần sau"); }
-  const idx=rd("fc/idx.json")||{v:1,ids:{}};
+  const idx=rd("fc/idx.json")||{v:1,ids:{}}; idx.src=idx.src||{};
   const years={};
   for(const f of Object.keys(man.files).filter(f=>/^fc\/r-\d{4}\.json$/.test(f))) years[f.slice(5,9)]=((rd(f)||{}).r)||[];
   const uni=JSON.parse(fs.readFileSync(path.join(__dirname,"data","universe.json"),"utf8"));
   const codes=new Set(uni.stocks.map(s=>s.c));
   const hashes=new Set(Object.values(idx.ids).map(v=>v[1]).filter(Boolean));
+  const known=k=>!!idx.ids[k];
 
+  /* hàng chờ của từng nguồn: {key,u,d,t,code,en,pdfs,abs,tp,rt} */
+  const Q={}, BR={vnd:VNDS.br};
   const since=idx.last?minus(idx.last,45):"2016-01-01";
-  const list=await VNDS.list(since);
-  const todo=list.filter(x=>!idx.ids["vnd:"+x.newsId]);
-  console.log(`VNDirect: ${list.length} báo cáo từ ${since}, ${todo.length} chưa xử lý`);
-  const cnt={ok:0,ai:0,note:0,nopdf:0,dup:0,skip:0}; let n=0, done=true;
+  const vlist=await VNDS.list(since);
+  Q.vnd=vlist.filter(x=>!known("vnd:"+x.newsId)).map(x=>{ const tags=Array.isArray(x.tagCodes)?x.tagCodes:String(x.tagCodes||"").split(",");
+    return {key:"vnd:"+x.newsId,d:x.newsDate,t:strip(x.newsTitle),code:(tags[0]||"").trim(),en:!!(x.locale&&x.locale!=="VN"),pdfs:VNDS.urls(x),abs:strip(x.newsContent),u:null}; });
+  console.log(`VNDirect: ${vlist.length} báo cáo từ ${since}, ${Q.vnd.length} chưa xử lý`);
+  for(const src of [S.ACBS,S.SHS,S.BSC]){
+    const st=idx.src[src.key]=idx.src[src.key]||{}; BR[src.key]=src.br;
+    let L=[]; try{ L=await listOther(src,st,codes,known); }catch(e){ console.log(src.br+": lỗi đọc danh sách "+e.message); }
+    const q=new Map((st.q||[]).map(x=>[x.key,x])); for(const x of L) q.set(x.key,x);
+    Q[src.key]=[...q.values()].filter(x=>!known(x.key)).sort((a,b)=>a.d<b.d?1:-1);
+    console.log(`${src.br}: ${L.length} báo cáo mới trong danh sách, ${Q[src.key].length} chờ xử lý`+(st.done?"":`, đã lật tới trang ${st.pg||1}`));
+  }
+  const SRC={acbs:S.ACBS,shs:S.SHS,bsc:S.BSC};
+
+  const cnt={ok:0,ai:0,note:0,nopdf:0,dup:0,skip:0}, per={}; let n=0;
   const touched=new Set();
-  for(const x of todo){
-    if(n>=MAX||Date.now()-t0>BUDGET){ done=false; break; }
-    const key="vnd:"+x.newsId, tags=Array.isArray(x.tagCodes)?x.tagCodes:String(x.tagCodes||"").split(","), code=(tags[0]||"").trim();
-    if(x.locale&&x.locale!=="VN"){ idx.ids[key]=["en"]; cnt.skip++; continue; }
-    if(!codes.has(code)){ idx.ids[key]=["nocode"]; cnt.skip++; continue; }
-    n++;
-    const meta={id:key,code,br:VNDS.br,d:x.newsDate,t:strip(x.newsTitle),u:null}, abs=strip(x.newsContent);
+  const put=rec=>{ const y=rec.d.slice(0,4), L=years[y]=years[y]||[], i=L.findIndex(r=>r.id===rec.id); if(i>=0) L[i]=rec; else L.push(rec); touched.add(y); };
+  async function one(k,x){
+    if(x.en){ idx.ids[x.key]=["en"]; cnt.skip++; return; }
+    if(!x.code||!codes.has(x.code)||!x.d){ idx.ids[x.key]=["nocode"]; cnt.skip++; return; }
+    n++; per[k]=(per[k]||0)+1;
+    let pdfs=x.pdfs||[], abs=x.abs||"";
+    if(SRC[k]&&SRC[k].detail){ const h=await getText(x.u); if(!h){ n--; per[k]--; return "later"; } const dt=SRC[k].detail(h); pdfs=dt.pdfs; abs=dt.abs||abs; await sleep(500); }
+    const meta={id:x.key,code:x.code,br:BR[k],d:x.d,t:x.t,u:x.u||null,tp:x.tp,rt:x.rt};
     let buf=null;
-    if(tool) for(const u of VNDS.urls(x)){ buf=await getPDF(u); if(buf){ meta.u=u; break; } await sleep(400); }
+    if(tool) for(const u of pdfs){ buf=await getPDF(u); if(buf){ meta.u=u; break; } await sleep(400); }
     let rec;
     if(buf){
       const h=crypto.createHash("sha1").update(buf).digest("hex").slice(0,12);
-      if(hashes.has(h)){ idx.ids[key]=["dup",h]; cnt.dup++; continue; }
+      if(hashes.has(h)){ idx.ids[x.key]=["dup",h]; cnt.dup++; return; }
       hashes.add(h);
-      const {lay,pl}=pdfText(buf); rec=F.parse(meta,lay,pl,abs); rec.h=h; idx.ids[key]=[rec.st,h];
+      const {lay,pl}=pdfText(buf); rec=F.parse(meta,lay,pl,abs); rec.h=h; idx.ids[x.key]=[rec.st,h];
+    } else if(SRC[k]&&SRC[k].web){                                    // chỉ có trang tóm tắt công khai (BSC)
+      rec=F.parse(meta,"",abs,abs); rec.web=1; idx.ids[x.key]=[rec.st];
     } else {
-      if(!tool) continue;                                            // chưa có công cụ: để lần sau
-      meta.u=VNDS.urls(x)[0]||null; rec=F.parse(meta,"","",abs); rec.nopdf=1;
-      idx.ids[key]=["nopdf"]; if(rec.st!=="ok") rec.st="nopdf";
+      if(!tool&&pdfs.length){ n--; per[k]--; return "later"; }        // chưa có công cụ: để lần sau
+      meta.u=pdfs[0]||x.u||null; rec=F.parse(meta,"","",abs); rec.nopdf=1;
+      idx.ids[x.key]=["nopdf"]; if(rec.st!=="ok") rec.st="nopdf";
     }
-    cnt[rec.st]=(cnt[rec.st]||0)+1;
-    const y=rec.d.slice(0,4), L=years[y]=years[y]||[], i=L.findIndex(r=>r.id===rec.id);
-    if(i>=0) L[i]=rec; else L.push(rec); touched.add(y);
+    cnt[rec.st]=(cnt[rec.st]||0)+1; put(rec);
     await sleep(800);
   }
+  /* lần lượt từng nguồn một báo cáo, mới trước, tới khi đủ số hoặc hết giờ */
+  const keys=Object.keys(Q), later={};
+  for(let more=true;more&&n<MAX&&Date.now()-t0<BUDGET;){
+    more=false;
+    for(const k of keys){
+      if(n>=MAX||Date.now()-t0>BUDGET) break;
+      const x=Q[k].shift(); if(!x) continue; more=true;
+      try{ if(await one(k,x)==="later") (later[k]=later[k]||[]).push(x); }catch(e){ console.log(`${BR[k]} ${x.key}: ${e.message}`); }
+    }
+  }
+  for(const k in SRC) idx.src[k].q=[...(later[k]||[]),...Q[k]].map(x=>{ const o={...x}; if(o.abs&&o.abs.length>4000) o.abs=o.abs.slice(0,4000); return o; });
+  const doneV=!Q.vnd.length&&!(later.vnd||[]).length;
+
   /* bộ đọc đổi phiên bản: tải lại và đọc lại các PDF đã đọc bằng phiên bản cũ (trong phần thời gian còn lại) */
-  const byId=new Map(list.map(x=>["vnd:"+x.newsId,x])); let redo=0;
+  const byId=new Map(vlist.map(x=>["vnd:"+x.newsId,x])); let redo=0;
   for(const y of Object.keys(years).sort().reverse()) for(const [i,r] of years[y].entries()){
-    if(r.pv===F.VER||!r.u||r.nopdf||n+redo>=MAX*2||Date.now()-t0>BUDGET) continue;
+    if(r.pv===F.VER||!r.u||r.nopdf||r.web||n+redo>=MAX*2||Date.now()-t0>BUDGET) continue;
     const buf=await getPDF(r.u); if(!buf) continue;
     const {lay,pl}=pdfText(buf), x=byId.get(r.id);
     const rec=F.parse({id:r.id,code:r.c,br:r.br,d:r.d,t:r.t,u:r.u},lay,pl,x?strip(x.newsContent):""); rec.h=r.h;
@@ -118,16 +174,17 @@ const VNDS={
     await sleep(800);
   }
   if(redo) console.log(`Đọc lại ${redo} báo cáo bằng bộ đọc ${F.VER}`);
-  if(done&&list.length) idx.last=list.reduce((m,x)=>x.newsDate>m?x.newsDate:m,idx.last||"");
+  if(doneV&&vlist.length) idx.last=vlist.reduce((m,x)=>x.newsDate>m?x.newsDate:m,idx.last||"");
   idx.upd=at;
 
   for(const y of touched) man.files["fc/r-"+y+".json"]=wr("fc/r-"+y+".json",{r:years[y].sort((a,b)=>a.d<b.d?-1:1)});
   man.files["fc/idx.json"]=wr("fc/idx.json",idx);
   const all=Object.values(years).flat(), E=F.revisions(all);
   man.files["fc/rev.json"]=wr("fc/rev.json",{upd:at,ver:F.VER,n:all.length,e:E});
-  const left=list.filter(x=>!idx.ids["vnd:"+x.newsId]).length;
-  man.status.fc=`ok: ${n} báo cáo mới (${cnt.ok} đọc được, ${cnt.ai} chờ AI, ${cnt.note} ghi chép, ${cnt.nopdf} không tải được PDF, ${cnt.dup} trùng); `+
-    `tổng ${all.length} báo cáo, ${E.length} lần thay đổi dự phóng`+(left?`; còn ${left} báo cáo chờ lần chạy sau`:"");
+  const left=Object.keys(Q).reduce((s,k)=>s+Q[k].length+(later[k]||[]).length,0);
+  const byBr=Object.entries(all.reduce((o,r)=>(o[r.br]=(o[r.br]||0)+1,o),{})).map(([b,c])=>b+" "+c).join(", ");
+  man.status.fc=`ok: ${n} báo cáo mới (`+Object.entries(per).filter(e=>e[1]).map(([k,c])=>BR[k]+" "+c).join(", ")+`; ${cnt.ok} đọc được, ${cnt.ai} chờ AI, ${cnt.note} ghi chép, ${cnt.nopdf} không tải được PDF, ${cnt.dup} trùng); `+
+    `tổng ${all.length} báo cáo (${byBr}), ${E.length} lần thay đổi dự phóng`+(left?`; còn ${left} báo cáo chờ lần chạy sau`:"");
   wr("manifest.json",man);
   console.log(man.status.fc+` (${((Date.now()-t0)/1000).toFixed(0)} giây)`);
 })().catch(e=>{

@@ -10,9 +10,9 @@
    Báo cáo không lấy được gì thì để trạng thái "ai" (chờ AI đọc khi có quyết định dùng mô hình). */
 (function(root,factory){ const m=factory(); if(typeof module==="object"&&module.exports) module.exports=m; else root.VSFc=m; })(typeof self!=="undefined"?self:this,function(){
 "use strict";
-const VER="f2";
+const VER="f3";
 const MET={rev:"Doanh thu",pbt:"LNTT",np:"LNST",eps:"EPS"};
-const RTS=[["kém khả quan",-1],["kém hiệu quả",-1],["mua mạnh",2],["khả quan",1],["tích lũy",1],["vượt trội",1],["trung lập",0],["nắm giữ",0],["theo dõi",0],["phù hợp thị trường",0],["mua",2],["bán",-2]];
+const RTS=[["kém khả quan",-1],["kém hiệu quả",-1],["mua mạnh",2],["tăng tỷ trọng",1],["giảm tỷ trọng",-1],["khả quan",1],["tích lũy",1],["vượt trội",1],["trung lập",0],["nắm giữ",0],["theo dõi",0],["phù hợp thị trường",0],["mua",2],["bán",-2]];
 const RT_ALT=RTS.map(r=>r[0]).join("|");
 const NUM="\\d{1,3}(?:\\.\\d{3})+|\\d+";
 const L="\\p{L}";
@@ -24,11 +24,13 @@ const norm=s=>String(s||"").replace(/\r/g,"").replace(/[   ]/g," ");
 
 /* ---------- ô thông tin trang đầu ---------- */
 const RX_TP=new RegExp("Giá mục tiêu(?!\\s*(?:trước|cũ|gần nhất|kỳ trước))[ \\t:]*(?:\\((?:VNĐ|VND|đồng)\\))?[ \\t:]*(?:VNĐ|VND)?[ \\t]*("+NUM+")(?![\\d,])","iu");
+const RX_TPG=new RegExp(RX_TP.source+"(?=[ \\t]*(?:\\n|$)|[ \\t]{2})","giu");
 const RX_TPP=new RegExp("(?:Giá mục tiêu (?:trước đó|cũ|gần nhất|kỳ trước)|Cập nhật gần nhất)[ \\t:]*(?:VNĐ|VND)?[ \\t]*("+NUM+")(?![\\d,])","iu");
 const RX_PX=new RegExp("(?:Giá hiện tại|Giá thị trường|Thị giá|Giá đóng cửa)(?:\\s*\\([^)\\n]{0,14}\\))?[ \\t:]*(?:VNĐ|VND)?[ \\t]*("+NUM+")(?![\\d,])","iu");
-const RX_TP_TXT=new RegExp("giá mục tiêu(?: mới)?(?: là| ở mức| đạt| lên| xuống)?\\s*("+NUM+")\\s*(?:đồng|VNĐ|VND)","iu");
-const RX_RT_TXT=new RegExp("khuyến nghị\\s+(?:duy trì\\s+|nâng\\s+(?:lên\\s+)?|hạ\\s+(?:xuống\\s+)?|chuyển\\s+(?:sang\\s+)?)?(?:mức\\s+)?("+RT_ALT+")(?![\\p{L}])","iu");
-const RX_RT_UP=/(?:^|[^\p{L}])(KÉM KHẢ QUAN|KHẢ QUAN|TRUNG LẬP|NẮM GIỮ|MUA MẠNH|MUA|BÁN|TÍCH LŨY|THEO DÕI)(?=\s*\(|\s*$)/mu;
+/* "giá mục tiêu (1 năm) (tăng 15%) (cuối năm 2027) là 21.300 đồng": trong cùng một vế câu */
+const RX_TP_TXT=new RegExp("giá mục tiêu(?:\\s+\\d\\s*năm)?(?:[^.;:\\d]{0,40}?[+-]?\\d+(?:,\\d+)?\\s?%)?(?:[^.;:\\d]{0,40}?20\\d\\d)?[^.;:\\d]{0,30}?("+NUM+")\\s*(?:đồng|VNĐ|VND)","iu");
+const RX_RT_TXT=new RegExp("khuyến nghị\\s*:?\\s*(?:duy trì\\s+|nâng\\s+(?:lên\\s+)?|hạ\\s+(?:xuống\\s+)?|chuyển\\s+(?:sang\\s+)?)?(?:mức\\s+)?("+RT_ALT+")(?![\\p{L}])","iu");
+const RX_RT_UP=/(?:^|[^\p{L}])(KÉM KHẢ QUAN|KHẢ QUAN|TĂNG TỶ TRỌNG|GIẢM TỶ TRỌNG|TRUNG LẬP|NẮM GIỮ|MUA MẠNH|MUA|BÁN|TÍCH LŨY|THEO DÕI)(?=\s*\(|\s*$)/mu;
 const RX_RT_HEAD=new RegExp("\\([A-Z0-9]{3}\\)\\s{2,}("+RT_ALT+")\\s*$","imu");
 const RX_EV=/\[\s*(thấp hơn|cao hơn|vượt|phù hợp(?: với)?|missed|beat|in ?line)(?: dự phóng| kỳ vọng)?\s*\]/i;
 
@@ -57,7 +59,8 @@ const MET_RX=[
   ["rev",/(?:^|[^\p{L}])(doanh thu thuần|doanh thu|DTT|DT|tổng thu nhập hoạt động|TOI)(?=\s+(?:thuần|năm|dự|đạt|lần|trong|sẽ|tăng|giảm|và|cả|của|hợp nhất|ở mức)|\s*\d|\s*,)/giu],
   ["eps",/(?:^|[^\p{L}])(EPS)(?![\p{L}])/gu]
 ];
-const RX_AMT=new RegExp("("+NUM+")(?:,(\\d+))?((?:\\s*\\/\\s*(?:"+NUM+")(?:,\\d+)?)*)\\s*(nghìn tỷ đồng|nghìn tỷ|tỷ đồng|tỷ VND|tỷ|đồng\\/cp|đồng\\/cổ phiếu|đồng|VND\\/cp|VND)(?![\\p{L}])","giu");
+/* "X/Y tỷ" hoặc "X và Y tỷ": nhiều số chung một đơn vị */
+const RX_AMT=new RegExp("("+NUM+")(?:,(\\d+))?((?:\\s*(?:\\/|và)\\s*(?:"+NUM+")(?:,\\d+)?)*)\\s*(nghìn tỷ đồng|nghìn tỷ|tỷ đồng|tỷ VND|tỷ|đồng\\/cp|đồng\\/cổ phiếu|đồng|VND\\/cp|VND)(?![\\p{L}])","giu");
 
 function metricsIn(s){
   const out=[];
@@ -68,7 +71,7 @@ function amountsIn(s){
   const out=[]; RX_AMT.lastIndex=0; let x;
   while((x=RX_AMT.exec(s))){
     const unit=x[4].toLowerCase(), D=/^(đồng|vnd)/.test(unit)&&!/tỷ/.test(unit), k=/nghìn tỷ/.test(unit)?1000:1;
-    const first=x[1]+(x[2]?","+x[2]:""), rest=x[3]?x[3].split("/").map(t=>t.trim()).filter(Boolean):[];
+    const first=x[1]+(x[2]?","+x[2]:""), rest=x[3]?x[3].split(/\/|và/).map(t=>t.trim()).filter(Boolean):[];
     const vals=[first,...rest].map(numVN).map(v=>v*k);
     if(vals.some(v=>!isFinite(v)||v<=0)) continue;
     out.push({vals,D,at:x.index,end:x.index+x[0].length});
@@ -79,7 +82,7 @@ function yearsIn(s){
   const slash=[], singles=[]; let x;
   const rs=/(?<![\d\/])(20\d\d)\s*\/\s*(20\d\d|\d\d)(?:\s*\/\s*(20\d\d|\d\d))?(?![\d\/])/g;
   while((x=rs.exec(s))){ const y0=+x[1], ys=[y0]; for(const t of [x[2],x[3]]) if(t) ys.push(t.length===2?Math.floor(y0/100)*100+ +t:+t); if(ys.every((y,i)=>!i||y===ys[i-1]+1)) slash.push({ys,at:x.index}); }
-  const rr=/(?<![\d\/])(20\d\d)\s*[–-]\s*(20\d\d|\d\d)(?![\d\/])/g;
+  const rr=/(?<![\d\/])(20\d\d)[FE]?\s*[–-]\s*(20\d\d|\d\d)[FE]?(?![\d\/])/g;            // 2026-2027, 2026-27, 2026F-2027F
   while((x=rr.exec(s))){ const a=+x[1], b=x[2].length===2?Math.floor(a/100)*100+ +x[2]:+x[2]; if(b>a&&b-a<=4){ const ys=[]; for(let y=a;y<=b;y++) ys.push(y); slash.push({ys,at:x.index,range:1}); } }
   const r1=/(?:năm|FY|cả năm|trong)\s+(20\d\d)(?![\d\/–-])|(?<![\d\/])(20\d\d)[FE](?![\p{L}\d])/giu;
   while((x=r1.exec(s))) singles.push({y:+(x[1]||x[2]),at:x.index,end:x.index+x[0].length});
@@ -121,6 +124,11 @@ function forecasts(plain,ry){
         else if(Ms.length===1&&multi.length===1) multi[0].vals.forEach((v,j)=>put(Ms[0],sl.ys[j],v));
         continue;
       }
+      /* "doanh thu và LNST 2027 lần lượt đạt X và Y tỷ đồng": mỗi chỉ tiêu một số, cùng một năm */
+      if(multi.length===1&&!single.length&&Ms.length>1&&Ms.length===multi[0].vals.length){
+        const yb=[...new Set([...s.slice(sg.at,multi[0].at).matchAll(/(?<![\d\/–-]\s?)(20\d\d)[FE]?(?![\d\/–-])/g)].map(x=>+x[1]))];
+        if(yb.length===1){ multi[0].vals.forEach((v,i)=>put(Ms[i],yb[0],v)); continue; }
+      }
       if(multi.length||Ms.length!==1) continue;                      // nhiều chỉ tiêu mà không ghép được: bỏ, chờ AI
       const m=Ms[0];
       /* một số: ưu tiên năm nằm giữa chỉ tiêu và số ("LN ròng 2026 dự kiến đạt X", "LNST năm 2026 ... lên X") */
@@ -131,6 +139,11 @@ function forecasts(plain,ry){
       /* "X tỷ đồng năm 2026, Y tỷ đồng năm 2027" */
       const near=single.map(g=>Y.singles.find(y=>y.at>=g.end&&y.at-g.end<=12));
       if(near.every(Boolean)&&new Set(near.map(y=>y.y)).size===near.length){ single.forEach((g,i)=>put(m,near[i].y,g.vals[0])); continue; }
+      /* năm mở đầu câu, ngay trước chỉ tiêu: "Năm 2027, chúng tôi dự phóng LNST đạt X" (năm nhắc sau số thường là năm so sánh) */
+      if(single.length===1){
+        const lead=[...s.slice(Math.max(0,sg.at-60),sg.at).matchAll(/(?:năm|FY)\s+(20\d\d)(?![\d\/–-])|(?<![\d\/–-])(20\d\d)[FE](?![\p{L}\d])/giu)].pop();
+        if(lead){ put(m,+(lead[1]||lead[2]),single[0].vals[0]); continue; }
+      }
       /* "lần lượt đạt X và Y tỷ đồng trong năm 2026/27" hoặc "năm 2026 ... lên X tỷ đồng" */
       const ys=sl?sl.ys:[...new Set(Y.singles.map(y=>y.y))];
       if(ys.length===single.length) single.forEach((g,i)=>put(m,ys[i],g.vals[0]));
@@ -151,18 +164,23 @@ function assumptions(plain){
   return o;
 }
 
-/* meta: {id,code,br,d,t (tiêu đề),u} */
+/* meta: {id,code,br,d,t (tiêu đề),u}; tùy chọn tp (giá mục tiêu, nghìn đồng) và rt (tên khuyến nghị) lấy từ trang danh sách của CTCK,
+   chỉ dùng khi PDF và phần tóm tắt không có */
 function parse(meta,layout,plain,abstract){
   layout=norm(layout); plain=norm(plain); abstract=norm(abstract);
   const lay1=layout.split("\f").slice(0,1).join("\n"), plain1=plain.split("\f")[0]||"";
   const ry=+String(meta.d).slice(0,4);
   const r={id:meta.id,c:meta.code,br:meta.br,d:meta.d,t:meta.t,k:kindOf(meta.t||""),u:meta.u,pv:VER};
   let m;
-  r.tp=(m=RX_TP.exec(lay1))?price(m[1]):null;
+  /* ô thông tin: số đứng cuối dòng hoặc trước khoảng trắng dài; bỏ câu văn như "giá mục tiêu 1 năm lên ..." */
+  r.tp=null; for(const x of lay1.matchAll(RX_TPG)){ const v=price(x[1]); if(v!=null){ r.tp=v; break; } }
   if(r.tp==null) r.tp=(m=RX_TP_TXT.exec(abstract)||RX_TP_TXT.exec(plain.replace(/\s+/g," ")))?price(m[1]):null;
   r.tpp=(m=RX_TPP.exec(lay1))?price(m[1]):null;
   r.px=(m=RX_PX.exec(lay1))?price(m[1]):null;
-  const rt=rating(abstract,plain1,lay1); r.rt=rt?rt[0]:null; r.rs=rt?rt[1]:null;
+  if(r.tp==null&&meta.tp>0) r.tp=meta.tp;
+  let rt=rating(abstract,plain1,lay1);
+  if(!rt&&meta.rt){ const w=String(meta.rt).toLowerCase().trim(), x=RTS.find(q=>q[0]===w); if(x) rt=[cap(w),x[1]]; }
+  r.rt=rt?rt[0]:null; r.rs=rt?rt[1]:null;
   m=RX_EV.exec((meta.t||"")+" "+plain1.slice(0,1500));
   r.ev=m?(/thấp|missed/i.test(m[1])?-1:/cao|vượt|beat/i.test(m[1])?1:0):null;
   r.fc=plain?forecasts(plain,ry):[];

@@ -1310,12 +1310,12 @@ function fcBlock(code){
       el("td",{class:"r",text:e.tp!=null?(e.tp0!=null?String(e.tp0).replace(".",",")+" → ":"")+String(e.tp).replace(".",","):"—"}),
       el("td",{class:"l",text:(ch||"—")+(e.ev!=null?(ch?"; ":"")+(e.ev<0?"KQKD thấp hơn dự phóng":e.ev>0?"KQKD cao hơn dự phóng":"KQKD phù hợp dự phóng"):"")}),
       el("td",{class:"c",text:e.dir>0?"↑":e.dir<0?"↓":"·"}),
-      el("td",null,e.u?el("a",{href:e.u+(pg?"#page="+pg:""),target:"_blank",rel:"noopener",text:pg?"PDF tr. "+pg:"PDF"}):"—"));
+      el("td",null,e.u?(/\.pdf(\?|#|$)/i.test(e.u)?el("a",{href:e.u+(pg?"#page="+pg:""),target:"_blank",rel:"noopener",text:pg?"PDF tr. "+pg:"PDF"}):el("a",{href:e.u,target:"_blank",rel:"noopener",text:"Trang tóm tắt"})):"—"));
   });
   return el("div",{class:"wbox",style:"margin:14px 0 0"},
-    el("div",{class:"label",style:"margin-bottom:6px",text:"Dự phóng của CTCK đọc từ báo cáo PDF"}),
+    el("div",{class:"label",style:"margin-bottom:6px",text:"Dự phóng của CTCK đọc từ báo cáo phân tích"}),
     el("div",{class:"tbl-wrap"},el("table",{class:"etbl"},el("thead",null,el("tr",null,...["Ngày","CTCK","Khuyến nghị","Giá mục tiêu","Thay đổi dự phóng","Hướng","Nguồn"].map(t=>el("th",{text:t})))),el("tbody",null,...rows))),
-    el("p",{class:"rnote",style:"margin:6px 0 0",text:"So với báo cáo trước của cùng CTCK. Số lấy tự động từ câu văn của báo cáo (không đọc bảng), có thể thiếu; mở PDF để kiểm chứng. Giá mục tiêu theo nghìn đồng."}));
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"So với báo cáo trước của cùng CTCK. Số lấy tự động từ câu văn của báo cáo (không đọc bảng), có thể thiếu; mở nguồn để kiểm chứng (BSC chỉ công khai trang tóm tắt). Giá mục tiêu theo nghìn đồng. Chỉ dùng cá nhân theo điều khoản của các CTCK."}));
 }
 function updateCounts(){
   $("starCnt").textContent=String([...stars].filter(c=>INFO[c]).length);

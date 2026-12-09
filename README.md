@@ -166,9 +166,23 @@ Mỗi biến được đổi ra thang 0–100 theo mức thay đổi 3 tháng (g
 
 Mỗi báo cáo và mỗi tệp PDF (theo mã băm) chỉ đọc một lần, trừ khi bộ đọc lên phiên bản mới (trường `pv`): khi đó lần chạy sau tải lại đúng các PDF đã đọc bằng phiên bản cũ để đọc lại; báo cáo không lấy được gì được đánh dấu "chờ AI". Lần đầu đọc dần kho cũ từ 2016, tối đa 120 báo cáo mỗi lần chạy. Kết quả ở `data/a/fc/` (`idx.json` sổ đã xử lý, `r-<năm>.json` bản ghi, `rev.json` các lần thay đổi dự phóng). Không lưu, không đăng lại PDF; trang chỉ hiện số trích ra và đường dẫn tới trang PDF gốc.
 
-Earnings Revision Engine (`revisions` trong `fc-parse.js`) so từng báo cáo với giá trị gần nhất trước đó của cùng CTCK, cùng mã: giá mục tiêu, khuyến nghị, dự phóng từng năm. Hướng ưu tiên dự phóng lợi nhuận năm nay và năm sau (đổi từ 3%), rồi giá mục tiêu (từ 5%), khuyến nghị, nhãn KQKD. Bộ tín hiệu (quy tắc `s2`) đưa các lần nâng, hạ dự phóng lợi nhuận từ 5% và nhãn KQKD vào nhóm "Thay đổi dự phóng"; trang Phân tích mã có khối "Dự phóng của CTCK đọc từ báo cáo PDF".
+Earnings Revision Engine (`revisions` trong `fc-parse.js`) so từng báo cáo với giá trị gần nhất trước đó của cùng CTCK, cùng mã: giá mục tiêu, khuyến nghị, dự phóng từng năm. Hướng ưu tiên dự phóng lợi nhuận năm nay và năm sau (đổi từ 3%), rồi giá mục tiêu (từ 5%), khuyến nghị, nhãn KQKD. Bộ tín hiệu (quy tắc `s2`) đưa các lần nâng, hạ dự phóng lợi nhuận từ 5% và nhãn KQKD vào nhóm "Thay đổi dự phóng"; trang Phân tích mã có khối "Dự phóng của CTCK đọc từ báo cáo phân tích".
 
-Các CTCK khác (SSI, BSC, MBS, Rồng Việt, ACBS, VCBS, SHS) chưa thu thập: mỗi trang cần bộ đọc danh sách riêng và cần xem điều khoản sử dụng trước.
+Các CTCK khác (`fc-src.js`, khảo sát 12/2026; chỉ lấy phần công khai, không đăng nhập):
+
+| CTCK | Nguồn | Lấy gì |
+|---|---|---|
+| ACBS | `acbs.com.vn/trung-tam-phan-tich/bao-cao-doanh-nghiep?paged=N` | trang chi tiết có tóm tắt và PDF công khai |
+| SHS | API của trang `www.shs.com.vn/api/research-report?type=EQUITY` | tóm tắt và PDF công khai |
+| BSC | `www.bsc.com.vn/bao-cao-doanh-nghiep/?post_page=N` | PDF phải đăng nhập nên chỉ đọc trang tóm tắt công khai (mã, khuyến nghị, giá mục tiêu, câu dự phóng; bản ghi có `web=1`) |
+| SSI | không dùng | ngừng đăng báo cáo trên website từ 09/11/2026 (chỉ còn trong ứng dụng iBoard Pro) |
+| MBS | không dùng | robots.txt chặn bot AI |
+| Rồng Việt, VCBS | không dùng | phải đăng nhập mới tải được báo cáo |
+
+Mỗi lần chạy lần lượt từng nguồn một báo cáo (mới trước), báo cáo mới ở trang đầu danh sách được đọc ngay, kho cũ được lật thêm 12 trang mỗi lần (vị trí và hàng chờ lưu ở `idx.json`, mục `src`).
+
+**Chỉ dùng cá nhân.** Điều khoản của ACBS và SHS chỉ cho dùng website cho mục đích cá nhân, phi thương mại, không tạo sản phẩm phái sinh cho công chúng. Vì vậy `data/a/fc`, `data/a/sig`, `data/a/bt` (dự phóng và các tín hiệu dẫn lại dự phóng) chỉ trả về cho tài khoản đã đăng nhập (`functions/data/a/*/_middleware.js`, hàm `privateData` trong `lib/auth.js`); máy chạy (`archive.ps1`, `alerts-run.js`) gửi kèm `Authorization: Bearer <ALERT_TOKEN>`, nên `ALERT_TOKEN` phải có ở cả GitHub và Cloudflare. Nếu sau này mở trang cho công chúng hoặc thu phí, cần xin phép bằng văn bản của các CTCK này.
+
 
 ## Cảnh báo qua email
 

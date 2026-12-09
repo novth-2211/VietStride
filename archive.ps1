@@ -25,6 +25,11 @@ $http.Timeout = [TimeSpan]::FromSeconds(90)
 $http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36")
 $VN = "https://api-finfo.vndirect.com.vn/v4"
 $site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietstride.pages.dev" }
+# data/a/fc, sig, bt chỉ mở cho tài khoản đã đăng nhập: máy chạy gửi khóa ALERT_TOKEN, chỉ tới trang của mình (xem lib/auth.js)
+$siteHttp = New-Object System.Net.Http.HttpClient
+$siteHttp.Timeout = [TimeSpan]::FromSeconds(90)
+$siteHttp.DefaultRequestHeaders.UserAgent.ParseAdd("VietStride-archive")
+if ($env:ALERT_TOKEN) { $siteHttp.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $env:ALERT_TOKEN) }
 $outDir = Join-Path $PSScriptRoot "data/a"
 $enc = New-Object Text.UTF8Encoding $false
 $runAt = [DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm", $IC) + "Z"
@@ -95,7 +100,7 @@ function Get-Many($urls, $par = 12) {
     if ($try) { Start-Sleep -Seconds (4 * $try) }
     for ($b = 0; $b -lt $todo.Count; $b += $par) {
       $batch = @($todo[$b..([Math]::Min($b + $par - 1, $todo.Count - 1))])
-      $tasks = @{}; foreach ($u in $batch) { $tasks[$u] = $http.GetStringAsync($u) }
+      $tasks = @{}; foreach ($u in $batch) { $tasks[$u] = $(if ($u.StartsWith("$site/")) { $siteHttp } else { $http }).GetStringAsync($u) }
       foreach ($u in $batch) { try { $out[$u] = $tasks[$u].GetAwaiter().GetResult() } catch { } }
     }
     $todo = @($todo | ? { -not $out.ContainsKey($_) })
@@ -107,7 +112,7 @@ function Get-One($url) { $r = Get-Many @($url) 1; if (-not $r.ContainsKey($url))
 function Get-Site($rel) {
   for ($t = 0; $t -lt 4; $t++) {
     if ($t) { Start-Sleep -Seconds (5 * $t) }
-    try { $r = $http.GetAsync("$site/data/a/$($rel)?r=$([uri]::EscapeDataString($runAt))").GetAwaiter().GetResult() } catch { continue }
+    try { $r = $siteHttp.GetAsync("$site/data/a/$($rel)?r=$([uri]::EscapeDataString($runAt))").GetAwaiter().GetResult() } catch { continue }
     if ([int]$r.StatusCode -eq 404) { return $null }
     if (-not $r.IsSuccessStatusCode) { continue }
     $s = $r.Content.ReadAsStringAsync().GetAwaiter().GetResult()

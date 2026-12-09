@@ -49,7 +49,7 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
   for(const k in st.day) if(k<minus(today,10)) delete st.day[k];
   st.queue=st.queue.filter(a=>a.at.slice(0,10)>=minus(today,2));
 
-  const [uni,latest,bt,man]=await Promise.all(["data/universe.json","data/a/sig/latest.json","data/a/bt/summary.json","data/a/manifest.json"].map(p=>get(SITE+"/"+p).catch(()=>null)));
+  const [uni,latest,bt,man]=await Promise.all(["data/universe.json","data/a/sig/latest.json","data/a/bt/summary.json","data/a/manifest.json"].map(p=>get(SITE+"/"+p,token?{headers:{Authorization:"Bearer "+token}}:{}).catch(()=>null)));   // sig, bt chỉ mở khi có khóa (lib/auth.js)
   if(!uni) throw new Error("Không đọc được universe.json của trang");
   const INFO={}; for(const s of uni.stocks) INFO[s.c]=s;
   const hold=watch.hold||{}, W=new Set([...(watch.stars||[]),...Object.keys(hold)].filter(c=>INFO[c]));
