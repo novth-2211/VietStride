@@ -42,6 +42,12 @@ Mỗi mã đi qua quy trình từ trên xuống, kết hợp phân tích doanh n
 
 Điểm quy ra khuyến nghị: từ 70 là Mua, 60–69 Tích lũy, 45–59 Trung lập, 35–44 Giảm tỷ trọng, dưới 35 Bán. Tiêu chí thiếu số liệu được tính ở mức trung tính và mã đó được đánh dấu thiếu dữ liệu.
 
+### Kiểm định nhãn Mua/Bán (`scorebt.js`)
+
+Cuối mỗi tháng từ 08/2022, chấm lại điểm cho mọi mã có GTGD bình quân 20 phiên từ 1 tỷ, chỉ với giá đến ngày đó và BCTC đã công bố trước ngày đó (ngày công bố thật trong `fspub.json`; quý cũ thiếu ngày công bố thì lấy độ trễ ở mức chậm 90% của các quý đã biết). Vào lệnh ở giá mở cửa phiên kế tiếp, đo sau 1, 3, 6, 12 tháng, so với bình quân đều mọi mã đủ thanh khoản và với VN-Index. Kết quả: lợi nhuận vượt thị trường theo từng nhãn và 5 nhóm điểm, IC của từng nhóm tiêu chí, theo nhóm ngành, theo trạng thái thị trường, danh mục giả định mua nhãn Mua mỗi tháng. Ghi vào `data/a/bt/score.json` (chỉ mở khi đăng nhập), hiện ở cuối Bộ lọc cổ phiếu và một dòng trong Phân tích mã.
+
+Đây là bản tái dựng: các chỉ tiêu chỉ có số hiện tại (dòng tiền, CAR, quản trị, thị phần, tự do chuyển nhượng, vĩ mô, biến dẫn dắt ngành, giá mục tiêu CTCK) bị bỏ. Trang hiện độ khớp giữa điểm tái dựng tháng gần nhất và điểm đang dùng.
+
 Mỗi mã còn được kiểm tra theo 10 phương pháp đầu tư: Value (Graham), Quality (Buffett), Growth (Fisher), GARP (Lynch), CANSLIM (O'Neil), Magic Formula (Greenblatt), Momentum (Driehaus), Wyckoff, Quantitative (Simons) và Global Macro (Dalio). Số phương pháp đạt hiển thị dạng x/10.
 
 ## Định giá theo nhóm ngành

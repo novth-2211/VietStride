@@ -1300,6 +1300,89 @@ function renderBT(){
     el("p",{class:"rnote",style:"margin:12px 0 0",text:"Sổ thời gian thực (tín hiệu ghi đúng lúc phát hiện, không tính lại): "+nf(0).format(L.n)+" tín hiệu, "+(ls&&ls.n?nf(0).format(ls.n)+" mẫu đã đủ "+btH+" phiên, tỷ lệ đúng "+nf(0).format(ls.hit*100)+"%"+(ls.ci?"":" (chưa đủ mẫu)"):"chưa có mẫu nào đủ "+btH+" phiên")+"."}));
   $("btNote").textContent="Cách tính: vào lệnh ở giá mở cửa phiên kế tiếp sau phiên phát hiện, đo đến giá đóng cửa sau "+btH+" phiên; trừ phí "+nf(2).format(BT.cost.fee*100)+"% mỗi chiều và thuế bán "+nf(1).format(BT.cost.tax*100)+"% (tín hiệu tích cực: mua và bán; tiêu cực: chỉ bán). Mã ngừng giao dịch, thiếu giá thì bỏ mẫu. Chỉ số ngành là bình quân đều các mã cùng ngành có GTGD từ 1 tỷ/phiên. Khoảng tin cậy 95% chỉ hiện khi có từ "+BT.minN+" mẫu; điểm tín hiệu không phải xác suất. Hạn chế: chỉ có các mã đang niêm yết (thiếu mã đã hủy niêm yết, kết quả có thể đẹp hơn thực tế); các mẫu chồng lấn thời gian nên không độc lập; công bố thông tin chỉ có từ 01/2024 và số liệu quý là bản mới nhất của nguồn. Cập nhật "+String(BT.updated||"").replace("Z"," UTC")+", quy tắc "+BT.ver+".";
 }
+/* ---------- kiểm định nhãn Mua/Bán của điểm tổng hợp (data/a/bt/score.json, xem scorebt.js) ---------- */
+let SBT=null, sbtLoading=null, sbtH=126;
+const SBT_H={21:"1 tháng",63:"3 tháng",126:"6 tháng",252:"12 tháng"};
+function ensureSBT(){
+  if(SBT||sbtLoading) return sbtLoading||Promise.resolve();
+  return sbtLoading=fetch("data/a/bt/score.json").then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{ SBT=j&&j.byLabel?j:{none:true};
+    if(tab==="screener"&&$("sbtBox")&&$("sbtBox").open) safe(renderSBT); if(tab==="analysis") safe(renderDossier); });
+}
+const tTxt=t=>t==null?"":t>=2?"rõ ràng":t>=1.5?"gợi ý, chưa chắc":t>-1.5?"chưa đủ bằng chứng":"ngược chiều";
+const tCell=s=>s?el("td",{class:"num "+cls(s.m),title:"t = "+String(s.t).replace(".",",")+" ("+tTxt(s.t)+"); "+Math.round(s.pos*100)+"% số tháng dương"},pct(s.m,1),
+  el("small",{class:"muted",text:" t "+String(s.t).replace(".",",")})):el("td",{class:"num muted",text:"—"});
+/* một dòng cho Phân tích mã: nhóm nhãn này trong quá khứ */
+function sbtLine(lb){
+  if(!SBT){ ensureSBT(); return null; }
+  if(SBT.none) return null;
+  const b=(SBT.byLabel[126]||[]).find(x=>x.lb===lb); if(!b||!b.ex) return null;
+  return el("p",{class:"rnote",style:"margin:6px 0 0"},"Kiểm định quá khứ: mã nhãn "+lb+" "+(b.ex.m>=0?"vượt":"kém")+" bình quân đều thị trường "+pct(Math.abs(b.ex.m),1).replace("+","")
+    +" sau 6 tháng ("+tTxt(b.ex.t)+", "+SBT.nDates+" tháng từ "+dmy(SBT.from)+"). ",el("a",{href:"#bo-loc",text:"Xem kiểm định"}));
+}
+function renderSBT(){
+  const box=$("sbtBody"); if(!box) return;
+  if(!SBT){ box.replaceChildren(loadingEl("Đang tải kết quả kiểm định…")); ensureSBT(); return; }
+  if(SBT.none){ box.replaceChildren(emptyEl("Chưa có kết quả kiểm định. Kết quả được tính ở lần cập nhật dữ liệu sau phiên kế tiếp.")); return; }
+  const h=sbtH, L=SBT.byLabel[h], sp=SBT.spread[h], ic=SBT.icTot[h], hn=SBT_H[h];
+  document.querySelectorAll("#sbtH button").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.h===h)));
+  const th=(...a)=>el("thead",null,el("tr",null,...a.map((t,k)=>el("th",{class:k===0?"l":"",text:t}))));
+  const tbl=(head,rows)=>el("div",{class:"tbl-wrap"},el("table",{class:"rtbl etbl"},th(...head),el("tbody",null,...rows)));
+  /* kết luận tự động */
+  const ok=sp&&sp.t>=2&&ic&&ic.t>=2, weak=sp&&sp.t>=1.5;
+  const head=el("p",{style:"margin:0 0 10px;font-size:.92rem"},el("b",{text:ok?"Nhãn có giá trị dự báo ở kỳ hạn "+hn+". ":weak?"Nhãn có dấu hiệu dự báo ở kỳ hạn "+hn+", nhưng chưa chắc. ":"Chưa đủ bằng chứng nhãn dự báo được giá ở kỳ hạn "+hn+". "}),
+    sp?"Mỗi tháng, nhóm Mua (hoặc Mua + Tích lũy) hơn nhóm Bán (hoặc Giảm tỷ trọng + Bán) bình quân "+pct(sp.m,1)+" (t "+String(sp.t).replace(".",",")+", "+Math.round(sp.pos*100)+"% số tháng có chênh lệch dương). ":"",
+    ic?"Tương quan hạng giữa điểm và lợi nhuận sau đó (IC) bình quân "+nf(3).format(ic.m)+". ":"",
+    (L[0].exI&&L[0].exI.m<0?"Lưu ý: so với VN-Index sau phí, nhóm Mua vẫn kém "+pct(-L[0].exI.m,1).replace("+","")+" (VN-Index được vài mã vốn hóa lớn kéo lên, trong khi chuẩn \"thị trường\" ở đây là bình quân đều mọi mã). ":""),
+    "Tính trên "+SBT.nDates+" tháng, từ "+dmy(SBT.from)+" đến "+dmy(SBT.to)+".");
+  const rowsL=L.map(b=>el("tr",null,el("td",{class:"l"},el("span",{class:"pill "+verdict([75,65,50,40,20][SBT.labels.indexOf(b.lb)])[1],text:b.lb})),
+    el("td",{class:"num",text:f0.format(b.n)}),tCell(b.ex),el("td",{class:"num",text:b.ex?Math.round(b.ex.pos*100)+"%":"—"}),
+    el("td",{class:"num",text:b.hit!=null?Math.round(b.hit*100)+"%":"—"}),el("td",{class:"num "+cls(b.ret||0),text:PCT(b.ret)}),tCell(b.exI)));
+  const q=SBT.quint[h];
+  const qRow=el("tr",null,el("td",{class:"l",text:"Vượt thị trường"}),...q.map(s=>tCell(s)));
+  const CN={}; SBT.cats.forEach(c=>CN[c.k]=c);
+  const rowsC=SBT.cats.map(c=>{ const s=SBT.ic[h][c.k]; return el("tr",null,el("td",{class:"l",text:c.n}),el("td",{class:"num",text:String(c.w)}),
+    el("td",{class:"num "+(s?cls(s.m):""),text:s?nf(3).format(s.m):"—"}),el("td",{class:"num",text:s?String(s.t).replace(".",","):"—"}),
+    el("td",{class:"l",text:!s?"—":s.t>=2?"Có ích":s.t>=1.5?"Có thể có ích":s.t>-1.5?"Chưa thấy tác dụng":"Ngược chiều"})); });
+  const GN={bank:"Ngân hàng",fin:"Chứng khoán, bảo hiểm",re:"Bất động sản",other:"Các ngành khác"};
+  const rowsG=["bank","fin","re","other"].filter(k=>SBT.byGrp[h][k]).map(k=>{ const g=SBT.byGrp[h][k];
+    return el("tr",null,el("td",{class:"l",text:GN[k]}),el("td",{class:"num",text:g.ic?nf(3).format(g.ic.m):"—"}),tCell(g.buy),tCell(g.sell)); });
+  const R=SBT.byRegime[h], rowsR=["up","down"].map(k=>el("tr",null,el("td",{class:"l",text:k==="up"?"VN-Index trên MA200":"VN-Index dưới MA200"}),...R[k].map(s=>tCell(s))));
+  /* danh mục giả định theo năm */
+  const P=SBT.port, yr={};
+  if(P&&P.d) P.d.forEach((d,i)=>{ const y=d.slice(0,4); if(!yr[y]) yr[y]={a:Math.max(0,i-1)}; yr[y].b=i; });
+  const yrRows=Object.keys(yr).sort().map(y=>{ const {a,b}=yr[y], g=k=>P[k][a]?P[k][b]/P[k][a]-1:null;
+    return el("tr",null,el("td",{class:"l",text:y+(a===0&&P.d[0].slice(0,4)===y?" (từ "+dmy(P.d[0]).slice(3)+")":"")+(b===P.d.length-1?" (đến "+dmy(P.d[b]).slice(0,5)+")":"")}),...["buy","sell","univ","vni"].map(k=>el("td",{class:"num "+cls(g(k)||0),text:PCT(g(k))})));});
+  const tot=k=>P[k][P[k].length-1]-1;
+  yrRows.push(el("tr",{class:"tot"},el("td",{class:"l",text:"Cả giai đoạn"}),...["buy","sell","univ","vni"].map(k=>el("td",{class:"num "+cls(tot(k)),text:PCT(tot(k))}))));
+  /* độ khớp của bản tái dựng với điểm đang hiện trên trang */
+  let fit=null;
+  if(SBT.latest&&SBT.latest.s){ const pr=[]; for(const c in SBT.latest.s){ const r=A[c]; if(r&&num(r.score)) pr.push([SBT.latest.s[c],r.score]); }
+    if(pr.length>=30){ const same=pr.filter(p=>verdict(p[0])[0]===verdict(p[1])[0]).length/pr.length, near=pr.filter(p=>Math.abs(p[0]-p[1])<=5).length/pr.length;
+      fit=el("p",{class:"rnote",style:"margin:10px 0 0",text:"Độ khớp của bản tái dựng với điểm đang hiện trên trang ("+pr.length+" mã, tháng "+dmy(SBT.latest.asOf).slice(3)+"): tương quan hạng "
+        +nf(2).format(spear(pr))+", cùng nhãn "+Math.round(same*100)+"%, lệch không quá 5 điểm "+Math.round(near*100)+"%. Khớp càng cao, kết quả kiểm định càng đại diện cho điểm đang dùng."}); } }
+  box.replaceChildren(head,
+    el("div",{class:"label",style:"margin:6px 0"},"Theo nhãn, sau "+hn),
+    tbl(["Nhãn","Số mẫu (mã × tháng)","Vượt thị trường","Tháng vượt","Mã vượt","Lợi nhuận sau phí","So VN-Index sau phí"],rowsL),
+    el("div",{class:"label",style:"margin:14px 0 6px",text:"Theo 5 nhóm điểm bằng nhau (từ thấp đến cao): điểm cao hơn có tốt hơn không"}),
+    tbl(["","Nhóm 1 (thấp nhất)","Nhóm 2","Nhóm 3","Nhóm 4","Nhóm 5 (cao nhất)"],[qRow]),
+    el("div",{class:"label",style:"margin:14px 0 6px",text:"Nhóm tiêu chí nào thực sự giúp dự báo"}),
+    tbl(["Nhóm tiêu chí","Trọng số","IC","t","Đánh giá"],rowsC),
+    el("div",{class:"label",style:"margin:14px 0 6px",text:"Theo nhóm ngành"}),
+    tbl(["Nhóm ngành","IC","Mua + Tích lũy vượt thị trường","Giảm tỷ trọng + Bán vượt thị trường"],rowsG),
+    el("div",{class:"label",style:"margin:14px 0 6px",text:"Theo trạng thái thị trường lúc chấm điểm (vượt thị trường)"}),
+    tbl(["Trạng thái",...SBT.labels],rowsR),
+    el("div",{class:"label",style:"margin:14px 0 6px",text:"Danh mục giả định: cuối mỗi tháng mua đều các mã nhãn Mua, giữ 1 tháng, trừ phí theo phần thay đổi"}),
+    tbl(["Năm","Danh mục Mua","Nhóm Bán","Thị trường (bình quân đều)","VN-Index"],yrRows),
+    fit,
+    el("p",{class:"rnote",style:"margin:10px 0 0",text:"Cách làm: cuối mỗi tháng, chấm lại điểm cho mọi mã có GTGD bình quân 20 phiên từ 1 tỷ, chỉ dùng giá đến ngày đó và BCTC đã công bố trước ngày đó "
+      +"(quý chưa có ngày công bố thật thì coi như công bố trễ "+Object.entries(SBT.lag||{}).map(([k,v])=>"Q"+(+k/3)+" "+v+" ngày").join(", ")+"). Vào lệnh ở giá mở cửa phiên kế tiếp. "
+      +"\"Vượt thị trường\" so với bình quân đều mọi mã đủ thanh khoản cùng tháng (phí hai bên như nhau nên không trừ); t từ 2 trở lên là rõ ràng, kỳ hạn dài đã tính phần chồng lấn giữa các tháng. "
+      +"IC là tương quan hạng giữa điểm và lợi nhuận sau đó, bình quân theo tháng; dương là điểm cao đi kèm lợi nhuận cao."}),
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"Giới hạn: đây là bản tái dựng, không có các chỉ tiêu chỉ có số hiện tại ("+SBT.missing.join("; ")+"). Ngành phân loại theo hiện tại; kho có thể thiếu mã đã hủy niêm yết; "
+      +"chỉ khoảng "+Math.round(SBT.nDates/12)+" năm dữ liệu nên kết quả chịu ảnh hưởng của chu kỳ thị trường giai đoạn này. Kết quả quá khứ không bảo đảm tương lai."}));
+}
+const spear=pr=>{ const n=pr.length, rk=a=>{ const o=a.map((v,i)=>[v,i]).sort((p,q)=>p[0]-q[0]), r=new Array(n); o.forEach((x,i)=>r[x[1]]=i); return r; };
+  const a=rk(pr.map(p=>p[0])), b=rk(pr.map(p=>p[1])), m=(n-1)/2; let s=0,sa=0,sb=0; for(let i=0;i<n;i++){ s+=(a[i]-m)*(b[i]-m); sa+=(a[i]-m)**2; sb+=(b[i]-m)**2; } return s/Math.sqrt(sa*sb); };
 /* tín hiệu của một mã trong Phân tích mã: tín hiệu riêng của mã và tín hiệu ngành có chứa mã, 30 ngày gần nhất */
 function earlyBlock(code){
   if(!SIGL||!Array.isArray(SIGL.r)) return null;
@@ -1660,7 +1743,7 @@ function renderReport(a){
   const meth=el("div",{class:"mgrid"},...METHODS.map(m=>{ const x=a.meth[m.k];
     return el("div",{class:"mcard"+(x.pass?" ok":"")},el("div",{class:"method-top"},el("h3",null,m.n,el("small",{text:" · "+m.who})),el("span",{class:"pill "+(x.pass?"p-buy":"p-hold"),text:x.pass?"Đạt":"Chưa đạt"})),el("p",{text:x.txt})); }));
   box.replaceChildren(
-    el("div",{class:"label",style:"margin-bottom:8px",text:"07 · Báo cáo nghiên cứu tổng hợp"}),summary,
+    el("div",{class:"label",style:"margin-bottom:8px",text:"07 · Báo cáo nghiên cứu tổng hợp"}),summary,sbtLine(vt),
     el("div",{class:"wbox"},el("div",{class:"label",style:"margin-bottom:8px",text:"Mô hình trọng số · định hướng dài hạn · tổng 100 điểm"}),...bars),
     el("div",{class:"rgrid"},s1,s2,s3,s4),sDrv,sHist,s5,s5b,earlyBlock(a.code),fcBlock(a.code),s6,
     el("div",{class:"label",style:"margin:14px 0 8px",text:"Góc nhìn theo 10 phương pháp đầu tư"}),meth,
@@ -1974,6 +2057,8 @@ $("sClear").addEventListener("click",()=>{ SG.on.clear(); renderSignals(); });
 for(const [id,k,f] of [["eDir","dir",String],["ePriced","priced",String],["eDays","days",Number],["eMin","min",Number]]) $(id).addEventListener("change",()=>{ EG[k]=f($(id).value); renderEarly(); });
 $("eStar").addEventListener("click",()=>{ EG.star=!EG.star; $("eStar").setAttribute("aria-pressed",String(EG.star)); renderEarly(); });
 segBind("btH",b=>{ btH=+b.dataset.h; renderBT(); });
+segBind("sbtH",b=>{ sbtH=+b.dataset.h; safe(renderSBT); });
+$("sbtBox").addEventListener("toggle",()=>{ if($("sbtBox").open) safe(renderSBT); });
 $("bSearch").addEventListener("input",()=>renderBoard());
 $("boardRefresh").addEventListener("click",()=>loadBoard());
 $("board").querySelector("thead").addEventListener("click",e=>{ const th=e.target.closest("th.sortable"); if(!th) return; const k=th.dataset.k; if(k===BRD.sortK) BRD.dir*=-1; else { BRD.sortK=k; BRD.dir=k==="code"?1:-1; } sortBoard(); });

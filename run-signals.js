@@ -7,7 +7,7 @@
    Chạy: node run-signals.js [số phiên xét lại, mặc định 3] */
 "use strict";
 const fs=require("fs"), path=require("path");
-const S=require("./signals.js"), B=require("./backtest.js");
+const S=require("./signals.js"), B=require("./backtest.js"), SB=require("./scorebt.js");
 const A=path.join(__dirname,"data","a");
 const rd=p=>{ const f=path.join(A,p); return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,"utf8")):null; };
 const wr=(p,o)=>{ const f=path.join(A,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); return fs.statSync(f).size; };
@@ -68,6 +68,15 @@ try{
   man.status.bt=`ok: ${rows.length} tín hiệu chạy lại, ${outs.length} mẫu đo; sổ thời gian thực ${live.length} tín hiệu`;
   console.log(`Kiểm định: ${outs.length} mẫu (chạy lại), ${outsL.length} mẫu (sổ thời gian thực), ${ms(t0)}`);
 } catch(e){ man.status.bt="lỗi: "+e.message; console.error(e); }
+
+/* ---------- kiểm định nhãn Mua/Bán của điểm tổng hợp (scorebt.js): chấm lại cuối mỗi tháng với dữ liệu có tại thời điểm đó ---------- */
+try{
+  t0=Date.now();
+  const o=SB.run(D);
+  man.files["bt/score.json"]=wr("bt/score.json",Object.assign({updated:at,asOf:D.dates[D.N-1]},o));
+  man.status.sbt=`ok: ${o.nDates} tháng (${o.from} đến ${o.to})`;
+  console.log(`Kiểm định nhãn: ${o.nDates} tháng từ ${o.from}, IC 6 tháng ${o.icTot[126]&&o.icTot[126].m}, ${ms(t0)}`);
+} catch(e){ man.status.sbt="lỗi: "+e.message; console.error(e); }
 
 wr("manifest.json",man);
 const cnt={}; for(const s of res.signals) cnt[s.t]=(cnt[s.t]||0)+1; console.log(JSON.stringify(cnt));
