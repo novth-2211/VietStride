@@ -1216,23 +1216,34 @@ function earlyRows(){
   return SIGL.r.filter(s=>s.d>=from&&s.sc>=EG.min&&(!EG.types.size||EG.types.has(s.t))&&(EG.dir===""||String(s.dir)===EG.dir)
     &&(!EG.priced||(s.p&&s.p.cls===EG.priced))&&(!EG.star||(s.code?stars.has(s.code):(s.codes||[]).some(c=>stars.has(c)))));
 }
+/* giờ phát hiện theo giờ Việt Nam: s.at là giờ UTC lúc máy chủ ghi sổ ("YYYY-MM-DD HH:MMZ") */
+const vnAt=at=>{ const t=Date.parse(String(at).replace(" ","T").replace(/Z?$/,"Z")); if(!isFinite(t)) return null;
+  const d=new Date(t+7*36e5).toISOString(); return d.slice(8,10)+"/"+d.slice(5,7)+" "+d.slice(11,16); };
 function earlyTable(list,withCode){
-  const tb=el("tbody");
+  const tb=el("tbody"), sm=(t,c)=>el("div",{class:"muted"+(c?" "+c:""),style:"font-size:11px;white-space:nowrap",text:t});
   for(const s of list){
     const T=SIGL.types[s.t]||{n:s.t}, p=s.p, ex=p?(p.exS!=null?p.exS:p.exI):null, now=s.code&&A[s.code]?A[s.code].px:null;
-    const since=now&&p&&p.px?now/p.px-1:null;
+    const since=now&&p&&p.px?now/p.px-1:null, at=vnAt(s.at);
     const who=s.code?el("td",{class:"l"},codeBtn(s.code)):el("td",{class:"l",style:"white-space:normal;min-width:130px"},el("div",{style:"font-weight:600",text:s.g}),
       el("div",null,...(s.codes||[]).filter(c=>INFO[c]).slice(0,4).map(c=>el("span",{style:"margin-right:4px"},codeBtn(c)))));
     const ti=el("td",{class:"l ti"},s.ti,s.src&&s.src.url?el("span",null," · ",el("a",{href:s.src.url,target:"_blank",rel:"noopener",text:"văn bản gốc"})):null,
       s.x&&s.x.ai?el("span",{class:"muted",text:" · cần AI đánh giá quy mô"}):null);
+    /* điểm là độ mạnh của thông tin, không nói cơ hội còn sớm: đặt ngay cạnh lúc phát hiện, giá lúc đó và mức giá đã chạy */
+    const run=p&&p.r!=null?p.r:null;
     tb.append(el("tr",null,el("td",{class:"l num",text:dmy(s.d)}),withCode?who:null,el("td",{class:"l",text:T.n}),el("td",{class:"l"},dirTag(s.dir)),
-      el("td",{class:"num",text:String(s.sc)}),ti,el("td",{class:"l"},prcTag(p)),
-      el("td",{class:"num "+(ex!=null?cls(ex):""),title:p&&p.r!=null?"Mã "+pct(p.r,1)+" trong 20 phiên trước đến phiên phát hiện":"",text:ex!=null?pct(ex,1):"—"}),
-      el("td",{class:"num "+(since!=null?cls(since):""),title:p&&p.pxD?"Giá "+f2.format(p.px)+" ngày "+dmy(p.pxD):"",text:since!=null?pct(since,1):"—"})));
+      el("td",{class:"num",title:"Độ mạnh của thông tin theo quy tắc, không cho biết cơ hội còn sớm hay muộn: xem giá đã chạy và cột Đã phản ánh",text:String(s.sc)}),
+      el("td",{class:"num",style:"white-space:nowrap"},el("div",{text:at||"—"}),
+        s.bf?sm("tính lại, không phải lúc thật"):p&&p.px?sm("giá "+f2.format(p.px)+" (đóng cửa "+dmy(p.pxD).slice(0,5)+")"):null),
+      el("td",{class:"num",title:p&&p.r!=null?"Giá mã thay đổi trong 20 phiên tính đến phiên dữ liệu của tín hiệu":""},
+        el("div",{class:run!=null?cls(run):"",text:run!=null?pct(run,1):"—"}),
+        ex!=null?sm("vượt "+(p.exS!=null?"ngành":"VN-Index")+" "+pct(ex,1),cls(ex)):null),
+      el("td",{class:"l"},prcTag(p)),
+      el("td",{class:"num "+(since!=null?cls(since):""),title:p&&p.pxD?"So với giá đóng cửa "+f2.format(p.px)+" ngày "+dmy(p.pxD):"",text:since!=null?pct(since,1):"—"}),
+      ti));
   }
-  if(!list.length) tb.append(el("tr",null,el("td",{colspan:"9",class:"empty",text:"Không có tín hiệu nào khớp bộ lọc."})));
-  return el("table",{class:"rtbl etbl"},el("thead",null,el("tr",null,...["Ngày",withCode?"Mã / ngành":null,"Loại","Hướng","Điểm","Nội dung","Đã phản ánh","Vượt ngành 20 phiên","Từ lúc phát hiện"].filter(Boolean)
-    .map((t,k)=>el("th",{class:k<4||t==="Nội dung"||t==="Đã phản ánh"||t==="Mã / ngành"?"l":"",text:t})))),tb);
+  if(!list.length) tb.append(el("tr",null,el("td",{colspan:"10",class:"empty",text:"Không có tín hiệu nào khớp bộ lọc."})));
+  const H=["Ngày",withCode?"Mã / ngành":null,"Loại","Hướng","Điểm","Phát hiện (giờ VN)","Giá đã chạy 20 phiên","Đã phản ánh","Từ lúc phát hiện","Nội dung"].filter(Boolean);
+  return el("table",{class:"rtbl etbl"},el("thead",null,el("tr",null,...H.map((t,k)=>el("th",{class:k<4||t==="Nội dung"||t==="Đã phản ánh"||t==="Mã / ngành"?"l":"",text:t})))),tb);
 }
 function renderEarly(){
   const box=$("eList"); if(!box) return;
@@ -1244,7 +1255,7 @@ function renderEarly(){
   const L=earlyRows().sort((p,q)=>q.d.localeCompare(p.d)||q.sc-p.sc);
   $("eSub").textContent="· "+L.length+" tín hiệu"+(L.length>300?" (hiện 300)":"");
   $("eUpd").textContent="Dữ liệu đến phiên "+dmy(SIGL.asOf)+" · quét lúc "+String(SIGL.updated||"").replace("Z"," UTC")+" · quy tắc "+SIGL.ver;
-  box.replaceChildren(earlyTable(L.slice(0,300),true));
+  box.replaceChildren(earlyTable(L.slice(0,300),true),el("p",{class:"rnote",style:"margin:8px 12px",text:"Điểm là độ mạnh của thông tin, không cho biết cơ hội còn sớm: một mã điểm cao có thể đã chạy xa trước khi phát hiện. Đọc điểm cùng giờ phát hiện, giá lúc phát hiện, mức giá đã chạy 20 phiên và cột Đã phản ánh. Dòng \"tính lại\" là tín hiệu dựng lại cho các phiên trước khi có sổ, không phải lúc phát hiện thật."}));
   $("ePricedNote").textContent=Object.values(SIGL.priced).map(x=>x.n+": "+x.d).join(" ");
   $("eTypeNote").replaceChildren(el("b",{text:"Các nhóm tín hiệu. "}),...Object.values(SIGL.types).map(T=>el("span",null,el("b",{text:T.n+": "}),T.d+" ")));
   safe(renderBT);
@@ -1296,26 +1307,40 @@ function earlyBlock(code){
   return el("div",{class:"wbox",style:"margin:14px 0 0"},
     el("div",{class:"label",style:"margin-bottom:6px",text:"Tín hiệu sớm 30 ngày gần nhất"}),
     L.length?el("div",{class:"tbl-wrap"},earlyTable(L.slice(0,20),false)):el("div",{class:"muted",style:"font-size:.86rem",text:"Không có tín hiệu nào cho mã này hoặc ngành của mã trong 30 ngày."}),
-    el("p",{class:"rnote",style:"margin:6px 0 0",text:"Điểm là độ mạnh theo quy tắc, chưa hiệu chỉnh, không phải xác suất. Hướng là chiều của thông tin; cột Đã phản ánh cho biết giá đã đi theo thông tin tới đâu so với ngành."}));
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"Điểm là độ mạnh của thông tin theo quy tắc, chưa hiệu chỉnh, không phải xác suất và không cho biết cơ hội còn sớm. Muốn biết còn sớm hay không, xem giờ phát hiện, giá lúc phát hiện, mức giá đã chạy 20 phiên trước đó và cột Đã phản ánh."}));
 }
 /* thay đổi dự phóng đọc từ báo cáo PDF của CTCK (fc-run.js, fc-parse.js) */
 function fcBlock(code){
   if(!FCR||!Array.isArray(FCR.e)) return null;
   const L=FCR.e.filter(e=>e.c===code).slice(0,12); if(!L.length) return null;
   const MN={np:"LNST",pbt:"LNTT",eps:"EPS",rev:"Doanh thu"}, n0=x=>Math.round(x).toLocaleString("vi-VN"), pc=x=>(x>0?"+":"")+(x*100).toFixed(1).replace(".",",")+"%";
+  const arr=d=>d>0?"↑":d<0?"↓":"·", dc=d=>d>0?"up":d<0?"down":"";
+  /* mũi tên hướng chung kèm căn cứ (fc-parse.js: e.by); bản dữ liệu cũ chưa có e.by thì suy lại theo cùng thứ tự ưu tiên */
+  const basis=e=>{
+    let d=e.dir, b=e.by;
+    if(!b){   // bản dữ liệu cũ chưa có e.by: tính lại cả hướng lẫn căn cứ theo cùng thứ tự ưu tiên với fc-parse.js
+      const ry=+String(e.d).slice(0,4), key=(e.ch||[]).filter(c=>c[1]>=ry&&c[1]<=ry+1).sort((p,q)=>["np","pbt","eps","rev"].indexOf(p[0])-["np","pbt","eps","rev"].indexOf(q[0])||p[1]-q[1]);
+      const pf=key.find(c=>c[0]!=="rev"), rv=key.find(c=>c[0]==="rev"), big=c=>c&&Math.abs(c[4])>=.03;
+      [d,b]=big(pf)?[Math.sign(pf[4]),pf[0]+":"+pf[1]]:e.tpc!=null&&Math.abs(e.tpc)>=.05?[Math.sign(e.tpc),"tp"]:e.rtc?[e.rtc,"rt"]:big(rv)?[Math.sign(rv[4]),"rev:"+rv[1]]:e.ev?[e.ev,"ev"]:[0,""];
+    }
+    if(!d||!b) return {d:0,t:""};
+    const [k,y]=b.split(":");
+    return {d,t:k==="tp"?"giá mục tiêu":k==="rt"?"khuyến nghị":k==="ev"?"KQKD so với dự phóng":(MN[k]||k)+" "+y}; };
   const rows=L.map(e=>{
-    const ch=(e.ch||[]).filter(c=>c[0]!=="rev").slice(0,3).map(c=>MN[c[0]]+" "+c[1]+": "+n0(c[2])+" → "+n0(c[3])+(c[0]==="eps"?" đ":" tỷ")+" ("+pc(c[4])+")").join("; ");
-    const pg=e.m&&e.m[5]?e.m[5]:null;
-    return el("tr",null,el("td",{text:e.d}),el("td",{text:e.br}),el("td",{text:e.rt||"—"}),
-      el("td",{class:"r",text:e.tp!=null?(e.tp0!=null?String(e.tp0).replace(".",",")+" → ":"")+String(e.tp).replace(".",","):"—"}),
-      el("td",{class:"l",text:(ch||"—")+(e.ev!=null?(ch?"; ":"")+(e.ev<0?"KQKD thấp hơn dự phóng":e.ev>0?"KQKD cao hơn dự phóng":"KQKD phù hợp dự phóng"):"")}),
-      el("td",{class:"c",text:e.dir>0?"↑":e.dir<0?"↓":"·"}),
+    const ch=(e.ch||[]).slice(0,4).map(c=>arr(Math.sign(c[4]))+" "+MN[c[0]]+" "+c[1]+": "+n0(c[2])+" → "+n0(c[3])+(c[0]==="eps"?" đ":" tỷ")+" ("+pc(c[4])+")").join("; ");
+    const pg=e.m&&e.m[5]?e.m[5]:null, B=basis(e), tpd=e.tpc!=null&&e.tpc!==0?Math.sign(e.tpc):0;
+    return el("tr",null,el("td",{text:e.d}),el("td",{text:e.br}),el("td",{text:(e.rt0&&e.rtc?e.rt0+" → ":"")+(e.rt||"—")}),
+      el("td",{class:"r"},e.tp!=null?(e.tp0!=null?String(e.tp0).replace(".",",")+" → ":"")+String(e.tp).replace(".",","):"—",
+        e.tpc!=null&&e.tp0!=null?el("span",{class:dc(tpd),style:"margin-left:6px;white-space:nowrap",text:arr(tpd)+" "+pc(e.tpc)}):null),
+      el("td",{class:"l"+(ch?"":" muted"),text:(ch||"Chưa có số dự phóng để so với báo cáo trước")+(e.ev!=null?"; "+(e.ev<0?"KQKD thấp hơn dự phóng":e.ev>0?"KQKD cao hơn dự phóng":"KQKD phù hợp dự phóng"):"")}),
+      el("td",{class:"l",style:"white-space:nowrap"},B.d?el("span",{class:dc(B.d),text:arr(B.d)+" "}):el("span",{class:"muted",text:"·"}),
+        B.t?el("span",{class:"muted",text:"theo "+B.t}):null),
       el("td",null,e.u?(/\.pdf(\?|#|$)/i.test(e.u)?el("a",{href:e.u+(pg?"#page="+pg:""),target:"_blank",rel:"noopener",text:pg?"PDF tr. "+pg:"PDF"}):el("a",{href:e.u,target:"_blank",rel:"noopener",text:"Trang tóm tắt"})):"—"));
   });
   return el("div",{class:"wbox",style:"margin:14px 0 0"},
     el("div",{class:"label",style:"margin-bottom:6px",text:"Dự phóng của CTCK đọc từ báo cáo phân tích"}),
-    el("div",{class:"tbl-wrap"},el("table",{class:"etbl"},el("thead",null,el("tr",null,...["Ngày","CTCK","Khuyến nghị","Giá mục tiêu","Thay đổi dự phóng","Hướng","Nguồn"].map(t=>el("th",{text:t})))),el("tbody",null,...rows))),
-    el("p",{class:"rnote",style:"margin:6px 0 0",text:"So với báo cáo trước của cùng CTCK. Số lấy tự động từ câu văn của báo cáo (không đọc bảng), có thể thiếu; mở nguồn để kiểm chứng (BSC chỉ công khai trang tóm tắt). Giá mục tiêu theo nghìn đồng. Chỉ dùng cá nhân theo điều khoản của các CTCK."}));
+    el("div",{class:"tbl-wrap"},el("table",{class:"etbl"},el("thead",null,el("tr",null,...["Ngày","CTCK","Khuyến nghị","Giá mục tiêu","Thay đổi dự phóng","Hướng chung","Nguồn"].map(t=>el("th",{text:t})))),el("tbody",null,...rows))),
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"So với báo cáo trước của cùng CTCK. Mũi tên ở cột Giá mục tiêu chỉ nói về giá mục tiêu. Hướng chung xét lần lượt: dự phóng lợi nhuận năm nay và năm sau (đổi từ 3%), giá mục tiêu (từ 5%), khuyến nghị, dự phóng doanh thu, KQKD so với dự phóng; chữ \"theo …\" cho biết căn cứ đã dùng, nên hai cột có thể ngược chiều (ví dụ hạ giá mục tiêu nhưng nâng dự phóng lợi nhuận). Số lấy tự động từ câu văn của báo cáo (không đọc bảng), có thể thiếu; mở nguồn để kiểm chứng (BSC chỉ công khai trang tóm tắt). Giá mục tiêu theo nghìn đồng. Chỉ dùng cá nhân theo điều khoản của các CTCK."}));
 }
 function updateCounts(){
   $("starCnt").textContent=String([...stars].filter(c=>INFO[c]).length);

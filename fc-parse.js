@@ -209,8 +209,15 @@ function revisions(records){
       if(r.tp!=null) pt={v:r.tp,d:r.d}; if(r.rs!=null) pr={rs:r.rs,rt:r.rt}; for(const [m,y,v] of r.fc||[]) pf[m+"|"+y]={v,d:r.d};
       /* hướng: ưu tiên dự phóng lợi nhuận năm nay và năm sau, rồi giá mục tiêu, khuyến nghị, kết quả so với dự phóng */
       const ry=+r.d.slice(0,4), key=e.ch.filter(c=>c[1]>=ry&&c[1]<=ry+1).sort((a,b)=>PRI.indexOf(a[0])-PRI.indexOf(b[0])||a[1]-b[1]);
-      const main=key.find(c=>c[0]!=="rev")||key[0];
-      e.dir=main&&Math.abs(main[4])>=.03?Math.sign(main[4]):e.tpc!=null&&Math.abs(e.tpc)>=.05?Math.sign(e.tpc):e.rtc||(e.ev?e.ev:0);
+      /* hướng chung: dự phóng lợi nhuận, rồi giá mục tiêu, khuyến nghị, dự phóng doanh thu, KQKD so với dự phóng.
+         e.by ghi hướng dựa vào đâu ("np:2026", "tp", "rt", "rev:2026", "ev") để trang ghi rõ, không để người đọc tưởng mũi tên nói về giá mục tiêu */
+      const prof=key.find(c=>c[0]!=="rev"), rv=key.find(c=>c[0]==="rev"), main=prof||rv, big=c=>c&&Math.abs(c[4])>=.03;
+      if(big(prof)){ e.dir=Math.sign(prof[4]); e.by=prof[0]+":"+prof[1]; }
+      else if(e.tpc!=null&&Math.abs(e.tpc)>=.05){ e.dir=Math.sign(e.tpc); e.by="tp"; }
+      else if(e.rtc){ e.dir=e.rtc; e.by="rt"; }
+      else if(big(rv)){ e.dir=Math.sign(rv[4]); e.by="rev:"+rv[1]; }
+      else if(e.ev){ e.dir=e.ev; e.by="ev"; }
+      else e.dir=0;
       if(main) e.m=main;
       if(e.ch.length||e.tpc!=null||e.rtc||e.ev!=null) ev.push(e);
     }
