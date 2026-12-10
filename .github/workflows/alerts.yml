@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       thu:
-        description: "Gửi thử ngay: morning = bản tin sáng, pre = trước giờ mở cửa, post = tổng kết (không ảnh hưởng bản tin thật)"
+        description: "Gửi thử ngay: morning = bản tin sáng, post = tổng kết sau phiên (không ảnh hưởng bản tin thật)"
         type: choice
-        options: ["", "morning", "pre", "post"]
+        options: ["", "morning", "post"]
         default: ""
 
 permissions:

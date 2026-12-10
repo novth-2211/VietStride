@@ -205,7 +205,7 @@ function morning(d){
   else if(big&&!up&&lr!=null&&lr<.9) tail="lực bán chưa quyết liệt";
   else if(fo&&Math.abs(fo.net)>=5e11) tail="khối ngoại "+(fo.net>0?"mua":"bán")+" ròng mạnh";
   else if(lr!=null) tail="thanh khoản "+(lr>=1.1?"cao":lr<=.9?"thấp":"ngang")+(lr>=1.1||lr<=.9?" hơn":"")+" bình quân";
-  const title=`VN-Index ${verb} ${pct(r,2).replace("+","")}${tail?" – "+tail:""}`.toUpperCase();
+  const title=`VN-Index ${verb} ${pct(Math.abs(r),2).replace("+","")}${tail?" – "+tail:""}`.toUpperCase();
 
   H.push(`<div style="font-weight:bold;font-size:15px">BẢN TIN SÁNG ${today.split("-").reverse().join("/")}</div><div style="font-weight:bold;font-size:15px;margin:2px 0 8px">${esc(title)}</div>`);
   T.push("BẢN TIN SÁNG "+today.split("-").reverse().join("/")+"\n"+title);
