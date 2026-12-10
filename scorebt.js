@@ -16,7 +16,7 @@ const isNode=typeof module==="object"&&module.exports;
 const VM=isNode?require("./model.js"):root.VSModel;
 const {WEIGHTS,GRP,GRP_INFO,sectorGroup,isFin,clamp,num,lin,avgS,median,sortedOf,pctOf,sma,rsi,macd}=VM;
 
-const VER="v1";
+const VER="v2";   // v2: trọng số mới trong model.js (10/12/2026)
 const H=[21,63,126,252];
 const COST=.004;                      // mua + bán: phí 0,15% × 2 + thuế bán 0,1%
 const LIQ=1e9;                        // GTGD bình quân 20 phiên tối thiểu (đồng)
@@ -210,14 +210,36 @@ function stat(arr,h){
   return {m:r4(m),t:s?Math.round(m/(s/Math.sqrt(ne))*100)/100:null,pos:r4(v.filter(x=>x>0).length/v.length),nd:v.length};
 }
 
+/* ---------- so sánh bộ trọng số (dùng khi chỉnh trọng số): chấm lại tổng điểm từ điểm từng nhóm đã lưu, trong khoảng [from, to] ----------
+   Trả về: IC bình quân, chênh lệch nhóm Mua + Tích lũy với Giảm tỷ trọng + Bán, nhóm 20% điểm cao nhất, tỷ lệ mã nhãn Mua. */
+function evalWeights(D,snaps,W,h,from,to){
+  const tot=r=>{ let t=0; for(const k in W) t+=(num(r.cat[k])?r.cat[k]:.5)*W[k]; return t; };
+  const ic=[], sp=[], top=[], buy=[], vni=[];
+  for(const s of snaps){ if(s.asOf<from||s.asOf>to) continue;
+    const R=[]; for(const r of s.rows){ const x=fwd(D,r.code,s.i,h); if(x!=null) R.push([tot(r),x]); }
+    if(R.length<30) continue;
+    const u=mean(R.map(z=>z[1])), vi=fwdIdx(D,s.i,h);
+    ic.push(spearman(R.map(z=>z[0]),R.map(z=>z[1])));
+    const g=R.filter(z=>z[0]>=60), b=R.filter(z=>z[0]<45);
+    if(g.length&&b.length) sp.push(mean(g.map(z=>z[1]))-mean(b.map(z=>z[1])));
+    const srt=R.slice().sort((a,b)=>b[0]-a[0]).slice(0,Math.max(5,Math.floor(R.length/5))); top.push(mean(srt.map(z=>z[1]))-u);
+    buy.push(R.filter(z=>z[0]>=70).length/R.length);
+    const m=R.filter(z=>z[0]>=70); if(m.length&&vi!=null) vni.push(mean(m.map(z=>z[1]))-COST-vi);
+  }
+  return {ic:stat(ic,h),spread:stat(sp,h),top:stat(top,h),buyShare:r4(mean(buy)),buyVni:stat(vni,h)};
+}
 /* ---------- chạy toàn bộ ---------- */
-function run(D,opt){
+function snapshots(D,opt){
   opt=opt||{};
   const lag=pubLags(D.fspub||{}), SR=series(D), hist={};
   /* phiên cuối mỗi tháng */
   const ends=[]; for(let i=0;i<D.N;i++){ if(i===D.N-1||D.dates[i+1].slice(0,7)!==D.dates[i].slice(0,7)) ends.push(i); }
   const snaps=[];
   for(const i of ends){ if(i<200) continue; const s=scoreAt(D,SR,i,lag,hist); if(s.rows.length>=50) snaps.push({i,...s}); if(opt.onSnap) opt.onSnap(snaps.length,ends.length); }
+  return {snaps,lag};
+}
+function run(D,opt){
+  const {snaps,lag}=snapshots(D,opt);
   const cats=WEIGHTS.map(w=>w.k);
   const out={ver:VER,H,cost:COST,liq:LIQ,labels:LABELS,missing:MISSING,lag,cats:WEIGHTS.map(w=>({k:w.k,n:w.n,w:w.w})),
     from:snaps.length?snaps[0].asOf:null,to:null,nDates:0,byLabel:{},spread:{},quint:{},ic:{},icTot:{},byGrp:{},byRegime:{},dist:{},port:null,latest:null};
@@ -277,6 +299,6 @@ function run(D,opt){
   return out;
 }
 
-const M={VER,H,COST,LIQ,LABELS,MISSING,labelOf,pubLags,series,fundAt,scoreAt,run,spearman};
+const M={VER,H,COST,LIQ,LABELS,MISSING,labelOf,pubLags,series,fundAt,scoreAt,snapshots,evalWeights,run,spearman};
 if(isNode) module.exports=M; else root.VSScoreBT=M;
 })(typeof window!=="undefined"?window:globalThis);

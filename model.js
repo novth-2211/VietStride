@@ -25,10 +25,13 @@ const maxOf=(a,s,e)=>{let m=-Infinity;for(let i=Math.max(0,s);i<e;i++)if(a[i]>m)
 const minOf=(a,s,e)=>{let m=Infinity;for(let i=Math.max(0,s);i<e;i++)if(a[i]<m)m=a[i];return m;};
 
 /* ---------- mô hình chấm điểm: trọng số, trường phái, nhóm ngành, cách định giá ---------- */
+/* Chỉnh ngày 10/12/2026 theo kiểm định nhãn (scorebt.js): chỉ đổi nhóm có kết quả cùng chiều ở cả hai giai đoạn 08/2022–06/2024 và 09/2024–10/2026.
+   Định giá 20 → 25 (có ích ở cả hai giai đoạn), vĩ mô 5 → 2 (ngược chiều ở cả hai), dòng tiền 5 → 3. Trọng số cũ: 20/15/20/10/5/10/5/5/2/8.
+   Kiểm tra: IC và chênh lệch nhóm Mua + Tích lũy với Giảm tỷ trọng + Bán đều tăng ở cả hai giai đoạn, kỳ hạn 3, 6, 12 tháng. */
 const WEIGHTS=[
-  {k:"health",n:"Sức khỏe tài chính",w:20},{k:"growth",n:"Tiềm năng tăng trưởng",w:15},{k:"value",n:"Định giá",w:20},
-  {k:"moat",n:"Lợi thế cạnh tranh",w:10},{k:"macro",n:"Kinh tế vĩ mô",w:5},{k:"sector",n:"Triển vọng ngành",w:10},
-  {k:"tech",n:"Phân tích kỹ thuật",w:5},{k:"flow",n:"Dòng tiền",w:5},{k:"mood",n:"Tâm lý thị trường",w:2},{k:"risk",n:"Kiểm soát rủi ro",w:8}];
+  {k:"health",n:"Sức khỏe tài chính",w:20},{k:"growth",n:"Tiềm năng tăng trưởng",w:15},{k:"value",n:"Định giá",w:25},
+  {k:"moat",n:"Lợi thế cạnh tranh",w:10},{k:"macro",n:"Kinh tế vĩ mô",w:2},{k:"sector",n:"Triển vọng ngành",w:10},
+  {k:"tech",n:"Phân tích kỹ thuật",w:5},{k:"flow",n:"Dòng tiền",w:3},{k:"mood",n:"Tâm lý thị trường",w:2},{k:"risk",n:"Kiểm soát rủi ro",w:8}];
 const METHODS=[
   {k:"graham",n:"Value Investing",who:"Benjamin Graham"},{k:"buffett",n:"Quality Investing",who:"Warren Buffett"},
   {k:"fisher",n:"Growth Investing",who:"Philip Fisher"},{k:"lynch",n:"GARP",who:"Peter Lynch"},

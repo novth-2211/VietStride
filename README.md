@@ -31,14 +31,16 @@ Mỗi mã đi qua quy trình từ trên xuống, kết hợp phân tích doanh n
 |---|---|
 | Sức khỏe tài chính | 20 |
 | Tiềm năng tăng trưởng | 15 |
-| Định giá | 20 |
+| Định giá | 25 |
 | Lợi thế cạnh tranh | 10 |
-| Kinh tế vĩ mô | 5 |
+| Kinh tế vĩ mô | 2 |
 | Triển vọng ngành | 10 |
 | Phân tích kỹ thuật | 5 |
-| Dòng tiền | 5 |
+| Dòng tiền | 3 |
 | Tâm lý thị trường | 2 |
 | Kiểm soát rủi ro | 8 |
+
+Trọng số chỉnh ngày 10/12/2026 theo kiểm định nhãn (trước đó định giá 20, vĩ mô 5, dòng tiền 5). Chỉ chỉnh nhóm có kết quả cùng chiều ở cả hai giai đoạn 08/2022–06/2024 và 09/2024–10/2026; chỉnh theo một giai đoạn rồi thử giai đoạn kia thì kết quả kém đi, nên không chỉnh các nhóm khác.
 
 Điểm quy ra khuyến nghị: từ 70 là Mua, 60–69 Tích lũy, 45–59 Trung lập, 35–44 Giảm tỷ trọng, dưới 35 Bán. Tiêu chí thiếu số liệu được tính ở mức trung tính và mã đó được đánh dấu thiếu dữ liệu.
 

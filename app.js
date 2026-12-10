@@ -1312,12 +1312,15 @@ const tTxt=t=>t==null?"":t>=2?"rõ ràng":t>=1.5?"gợi ý, chưa chắc":t>-1.5
 const tCell=s=>s?el("td",{class:"num "+cls(s.m),title:"t = "+String(s.t).replace(".",",")+" ("+tTxt(s.t)+"); "+Math.round(s.pos*100)+"% số tháng dương"},pct(s.m,1),
   el("small",{class:"muted",text:" t "+String(s.t).replace(".",",")})):el("td",{class:"num muted",text:"—"});
 /* một dòng cho Phân tích mã: nhóm nhãn này trong quá khứ */
-function sbtLine(lb){
+function sbtLine(lb,grp){
   if(!SBT){ ensureSBT(); return null; }
   if(SBT.none) return null;
   const b=(SBT.byLabel[126]||[]).find(x=>x.lb===lb); if(!b||!b.ex) return null;
+  const gk=grp==="bank"?"bank":isFin(grp)?"fin":grp==="re"?"re":"other", G=SBT.byGrp&&SBT.byGrp[126]&&SBT.byGrp[126][gk];
+  const gTxt=G&&G.buy?(gk==="re"&&!(G.buy.t>=1.5)?"Lưu ý: với bất động sản, nhãn Mua và Tích lũy chưa cho thấy hiệu quả trong kiểm định (bình quân "+pct(G.buy.m,1)+" so với thị trường sau 6 tháng). "
+    :"Riêng nhóm "+({bank:"ngân hàng",fin:"chứng khoán, bảo hiểm",re:"bất động sản",other:"ngành này"})[gk]+": Mua + Tích lũy "+pct(G.buy.m,1)+" so với thị trường sau 6 tháng ("+tTxt(G.buy.t)+"). "):"";
   return el("p",{class:"rnote",style:"margin:6px 0 0"},"Kiểm định quá khứ: mã nhãn "+lb+" "+(b.ex.m>=0?"vượt":"kém")+" bình quân đều thị trường "+pct(Math.abs(b.ex.m),1).replace("+","")
-    +" sau 6 tháng ("+tTxt(b.ex.t)+", "+SBT.nDates+" tháng từ "+dmy(SBT.from)+"). ",el("a",{href:"#bo-loc",text:"Xem kiểm định"}));
+    +" sau 6 tháng ("+tTxt(b.ex.t)+", "+SBT.nDates+" tháng từ "+dmy(SBT.from)+"). ",gTxt,el("a",{href:"#bo-loc",text:"Xem kiểm định"}));
 }
 function renderSBT(){
   const box=$("sbtBody"); if(!box) return;
@@ -1378,6 +1381,7 @@ function renderSBT(){
       +"(quý chưa có ngày công bố thật thì coi như công bố trễ "+Object.entries(SBT.lag||{}).map(([k,v])=>"Q"+(+k/3)+" "+v+" ngày").join(", ")+"). Vào lệnh ở giá mở cửa phiên kế tiếp. "
       +"\"Vượt thị trường\" so với bình quân đều mọi mã đủ thanh khoản cùng tháng (phí hai bên như nhau nên không trừ); t từ 2 trở lên là rõ ràng, kỳ hạn dài đã tính phần chồng lấn giữa các tháng. "
       +"IC là tương quan hạng giữa điểm và lợi nhuận sau đó, bình quân theo tháng; dương là điểm cao đi kèm lợi nhuận cao."}),
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"Trọng số đã chỉnh ngày 10/12/2026: định giá 20 → 25, vĩ mô 5 → 2, dòng tiền 5 → 3. Cách chỉnh: chia hai giai đoạn 08/2022–06/2024 và 09/2024–10/2026, chỉ đổi nhóm có kết quả cùng chiều ở cả hai, rồi kiểm tra lại trên từng giai đoạn. Chỉnh mọi nhóm theo một giai đoạn thì kết quả ở giai đoạn kia kém đi (ví dụ sức khỏe tài chính có ích ở giai đoạn đầu nhưng ngược chiều ở giai đoạn sau), nên các nhóm khác giữ nguyên. Kết quả trên đã dùng trọng số mới."}),
     el("p",{class:"rnote",style:"margin:6px 0 0",text:"Giới hạn: đây là bản tái dựng, không có các chỉ tiêu chỉ có số hiện tại ("+SBT.missing.join("; ")+"). Ngành phân loại theo hiện tại; kho có thể thiếu mã đã hủy niêm yết; "
       +"chỉ khoảng "+Math.round(SBT.nDates/12)+" năm dữ liệu nên kết quả chịu ảnh hưởng của chu kỳ thị trường giai đoạn này. Kết quả quá khứ không bảo đảm tương lai."}));
 }
@@ -1743,7 +1747,7 @@ function renderReport(a){
   const meth=el("div",{class:"mgrid"},...METHODS.map(m=>{ const x=a.meth[m.k];
     return el("div",{class:"mcard"+(x.pass?" ok":"")},el("div",{class:"method-top"},el("h3",null,m.n,el("small",{text:" · "+m.who})),el("span",{class:"pill "+(x.pass?"p-buy":"p-hold"),text:x.pass?"Đạt":"Chưa đạt"})),el("p",{text:x.txt})); }));
   box.replaceChildren(
-    el("div",{class:"label",style:"margin-bottom:8px",text:"07 · Báo cáo nghiên cứu tổng hợp"}),summary,sbtLine(vt),
+    el("div",{class:"label",style:"margin-bottom:8px",text:"07 · Báo cáo nghiên cứu tổng hợp"}),summary,sbtLine(vt,a.grp),
     el("div",{class:"wbox"},el("div",{class:"label",style:"margin-bottom:8px",text:"Mô hình trọng số · định hướng dài hạn · tổng 100 điểm"}),...bars),
     el("div",{class:"rgrid"},s1,s2,s3,s4),sDrv,sHist,s5,s5b,earlyBlock(a.code),fcBlock(a.code),s6,
     el("div",{class:"label",style:"margin:14px 0 8px",text:"Góc nhìn theo 10 phương pháp đầu tư"}),meth,
