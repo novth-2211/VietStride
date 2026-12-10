@@ -4,13 +4,14 @@
    - Trong phiên (9:00–14:59): VN-Index biến động mạnh; mã trong danh sách theo dõi, mã đang nắm giữ tăng/giảm mạnh, chạm trần/sàn,
      khối lượng bất thường, vào vùng mua tích lũy, vùng chốt lời, thủng ngưỡng cắt lỗ.
    - Mọi lần chạy: công bố thông tin mới (ưu tiên rủi ro, mã đang theo dõi), báo cáo phân tích mới của CTCK.
+   - Bản tin đầu ngày và bản tổng kết mở đầu bằng phần tổng hợp thị trường (market-brief.js).
    - Sau phiên, khi trang đã cập nhật dữ liệu ngày: bản tổng kết gồm tín hiệu sớm mới và các mục mức "Theo dõi" dồn trong ngày.
    Phân cấp: 1 Khẩn (gửi ngay), 2 Quan trọng (gửi trong đợt chạy, gộp một email), 3 Theo dõi (chỉ vào bản tổng kết).
    Chống trùng theo khóa của từng cảnh báo (lưu ở KV qua /api/alert); trần MAX_DAY email mỗi ngày (bản tin đầu ngày và tổng kết không tính).
    Biến môi trường: SITE_URL, ALERT_TOKEN, SMTP_USER, SMTP_PASS (mật khẩu ứng dụng Gmail), ALERT_TO (thiếu thì gửi về SMTP_USER).
    Chạy thử không gửi, không lưu: node alerts-run.js --dry [--at=2026-12-08T10:30] */
 "use strict";
-const S=require("./signals.js"), VM=require("./model.js");
+const S=require("./signals.js"), VM=require("./model.js"), MB=require("./market-brief.js");
 const SITE=(process.env.SITE_URL||"https://vietstride.pages.dev").replace(/\/$/,"");
 const VPS="https://bgapidatafeed.vps.com.vn/", VND="https://api-finfo.vndirect.com.vn/v4";
 const DRY=process.argv.includes("--dry"), AT=(process.argv.find(a=>a.startsWith("--at="))||"").slice(5);
@@ -172,9 +173,13 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
   for(const a of later) if(!st.queue.some(q=>q.key===a.key)) st.queue.push(a);
   const mails=[];
   if(now.length) mails.push({subject:"["+TIER[Math.min(...now.map(a=>a.tier))]+"] VietStride: "+[...new Set(now.map(a=>a.code))].slice(0,6).join(", ")+" · "+now[0].kind,items:now,count:true});
+  /* chạy tay với lựa chọn gửi thử: gửi bản tin đầu ngày (pre) hoặc tổng kết (post) ngay, không đánh dấu đã gửi, không xóa hàng chờ */
+  const TEST=process.env.TEST_KIND;
+  if(TEST==="pre"||TEST==="post"){ mails.length=0; mails.push({subject:"[Thử] VietStride: "+(TEST==="pre"?"bản tin trước giờ mở cửa ":"tổng kết thị trường ")+today.split("-").reverse().join("/"),
+    items:TEST==="pre"?brief():st.queue.concat(fresh).slice(0,40),brief:TEST==="pre",digest:TEST==="post",test:true}); }
   if(inBrief){ mails.push({subject:"VietStride: bản tin trước giờ mở cửa "+today.split("-").reverse().join("/"),items:brief(),brief:true}); }
   if(weekday&&!day.digest&&(postReady||hm>=18*60)){   // dữ liệu cuối ngày trễ thì vẫn gửi tổng kết lúc 18:00
-    const q=st.queue.slice().sort((a,b)=>a.tier-b.tier).slice(0,40);  /* tối đa 40 mục */ mails.push({subject:"VietStride: tổng kết sau phiên "+today.split("-").reverse().join("/")+" ("+q.length+" mục)",items:q,digest:true}); }
+    const q=st.queue.slice().sort((a,b)=>a.tier-b.tier).slice(0,40);  /* tối đa 40 mục */ mails.push({subject:"VietStride: tổng kết thị trường "+today.split("-").reverse().join("/"),items:q,digest:true}); }
 
   function brief(){
     const L=[];
@@ -183,15 +188,22 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
     for(const a of later) L.push(a);                                // tin mới qua đêm
     return L.sort((a,b)=>a.tier-b.tier);
   }
+  /* phần tổng hợp thị trường ở đầu bản tin đầu ngày và bản tổng kết (market-brief.js) */
+  for(const m of mails) if(m.brief||m.digest){
+    try{ m.mk=await MB.build({kind:m.brief?"pre":"post",uni,get,SITE,W,hold,today});
+      if(m.mk.head) m.subject+=" · "+(m.brief?"phiên trước ":"")+m.mk.head; }
+    catch(e){ console.log("Không tạo được phần tổng hợp thị trường: "+e.message); }
+  }
   const html=m=>{ const rows=m.items.map(a=>`<tr><td style="padding:10px;border-bottom:1px solid #ddd;vertical-align:top">
       <div style="font-size:12px;color:${a.tier===1?"#c62828":a.tier===2?"#e65100":"#555"}"><b>${TIER[a.tier]}</b> · ${esc(a.kind)} · phát hiện ${esc(a.at)}</div>
       <div style="font-size:15px;margin:4px 0"><b>${esc(a.code)}</b> · ${esc(a.title)}</div>
       <div><b>Lý do:</b> ${esc(a.reason)}</div><div><b>Độ tin cậy:</b> ${esc(a.conf)}</div>${a.risk?`<div><b>Rủi ro:</b> ${esc(a.risk)}</div>`:""}
       <div><b>Nguồn:</b> ${a.url?`<a href="${esc(a.url)}">${esc(a.source)}</a>`:esc(a.source)} · <a href="${esc(a.site||link(a.code))}">Xem phân tích chi tiết trên VietStride</a></div></td></tr>`).join("");
-    return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:720px"><p>${m.brief?"Bản tin trước giờ mở cửa.":m.digest?"Tổng kết sau phiên.":"Cảnh báo mới."} ${m.items.length} mục, lúc ${esc(stamp)}.</p>
+    return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:720px"><p>${m.brief?"Bản tin trước giờ mở cửa":m.digest?"Tổng kết thị trường sau phiên":"Cảnh báo mới"}, lúc ${esc(stamp)}.</p>${m.mk?m.mk.html:""}
+      ${m.brief||m.digest?`<div style="font-size:13px;font-weight:bold;color:#0b5394;margin:14px 0 4px;text-transform:uppercase">Tín hiệu và tin đáng chú ý (${m.items.length} mục)</div>`:""}
       <table style="border-collapse:collapse;width:100%">${rows||'<tr><td>Không có mục nào.</td></tr>'}</table>
       <p style="font-size:12px;color:#777">Điểm tín hiệu là độ mạnh theo quy tắc, không phải xác suất. Đây là thông tin tham khảo, không phải khuyến nghị đầu tư. Email do VietStride gửi tự động.</p></div>`; };
-  const text=m=>m.items.map(a=>`[${TIER[a.tier]}] ${a.code} · ${a.title}\nPhát hiện: ${a.at}\nLý do: ${a.reason}\nĐộ tin cậy: ${a.conf}\n${a.risk?"Rủi ro: "+a.risk+"\n":""}Nguồn: ${a.source}${a.url?" "+a.url:""}\nChi tiết: ${a.site||link(a.code)}\n`).join("\n")||"Không có mục nào.";
+  const text=m=>(m.mk?m.mk.text+"\n== Tín hiệu và tin đáng chú ý ("+m.items.length+" mục) ==\n":"")+(m.items.map(a=>`[${TIER[a.tier]}] ${a.code} · ${a.title}\nPhát hiện: ${a.at}\nLý do: ${a.reason}\nĐộ tin cậy: ${a.conf}\n${a.risk?"Rủi ro: "+a.risk+"\n":""}Nguồn: ${a.source}${a.url?" "+a.url:""}\nChi tiết: ${a.site||link(a.code)}\n`).join("\n")||"Không có mục nào.");
 
   console.log(`${stamp}: ${out.length} cảnh báo, ${fresh.length} mới, gửi ngay ${now.length}, dồn vào tổng kết ${later.length}; ${mails.length} email`);
   if(DRY){ for(const m of mails){ console.log("=== "+m.subject+"\n"+text(m)); } return; }
@@ -200,11 +212,13 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
     const tx=require("nodemailer").createTransport({host:"smtp.gmail.com",port:465,secure:true,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});
     for(const m of mails){
       await tx.sendMail({from:'"VietStride" <'+process.env.SMTP_USER+">",to:process.env.ALERT_TO||process.env.SMTP_USER,subject:m.subject,text:text(m),html:html(m)});
+      if(m.test){ console.log("Đã gửi thử: "+m.subject); continue; }
       for(const a of m.items) if(a.key) st.sent[a.key]=today;
       if(m.count) day.n++; if(m.brief){ day.brief=1; st.queue=st.queue.filter(q=>!m.items.some(a=>a.key===q.key)); } if(m.digest){ day.digest=1; st.queue=[]; }
       console.log("Đã gửi: "+m.subject);
     }
   }
+  if(TEST==="pre"||TEST==="post"){ console.log("Gửi thử: không lưu trạng thái."); return; }
   const r=await fetch(SITE+"/api/alert",{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({state:st})});
   if(!r.ok) throw new Error("Không lưu được trạng thái cảnh báo: "+r.status);
 })().catch(e=>{ console.error(e); process.exit(1); });

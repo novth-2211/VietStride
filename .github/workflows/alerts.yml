@@ -11,6 +11,12 @@ on:
     - cron: "0 12-16 * * 1-5"    # 19:00–23:00: tin công bố buổi tối
     - cron: "0 2,10 * * 0,6"     # cuối tuần: tin công bố
   workflow_dispatch:
+    inputs:
+      thu:
+        description: "Gửi thử bản tin ngay (không ảnh hưởng bản tin thật trong ngày)"
+        type: choice
+        options: ["", "pre", "post"]
+        default: ""
 
 permissions:
   contents: read
@@ -30,6 +36,7 @@ jobs:
             alerts-run.js
             model.js
             signals.js
+            market-brief.js
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
@@ -42,4 +49,5 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           ALERT_TO: ${{ secrets.ALERT_TO }}
+          TEST_KIND: ${{ inputs.thu }}
         run: node alerts-run.js
