@@ -69,10 +69,10 @@ async function build(o){
 
   /* khối ngoại phiên gần nhất */
   let fo=null;
-  try{ const j=await get(VND+"/foreigns?q=type:STOCK~tradingDate:"+last+"&size=5000&fields=code,netVal,buyVal,sellVal");
+  try{ const j=await get(VND+"/foreigns?q=type:STOCK~tradingDate:"+last+"&size=5000&fields=code,floor,netVal,buyVal,sellVal");
     const L=((j&&j.data)||[]).filter(x=>INFO[x.code]);
     if(L.length){ const net=L.reduce((p,x)=>p+(x.netVal||0),0), srt=L.slice().sort((a,b)=>(b.netVal||0)-(a.netVal||0));
-      fo={net,buy:L.reduce((p,x)=>p+(x.buyVal||0),0),sell:L.reduce((p,x)=>p+(x.sellVal||0),0),top:srt.slice(0,5).filter(x=>x.netVal>0),bot:srt.slice(-5).reverse().filter(x=>x.netVal<0)}; }
+      fo={hose:L.filter(x=>x.floor==="HOSE").reduce((p,x)=>p+(x.netVal||0),0),net,buy:L.reduce((p,x)=>p+(x.buyVal||0),0),sell:L.reduce((p,x)=>p+(x.sellVal||0),0),top:srt.slice(0,5).filter(x=>x.netVal>0),bot:srt.slice(-5).reverse().filter(x=>x.netVal<0)}; }
     else notes.push("chưa có số liệu khối ngoại phiên "+dm(last));
   }catch(e){ notes.push("không đọc được khối ngoại"); }
 
@@ -84,13 +84,14 @@ async function build(o){
 
   /* ---------- riêng bản tin trước giờ mở cửa ---------- */
   let world=null, fx=null, ev=null;
-  if(kind==="pre"){
+  if(kind!=="post"){
     world=(await Promise.all(WORLD.map(async([sym,n])=>{ try{
       const j=await get("https://query1.finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(sym)+"?range=5d&interval=1d"), R=j&&j.chart&&j.chart.result&&j.chart.result[0];
       const t=R.timestamp||[], c=R.indicators.quote[0].close||[], P=[]; for(let i=0;i<c.length;i++) if(num(c[i])) P.push([t[i],c[i]]);
       if(P.length<2) return null; const a=P[P.length-2][1], b=P[P.length-1][1];
       return {n,v:b,r:sym==="^TNX"?null:b/a-1,bp:sym==="^TNX"?(b-a)*100:null,d:new Date(P[P.length-1][0]*1000).toISOString().slice(0,10)};
     }catch(e){ return null; } }))).filter(Boolean);
+    console.log("Thế giới qua đêm: "+world.length+"/"+WORLD.length+" chỉ số");
     if(world.length<WORLD.length) notes.push("thiếu "+(WORLD.length-world.length)+" chỉ số thế giới");
     try{ const M=await get(SITE+"/data/macro.json"), U=M&&M.com&&M.com.USD_VND; if(Array.isArray(U)&&U.length>=2){ const a=U[U.length-2], b=U[U.length-1]; fx={v:b[1],d:b[0],r:b[1]/a[1]-1,d0:a[0]}; } }catch(e){}
     try{ const j=await get(VND+"/events?q=locale:VN~effectiveDate:"+today+"&size=500&fields=code,type,typeDesc,note,effectiveDate");
@@ -99,6 +100,12 @@ async function build(o){
     }catch(e){ notes.push("không đọc được lịch sự kiện"); }
   }
   const exp=expiry(today), stale=kind==="post"&&last!==today;
+  if(kind==="morning"){
+    let M=null; try{ M=await get(SITE+"/data/macro.json"); }catch(e){}
+    const news=await headlines(o.getText||(u=>fetch(u,{headers:{"User-Agent":"Mozilla/5.0"},signal:AbortSignal.timeout(20000)}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.text(); })),Date.now()-20*3600e3);
+    const X=uni.indices.VNINDEX, liqPrev=day[1].HOSE;
+    return morning({last,today,idx,vni,X,liq,liqPrev,fl,fo,lead,secL,world,fx,ev,exp,M,news,mine,notes});
+  }
 
   /* ---------- trình bày ---------- */
   const H=[], T=[];
@@ -143,4 +150,126 @@ async function build(o){
   return {html:`<div style="background:#f6f8fa;border:1px solid #e1e4e8;border-radius:6px;padding:10px 14px;margin:0 0 14px">${H.join("")}</div>`,text:T.join("\n").trim()+"\n",head,last};
 }
 
-module.exports={build,expiry};
+/* ---------- lịch nghỉ của sở giao dịch (ngoài thứ Bảy, Chủ nhật) ----------
+   Ngày lễ âm lịch (Tết, Giỗ Tổ) là ước tính: cần đối chiếu thông báo nghỉ lễ của HOSE và sửa danh sách này mỗi năm. */
+const HOLIDAYS=new Set([
+  "2026-01-01","2026-02-16","2026-02-17","2026-02-18","2026-02-19","2026-02-20","2026-04-27","2026-04-30","2026-05-01","2026-09-01","2026-09-02",
+  "2027-01-01","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-02-11","2027-02-12","2027-04-16","2027-04-30","2027-05-03","2027-09-02","2027-09-03",
+]);
+const isTradingDay=iso=>{ const d=new Date(iso+"T00:00:00Z").getUTCDay(); return d>=1&&d<=5&&!HOLIDAYS.has(iso); };
+
+/* ---------- tin đáng chú ý từ RSS CafeF, chọn theo từ khóa liên quan thị trường ---------- */
+const RSS={intl:["https://cafef.vn/tai-chinh-quoc-te.rss"],dom:["https://cafef.vn/vi-mo-dau-tu.rss","https://cafef.vn/thi-truong-chung-khoan.rss","https://cafef.vn/tai-chinh-ngan-hang.rss"]};
+const KW={intl:/\b(Fed|ECB|BoJ|PBoC|CPI|PMI|GDP|OPEC|DXY|Phố Wall|Dow Jones|S&P|Nasdaq|Nikkei|Trump)\b|lãi suất|lạm phát|việc làm|chứng khoán|giá dầu|dầu thô|giá vàng|đồng đô la|trái phiếu|thuế quan|thuế đối ứng|suy thoái|ngân hàng trung ương|thương chiến|chiến tranh thương mại|giá khí đốt/i,
+  dom:/\b(NHNN|FDI|GDP|CPI|VN-Index|UBCKNN|IMF|ADB|World Bank|FTSE|MSCI)\b|Ngân hàng Nhà nước|tỷ giá|lãi suất|tín dụng|thuế quan|thuế đối ứng|xuất khẩu|nhập khẩu|đầu tư công|giải ngân|nâng hạng|khối ngoại|chứng khoán|trái phiếu|Bộ Tài chính|Thủ tướng|Chính phủ|Quốc hội|nghị định|thông tư|bơm ròng|hút ròng|thanh khoản|lạm phát|tăng trưởng/ig};
+const SKIP=/\b(cháy|tai nạn|qua đời|bí ẩn|showbiz|ca sĩ|hoa hậu)\b/i;
+const unx=s=>s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]+>/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#0?39;|&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(+n)).replace(/\s+/g," ").trim();
+async function headlines(getText,since){
+  const pull=async u=>{ try{ const x=await getText(u); const out=[];
+    for(const m of x.matchAll(/<item>([\s\S]*?)<\/item>/g)){ const t=unx((m[1].match(/<title>([\s\S]*?)<\/title>/)||[])[1]||""), l=unx((m[1].match(/<link>([\s\S]*?)<\/link>/)||[])[1]||""), d=Date.parse(unx((m[1].match(/<pubDate>([\s\S]*?)<\/pubDate>/)||[])[1]||""));
+      if(t&&/^https:\/\//.test(l)&&isFinite(d)&&d>=since) out.push({t,u:l,d}); } return out; }catch(e){ return null; } };
+  const res={}, fail=[];
+  for(const k of ["intl","dom"]){
+    const L=(await Promise.all(RSS[k].map(pull))); if(L.every(x=>x==null)) fail.push(k);
+    const seen=new Set();
+    res[k]=L.flat().filter(Boolean).filter(x=>!SKIP.test(x.t)&&!seen.has(x.t)&&seen.add(x.t))
+      .map(x=>({...x,s:(x.t.match(new RegExp(KW[k].source,"ig"))||[]).length})).filter(x=>x.s>0)
+      .sort((a,b)=>b.s-a.s||b.d-a.d).slice(0,k==="intl"?4:5).sort((a,b)=>b.d-a.d);
+  }
+  res.fail=fail; return res;
+}
+
+/* ---------- bản tin sáng: tiêu đề, thông tin đáng chú ý, nhận định phiên trước ---------- */
+function morning(d){
+  const {last,today,vni,X,liq,liqPrev,fl,fo,lead,secL,world,fx,ev,exp,M,news,mine,notes}=d;
+  const H=[], T=[];
+  const sec=t=>{ H.push(`<div style="font-size:15px;font-weight:bold;margin:16px 0 6px">${esc(t)}</div>`); T.push("\n"+t); };
+  const sub=t=>{ H.push(`<div style="font-weight:bold;margin:8px 0 2px">${esc(t)}</div>`); T.push(t); };
+  const ul=L=>{ if(!L.length) return; H.push(`<ul style="margin:2px 0 6px;padding-left:22px">${L.map(x=>`<li style="margin:3px 0">${x[0]}</li>`).join("")}</ul>`); for(const x of L) T.push("• "+x[1]); };
+  const para=(h,t)=>{ H.push(`<p style="margin:6px 0;line-height:1.5">${h}</p>`); T.push(t); };
+  const lk=x=>[`<a href="${esc(x.u)}" style="color:#0b5394;text-decoration:none">${esc(x.t)}</a> <span style="color:#999">(CafeF, ${new Date(x.d+7*3600e3).toISOString().slice(11,16)} ${dm(new Date(x.d+7*3600e3).toISOString())})</span>`,x.t+" — "+x.u];
+
+  /* số liệu phiên trước */
+  const n=X.c.length, c=X.c[n-1], c0=X.c[n-2], lo=X.l[n-1], hi=X.h[n-1], r=vni?vni.r:c/c0-1, ch=c-c0;
+  const ma=k=>n>=k?X.c.slice(n-k).reduce((p,x)=>p+x,0)/k:null, ma20=ma(20), ma50=ma(50);
+  const lo20=Math.min(...X.l.slice(n-20)), hi20=Math.max(...X.h.slice(n-20));
+  const lh=liq.HOSE, lr=lh.avg?lh.v/lh.avg:null, ld=liqPrev?lh.v/liqPrev-1:null;
+  const up=r>0, big=Math.abs(r)>=.01;
+
+  /* tiêu đề */
+  const verb=Math.abs(r)<.003?"đi ngang":r>=.015?"bật tăng mạnh":r>0?"tăng":r<=-.015?"giảm mạnh":"giảm";
+  let tail="";
+  if(big&&up&&lr!=null&&lr<1.1) tail="dòng tiền lớn chưa nhập cuộc";
+  else if(big&&up&&lr>=1.2) tail="thanh khoản xác nhận đà tăng";
+  else if(big&&!up&&lr>=1.2) tail="áp lực bán lan rộng";
+  else if(big&&!up&&lr!=null&&lr<.9) tail="lực bán chưa quyết liệt";
+  else if(fo&&Math.abs(fo.net)>=5e11) tail="khối ngoại "+(fo.net>0?"mua":"bán")+" ròng mạnh";
+  else if(lr!=null) tail="thanh khoản "+(lr>=1.1?"cao":lr<=.9?"thấp":"ngang")+(lr>=1.1||lr<=.9?" hơn":"")+" bình quân";
+  const title=`VN-Index ${verb} ${pct(r,2).replace("+","")}${tail?" – "+tail:""}`.toUpperCase();
+
+  H.push(`<div style="font-weight:bold;font-size:15px">BẢN TIN SÁNG ${today.split("-").reverse().join("/")}</div><div style="font-weight:bold;font-size:15px;margin:2px 0 8px">${esc(title)}</div>`);
+  T.push("BẢN TIN SÁNG "+today.split("-").reverse().join("/")+"\n"+title);
+  para(`Chúc bạn một ngày giao dịch thuận lợi. VietStride gửi bản tin thị trường ngày ${today.split("-").reverse().join("/")}.`,`Chúc bạn một ngày giao dịch thuận lợi. VietStride gửi bản tin thị trường ngày ${today.split("-").reverse().join("/")}.`);
+
+  /* 1. thông tin đáng chú ý */
+  sec("1. Thông tin đáng chú ý");
+  sub("Quốc tế:");
+  const W=k=>(world||[]).find(x=>x.n===k), I=[];
+  const us=["S&P 500","Nasdaq","Dow Jones"].map(W).filter(Boolean);
+  if(us.length){ const avg=us.reduce((p,x)=>p+x.r,0)/us.length, mood=Math.abs(avg)<.002?"gần như đi ngang":avg>0?(avg>=.01?"tăng mạnh":"tăng"):(avg<=-.01?"giảm mạnh":"giảm");
+    const s=`Chứng khoán Mỹ phiên ${dm(us[0].d)} ${mood}: `+us.map(x=>x.n+" "+pct(x.r,2)).join(", ")+".";
+    I.push([esc(`Chứng khoán Mỹ phiên ${dm(us[0].d)} ${mood}: `)+us.map(x=>esc(x.n)+" "+`<span style="color:${col(x.r)}">${pct(x.r,2)}</span>`).join(", ")+".",s]); }
+  const oil=W("Dầu Brent")||W("Dầu WTI"), gold=W("Vàng"), dxy=W("Chỉ số USD (DXY)"), tnx=W("Lợi suất TPCP Mỹ 10 năm"), nk=W("Nikkei 225");
+  const one=(x,unit,lbl)=>x?`${lbl||x.n} ${x.r>=0?"tăng":"giảm"} ${pct(Math.abs(x.r),2).replace("+","")} lên ${nf(x.v,2)}${unit}`.replace(/giảm (.*) lên/,"giảm $1 xuống"):null;
+  const cm=[one(oil," USD/thùng","Giá dầu "+(oil&&oil.n==="Dầu Brent"?"Brent":"WTI")),one(gold," USD/ounce","Giá vàng")].filter(Boolean);
+  if(cm.length){ const s=cm.join("; ")+"."; I.push([esc(s),s]); }
+  const fin=[dxy?one(dxy,"","Chỉ số USD (DXY)"):null,tnx?`lợi suất TPCP Mỹ 10 năm ${nf(tnx.v,2)}% (${tnx.bp>0?"+":""}${nf(tnx.bp,0)} điểm cơ bản)`:null,nk?one(nk,"","Nikkei 225"):null].filter(Boolean);
+  if(fin.length){ const s=fin.join("; ").replace(/^./,x=>x.toUpperCase())+"."; I.push([esc(s),s]); }
+  const dff=M&&M.fred&&M.fred.DFF; if(Array.isArray(dff)&&dff.length){ const s=`Lãi suất quỹ liên bang thực tế của Fed: ${nf(dff[dff.length-1][1],2)}% (số liệu FRED ngày ${dm(dff[dff.length-1][0])}, có thể chưa phản ánh quyết định mới nhất).`; I.push([esc(s),s]); }
+  ul(I);
+  if(news&&news.intl&&news.intl.length){ H.push(`<div style="color:#555;margin:2px 0">Tin quốc tế qua đêm:</div>`); T.push("Tin quốc tế qua đêm:"); ul(news.intl.map(lk)); }
+  sub("Trong nước:");
+  const D=[];
+  if(fx){ const s=`Tỷ giá USD/VND ${nf(fx.v,0)} đồng (${dm(fx.d)}), ${Math.abs(fx.r)<.0005?"đi ngang":(fx.r>0?"tăng ":"giảm ")+pct(Math.abs(fx.r),2).replace("+","")} so với ${dm(fx.d0)}.`; D.push([esc(s),s]); }
+  const ns=M&&Array.isArray(M.nso)&&M.nso[0];
+  if(ns&&ns.d){ const [mm,dd,yy]=ns.d.split("/"), age=(Date.parse(today)-Date.parse(yy+"-"+mm+"-"+dd))/864e5;
+    if(age>=0&&age<=7){ const parts=[num(ns.cpi)?"CPI "+nf(ns.cpi,2)+"% so với cùng kỳ":null,num(ns.iip)?"chỉ số sản xuất công nghiệp +"+nf(ns.iip,1)+"%":null].filter(Boolean);
+      if(parts.length){ const s=`Cục Thống kê (${dd}/${mm}): `+parts.join(", ")+"."; D.push([`<a href="${esc(ns.url)}" style="color:#0b5394;text-decoration:none">Cục Thống kê</a> (${dd}/${mm}): `+esc(parts.join(", "))+".",s]); } } }
+  ul(D);
+  if(news&&news.dom&&news.dom.length){ H.push(`<div style="color:#555;margin:2px 0">Tin trong nước đáng chú ý:</div>`); T.push("Tin trong nước đáng chú ý:"); ul(news.dom.map(lk)); }
+  if(news&&news.fail&&news.fail.length) notes.push("không đọc được tin "+news.fail.map(k=>k==="intl"?"quốc tế":"trong nước").join(", "));
+
+  /* 2. nhận định thị trường */
+  sec("2. Nhận định thị trường");
+  const path=up&&lo<c0*(1-.004)?`, có lúc lùi về ${nf(lo)} điểm trước khi đảo chiều tăng`:!up&&hi>c0*(1+.004)?`, có lúc lên ${nf(hi)} điểm nhưng không giữ được đà tăng`:`, dao động trong biên ${nf(lo)}–${nf(hi)} điểm`;
+  const h=fl.HOSE, brd=h.u>h.d*1.5?"độ rộng nghiêng hẳn về bên mua":h.d>h.u*1.5?"độ rộng nghiêng hẳn về bên bán":"độ rộng cân bằng";
+  let s1=`VN-Index phiên ${dm(last)} đóng cửa tại ${nf(c)} điểm, ${ch>=0?"tăng":"giảm"} ${nf(Math.abs(ch))} điểm (${pct(r,2)})${path}. Trên HOSE có ${h.u} mã tăng (${h.ce} mã trần) và ${h.d} mã giảm (${h.fo} mã sàn), ${brd}.`;
+  para(esc(s1),s1);
+  const lead2=lead&&(up?lead.up:lead.dn), s2=[];
+  if(lead2&&lead2.length) s2.push(`${lead2.slice(0,4).map(x=>x.c).join(", ")} ${up?"dẫn dắt đà tăng":"gây áp lực lớn nhất"} (ước tính ${lead2.slice(0,4).map(x=>(x.pt>0?"+":"")+nf(x.pt,1)).join(", ")} điểm).`);
+  if(secL&&secL.length>=6) s2.push(`Ngành tăng mạnh nhất: ${secL.slice(0,3).map(x=>x.n+" "+pct(x.r)).join(", ")}; yếu nhất: ${secL.slice(-3).reverse().map(x=>x.n+" "+pct(x.r)).join(", ")}.`);
+  if(fo){ const sf=`Khối ngoại ${fo.hose>=0?"mua":"bán"} ròng khoảng ${ty(Math.abs(fo.hose))} đồng trên HOSE`+((fo.hose>=0?fo.top:fo.bot).length?`, tập trung vào ${(fo.hose>=0?fo.top:fo.bot).slice(0,4).map(x=>x.code).join(", ")}`:"")+"."; s2.push(sf); }
+  if(s2.length){ const t=s2.join(" "); para(esc(t),t); }
+  if(lh.v){ let t=`Về thanh khoản: giá trị khớp lệnh trên HOSE đạt khoảng ${ty(lh.v)} đồng`+(ld!=null?`, ${ld>=0?"tăng":"giảm"} ${pct(Math.abs(ld),0).replace("+","")} so với phiên trước`:"")+(lr!=null?` và ${lr>=1?"cao":"thấp"} hơn ${pct(Math.abs(lr-1),0).replace("+","")} so với bình quân 20 phiên`:"")+".";
+    if(big&&up&&lr<1.1) t+=" Chỉ số tăng mạnh nhưng thanh khoản chỉ quanh mức bình quân, cho thấy dòng tiền lớn chưa thực sự nhập cuộc.";
+    else if(big&&up&&lr>=1.2) t+=" Đà tăng đi kèm thanh khoản cao hơn bình quân, dòng tiền xác nhận xu hướng.";
+    else if(big&&!up&&lr>=1.2) t+=" Giảm mạnh kèm thanh khoản cao cho thấy áp lực bán chủ động lớn.";
+    else if(big&&!up&&lr<.9) t+=" Chỉ số giảm nhưng thanh khoản thấp, lực bán chưa lan rộng.";
+    H.push(`<p style="margin:6px 0;line-height:1.5"><b>Về thanh khoản:</b> ${esc(t.replace(/^Về thanh khoản: /,""))}</p>`); T.push(t); }
+  if(ma20&&ma50){ const pos=(x,nm)=>`${c>=x?"trên":"dưới"} ${nm} (${nf(x)})`;
+    const t=`Về kỹ thuật: VN-Index đang ${pos(ma20,"MA20")} và ${pos(ma50,"MA50")}. Vùng hỗ trợ gần là đáy 20 phiên quanh ${nf(lo20)} điểm, kháng cự là đỉnh 20 phiên quanh ${nf(hi20)} điểm.`;
+    H.push(`<p style="margin:6px 0;line-height:1.5"><b>Về kỹ thuật:</b> ${esc(t.replace(/^Về kỹ thuật: /,""))}</p>`); T.push(t); }
+
+  /* 3. hôm nay */
+  const E=[]; if(exp===today) E.push("Ngày đáo hạn hợp đồng tương lai chỉ số VN30 tháng này.");
+  if(ev&&ev.length) for(const x of ev) E.push(x.c+(x.w?" (đang theo dõi)":"")+": "+x.t);
+  if(E.length){ sec("3. Sự kiện hôm nay"); ul(E.map(s=>[esc(s),s])); }
+  if(mine&&mine.length){ const mv=mine.filter(x=>Math.abs(x.r)>=.03||x.held).slice(0,8);
+    if(mv.length){ sec((E.length?"4":"3")+". Danh mục theo dõi"); ul(mv.map(x=>{ const s=`${x.c}${x.held?" (đang nắm giữ)":""}: ${nf(x.px)} (${pct(x.r)} phiên ${dm(last)})`+(x.ma?`, ${x.px>=x.ma?"trên":"dưới"} MA50`:"")+(x.pl!=null?`, lãi/lỗ ${pct(x.pl)}`:"")+"."; return [esc(s),s]; })); } }
+
+  H.push(`<p style="font-size:12px;color:#777;margin-top:14px">Nhận định được tạo tự động theo quy tắc từ số liệu (giá, thanh khoản khớp lệnh, khối ngoại); đóng góp điểm là ước tính theo vốn hóa. Tin tức lấy từ RSS CafeF và chọn theo từ khóa. Thông tin tham khảo, không phải khuyến nghị đầu tư.${notes.length?" Ghi chú: "+esc(notes.join("; "))+".":""}</p>`);
+  T.push("\nNhận định tạo tự động theo quy tắc; thông tin tham khảo, không phải khuyến nghị đầu tư."+(notes.length?" Ghi chú: "+notes.join("; ")+".":""));
+  return {html:`<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:720px">${H.join("")}</div>`,text:T.join("\n").trim()+"\n",title,head:title,last};
+}
+
+module.exports={build,expiry,HOLIDAYS,isTradingDay,headlines};

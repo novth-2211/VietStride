@@ -168,17 +168,21 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
 
   /* ---------- lọc trùng, phân cấp, gửi ---------- */
   const fresh=out.filter(a=>!st.sent[a.key]);
-  const inBrief=weekday&&hm>=7*60+45&&hm<9*60&&!day.brief;   // giờ bản tin: chỉ mục Khẩn gửi riêng, còn lại gộp vào bản tin
+  const trading=weekday&&MB.isTradingDay(today);                 // ngày nghỉ lễ của sở: không gửi bản tin, tổng kết
+  const inMorning=trading&&hm>=8*60&&hm<10*60&&!day.morning;     // bản tin sáng: gửi lần chạy đầu tiên từ 8:00
+  const inBrief=trading&&hm>=7*60+45&&hm<9*60&&!day.brief;   // giờ bản tin: chỉ mục Khẩn gửi riêng, còn lại gộp vào bản tin
   const now=fresh.filter(a=>a.tier===1||(a.tier===2&&!inBrief&&day.n<MAX_DAY)).sort((a,b)=>a.tier-b.tier), later=fresh.filter(a=>!now.includes(a));
   for(const a of later) if(!st.queue.some(q=>q.key===a.key)) st.queue.push(a);
   const mails=[];
   if(now.length) mails.push({subject:"["+TIER[Math.min(...now.map(a=>a.tier))]+"] VietStride: "+[...new Set(now.map(a=>a.code))].slice(0,6).join(", ")+" · "+now[0].kind,items:now,count:true});
   /* chạy tay với lựa chọn gửi thử: gửi bản tin đầu ngày (pre) hoặc tổng kết (post) ngay, không đánh dấu đã gửi, không xóa hàng chờ */
   const TEST=process.env.TEST_KIND;
+  if(TEST==="morning"){ mails.length=0; mails.push({subject:"[Thử] VietStride: bản tin sáng "+today.split("-").reverse().join("/"),items:[],morning:true,test:true}); }
   if(TEST==="pre"||TEST==="post"){ mails.length=0; mails.push({subject:"[Thử] VietStride: "+(TEST==="pre"?"bản tin trước giờ mở cửa ":"tổng kết thị trường ")+today.split("-").reverse().join("/"),
     items:TEST==="pre"?brief():st.queue.concat(fresh).slice(0,40),brief:TEST==="pre",digest:TEST==="post",test:true}); }
-  if(inBrief){ mails.push({subject:"VietStride: bản tin trước giờ mở cửa "+today.split("-").reverse().join("/"),items:brief(),brief:true}); }
-  if(weekday&&!day.digest&&(postReady||hm>=18*60)){   // dữ liệu cuối ngày trễ thì vẫn gửi tổng kết lúc 18:00
+  if(inBrief&&!TEST){ mails.push({subject:"VietStride: bản tin trước giờ mở cửa "+today.split("-").reverse().join("/"),items:brief(),brief:true}); }
+  if(inMorning&&!TEST) mails.push({subject:"VietStride: bản tin sáng "+today.split("-").reverse().join("/"),items:[],morning:true});
+  if(trading&&!TEST&&!day.digest&&(postReady||hm>=18*60)){   // dữ liệu cuối ngày trễ thì vẫn gửi tổng kết lúc 18:00
     const q=st.queue.slice().sort((a,b)=>a.tier-b.tier).slice(0,40);  /* tối đa 40 mục */ mails.push({subject:"VietStride: tổng kết thị trường "+today.split("-").reverse().join("/"),items:q,digest:true}); }
 
   function brief(){
@@ -189,12 +193,13 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
     return L.sort((a,b)=>a.tier-b.tier);
   }
   /* phần tổng hợp thị trường ở đầu bản tin đầu ngày và bản tổng kết (market-brief.js) */
-  for(const m of mails) if(m.brief||m.digest){
-    try{ m.mk=await MB.build({kind:m.brief?"pre":"post",uni,get,SITE,W,hold,today});
+  for(const m of mails) if(m.brief||m.digest||m.morning){
+    try{ m.mk=await MB.build({kind:m.morning?"morning":m.brief?"pre":"post",uni,get,SITE,W,hold,today});
+      if(m.morning){ m.subject=(m.test?"[Thử] ":"")+"Bản tin sáng "+today.split("-").reverse().join("/")+": "+(m.mk.title.charAt(0)+m.mk.title.slice(1).toLowerCase()).replace(/vn-index/ig,"VN-Index"); continue; }
       if(m.mk.head) m.subject+=" · "+(m.brief?"phiên trước ":"")+m.mk.head; }
     catch(e){ console.log("Không tạo được phần tổng hợp thị trường: "+e.message); }
   }
-  const html=m=>{ const rows=m.items.map(a=>`<tr><td style="padding:10px;border-bottom:1px solid #ddd;vertical-align:top">
+  const html=m=>{ if(m.morning) return m.mk?m.mk.html:"<p>Không tạo được bản tin sáng.</p>"; const rows=m.items.map(a=>`<tr><td style="padding:10px;border-bottom:1px solid #ddd;vertical-align:top">
       <div style="font-size:12px;color:${a.tier===1?"#c62828":a.tier===2?"#e65100":"#555"}"><b>${TIER[a.tier]}</b> · ${esc(a.kind)} · phát hiện ${esc(a.at)}</div>
       <div style="font-size:15px;margin:4px 0"><b>${esc(a.code)}</b> · ${esc(a.title)}</div>
       <div><b>Lý do:</b> ${esc(a.reason)}</div><div><b>Độ tin cậy:</b> ${esc(a.conf)}</div>${a.risk?`<div><b>Rủi ro:</b> ${esc(a.risk)}</div>`:""}
@@ -203,7 +208,7 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
       ${m.brief||m.digest?`<div style="font-size:13px;font-weight:bold;color:#0b5394;margin:14px 0 4px;text-transform:uppercase">Tín hiệu và tin đáng chú ý (${m.items.length} mục)</div>`:""}
       <table style="border-collapse:collapse;width:100%">${rows||'<tr><td>Không có mục nào.</td></tr>'}</table>
       <p style="font-size:12px;color:#777">Điểm tín hiệu là độ mạnh theo quy tắc, không phải xác suất. Đây là thông tin tham khảo, không phải khuyến nghị đầu tư. Email do VietStride gửi tự động.</p></div>`; };
-  const text=m=>(m.mk?m.mk.text+"\n== Tín hiệu và tin đáng chú ý ("+m.items.length+" mục) ==\n":"")+(m.items.map(a=>`[${TIER[a.tier]}] ${a.code} · ${a.title}\nPhát hiện: ${a.at}\nLý do: ${a.reason}\nĐộ tin cậy: ${a.conf}\n${a.risk?"Rủi ro: "+a.risk+"\n":""}Nguồn: ${a.source}${a.url?" "+a.url:""}\nChi tiết: ${a.site||link(a.code)}\n`).join("\n")||"Không có mục nào.");
+  const text=m=>m.morning?(m.mk?m.mk.text:"Không tạo được bản tin sáng."):(m.mk?m.mk.text+"\n== Tín hiệu và tin đáng chú ý ("+m.items.length+" mục) ==\n":"")+(m.items.map(a=>`[${TIER[a.tier]}] ${a.code} · ${a.title}\nPhát hiện: ${a.at}\nLý do: ${a.reason}\nĐộ tin cậy: ${a.conf}\n${a.risk?"Rủi ro: "+a.risk+"\n":""}Nguồn: ${a.source}${a.url?" "+a.url:""}\nChi tiết: ${a.site||link(a.code)}\n`).join("\n")||"Không có mục nào.");
 
   console.log(`${stamp}: ${out.length} cảnh báo, ${fresh.length} mới, gửi ngay ${now.length}, dồn vào tổng kết ${later.length}; ${mails.length} email`);
   if(DRY){ for(const m of mails){ console.log("=== "+m.subject+"\n"+text(m)); } return; }
@@ -214,11 +219,11 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
       await tx.sendMail({from:'"VietStride" <'+process.env.SMTP_USER+">",to:process.env.ALERT_TO||process.env.SMTP_USER,subject:m.subject,text:text(m),html:html(m)});
       if(m.test){ console.log("Đã gửi thử: "+m.subject); continue; }
       for(const a of m.items) if(a.key) st.sent[a.key]=today;
-      if(m.count) day.n++; if(m.brief){ day.brief=1; st.queue=st.queue.filter(q=>!m.items.some(a=>a.key===q.key)); } if(m.digest){ day.digest=1; st.queue=[]; }
+      if(m.count) day.n++; if(m.brief){ day.brief=1; st.queue=st.queue.filter(q=>!m.items.some(a=>a.key===q.key)); } if(m.digest){ day.digest=1; st.queue=[]; } if(m.morning) day.morning=1;
       console.log("Đã gửi: "+m.subject);
     }
   }
-  if(TEST==="pre"||TEST==="post"){ console.log("Gửi thử: không lưu trạng thái."); return; }
+  if(TEST){ console.log("Gửi thử: không lưu trạng thái."); return; }
   const r=await fetch(SITE+"/api/alert",{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({state:st})});
   if(!r.ok) throw new Error("Không lưu được trạng thái cảnh báo: "+r.status);
 })().catch(e=>{ console.error(e); process.exit(1); });
