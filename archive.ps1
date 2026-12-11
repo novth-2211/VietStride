@@ -16,7 +16,7 @@
 #   a/rev/<năm>.json         : các lần nguồn sửa số liệu đã lưu [thời điểm phát hiện, loại, mã, trường, ngày dữ liệu, cũ, mới]
 # Thời điểm ghi theo giờ UTC dạng "yyyy-MM-dd HH:mmZ". Không tự tạo số liệu: nguồn không có thì để trống.
 # Thử trên máy với vài mã: $env:SITE_URL="http://localhost:8766"; ./archive.ps1 -Codes HPG,FPT,VCB
-param([string]$Codes = "")
+param([string]$Codes = "", [switch]$CopyOnly)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
 $IC = [Globalization.CultureInfo]::InvariantCulture
@@ -141,6 +141,13 @@ if ($MAN.files) {
   $got = $null
   Log "Đã chép lại $($names.Count) tệp của kho (dữ liệu đến $($MAN.lastDate))"
 } else { Log "Trang chưa có kho: nạp lùi toàn bộ" }
+# Lần xuất bản chỉ đổi mã nguồn: giữ nguyên kho của trang (kể cả manifest), không tải thêm từ nguồn
+if ($CopyOnly) {
+  if (-not $mt) { throw "Trang chưa có kho, không thể chỉ chép lại" }
+  [IO.File]::WriteAllText((Join-Path $outDir "manifest.json"), $mt, $enc)
+  Log "Chỉ chép lại kho, không cập nhật"
+  exit 0
+}
 $status = [ordered]@{}
 $bf = [ordered]@{}; if ($MAN.backfill) { foreach ($k in $MAN.backfill.Keys) { $bf[$k] = Str $MAN.backfill[$k] } }
 $REV = New-Object System.Collections.Generic.List[object]

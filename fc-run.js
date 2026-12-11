@@ -17,7 +17,8 @@ const F=require("./fc-parse.js"), S=require("./fc-src.js");
 const A=path.join(__dirname,"data","a");
 const rd=p=>{ const f=path.join(A,p); return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,"utf8")):null; };
 const wr=(p,o)=>{ const f=path.join(A,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); return fs.statSync(f).size; };
-const MAX=+(process.argv[2]||120), BUDGET=11*60e3, t0=Date.now();
+// BUDGET: số phút tối đa cho mỗi lần chạy (biến FC_BUDGET_MIN, mặc định 11). Báo cáo mới xử lý trước, kho cũ đọc dần.
+const MAX=+(process.argv[2]||120), BUDGET=(+process.env.FC_BUDGET_MIN||11)*60e3, t0=Date.now();
 const at=new Date().toISOString().slice(0,16).replace("T"," ")+"Z";
 const VND="https://api-finfo.vndirect.com.vn/v4";
 const HDR={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"};

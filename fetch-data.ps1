@@ -5,7 +5,9 @@
 #   data/fq.json   : 20 quý chỉ số tài chính (ROE, biên lợi nhuận, tăng trưởng, nợ…) và P/E, P/B cuối tháng 5 năm
 #   data/recs.json : khuyến nghị và giá mục tiêu của các công ty chứng khoán 12 tháng gần nhất
 #   data/macro.json: vĩ mô và dữ liệu dẫn dắt ngành (hàng hóa, tỷ giá, Fed, IMF, World Bank, Cục Thống kê, NHNN)
-# Chạy riêng một phần để thử: ./fetch-data.ps1 -Only macro   (macro | recs | fq)
+# Chạy riêng một phần để thử: ./fetch-data.ps1 -Only macro   (prices | macro | recs | fq)
+# Mặc định cập nhật tăng dần từ dữ liệu đã xuất bản trên trang; đặt FULL_REFRESH=1 để tải lại toàn bộ.
+# ./fetch-data.ps1 -Only copy : chỉ chép lại dữ liệu đang có trên trang (lần xuất bản chỉ đổi mã nguồn).
 param([string]$Only = "")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
@@ -15,10 +17,15 @@ $http = New-Object System.Net.Http.HttpClient
 $http.Timeout = [TimeSpan]::FromSeconds(90)
 $UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 $http.DefaultRequestHeaders.UserAgent.ParseAdd($UA)
+# Nguồn hay chặn máy chủ GitHub (FRED, IMF, NHNN): chờ tối đa 15 giây thay vì 90 giây
+$httpFast = New-Object System.Net.Http.HttpClient
+$httpFast.Timeout = [TimeSpan]::FromSeconds(15)
+$httpFast.DefaultRequestHeaders.UserAgent.ParseAdd($UA)
 # .NET đôi khi không kết nối được một số máy chủ (FRED); khi đó thử lại bằng curl
-function Get-Text($url) {
-  try { ($http.GetStringAsync($url)).GetAwaiter().GetResult() }
-  catch { $exe = if ($env:OS -eq "Windows_NT") { "curl.exe" } else { "curl" }; $t = & $exe -s -f -L -m 60 -A $UA $url; if ($LASTEXITCODE -ne 0 -or -not $t) { throw }; $t -join "`n" }
+function Get-Text($url, [switch]$Fast) {
+  $cl = if ($Fast) { $httpFast } else { $http }; $sec = if ($Fast) { 15 } else { 60 }
+  try { ($cl.GetStringAsync($url)).GetAwaiter().GetResult() }
+  catch { $exe = if ($env:OS -eq "Windows_NT") { "curl.exe" } else { "curl" }; $t = & $exe -s -f -L -m $sec -A $UA $url; if ($LASTEXITCODE -ne 0 -or -not $t) { throw }; $t -join "`n" }
 }
 function Get-Json($url) { Get-Text $url | ConvertFrom-Json }
 function R2($x) { if ($null -eq $x) { return $null }; [math]::Round([double]$x, 2) }
@@ -39,6 +46,25 @@ function Get-Many($urls, $par = 8) {
 
 $outDir = Join-Path $PSScriptRoot "data"
 New-Item -ItemType Directory -Force $outDir | Out-Null
+# Dữ liệu của lần xuất bản trước (tệp công khai trên trang), dùng để cập nhật tăng dần
+$site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietstride.pages.dev" }
+$bust = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+function SiteUrl($name) { "$site/data/$($name)?r=$bust" }
+function Get-SiteJson($name) { $t = Get-Text (SiteUrl $name); if (-not $t.TrimStart().StartsWith("{")) { throw "Trang chưa có $name" }; $t | ConvertFrom-Json }
+
+# Chỉ đổi mã nguồn (không đổi bước lấy dữ liệu): chép lại nguyên dữ liệu đang chạy trên trang, không tải từ nguồn
+if ($Only -eq "copy") {
+  $uo = Get-SiteJson "universe.json"
+  $names = @("universe.json", "w5.json", "fq.json", "recs.json", "macro.json") + @($uo.shards | % { "h-$_.json" })
+  $res = Get-Many @($names | % { SiteUrl $_ }) 8
+  foreach ($nm in $names) {
+    $t = $res[(SiteUrl $nm)]
+    if (-not $t -or -not $t.TrimStart().StartsWith("{")) { throw "Không chép được $nm từ trang" }
+    [IO.File]::WriteAllText((Join-Path $outDir $nm), $t, $enc)
+  }
+  "Chép lại $($names.Count) tệp dữ liệu từ trang, phiên cuối $(IsoOf $uo.dates[-1]), cập nhật lúc $($uo.updated)"
+  exit 0
+}
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $to = $now + 86400; $from = $now - [long](86400 * 366 * $YEARS + 86400 * 20)
 $VN = "https://api-finfo.vndirect.com.vn/v4"
@@ -79,33 +105,97 @@ $mIdx = @($mIdx | Select-Object -Last 60)
 $monthDates = @($mIdx | % { IsoOf $D5[$_] })
 
 if (-not $Only -or $Only -eq "prices") {
-# 3. Lịch sử từng mã 5 năm (song song 16 yêu cầu một lúc)
+# 3. Lịch sử giá từng mã. Mặc định cập nhật tăng dần: lấy lịch sử đã xuất bản trên trang, mỗi mã chỉ tải khoảng 10 phiên
+#    gần nhất rồi ghép vào. Tải lại đủ 5 năm khi: mã mới; nguồn điều chỉnh giá quá khứ (giá các phiên chồng lấn lệch nhau);
+#    trang chưa có dữ liệu hoặc dữ liệu trên trang cũ quá 40 phiên; hoặc đặt biến FULL_REFRESH=1.
 $hist = @{}; $week = [ordered]@{}
-for ($b = 0; $b -lt $codes.Count; $b += 16) {
-  $batch = $codes[$b..([Math]::Min($b + 15, $codes.Count - 1))]
-  $tasks = @{}
-  foreach ($c in $batch) { $tasks[$c] = $http.GetStringAsync("https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$c&from=$from&to=$to") }
-  foreach ($c in $batch) {
-    try { $j = $tasks[$c].GetAwaiter().GetResult() | ConvertFrom-Json } catch { continue }
-    if (-not $j.t -or $j.t.Count -eq 0) { continue }
-    $n = $N5
-    $o = New-Object object[] $n; $h = New-Object object[] $n; $l = New-Object object[] $n; $cl = New-Object object[] $n; $v = New-Object object[] $n
-    for ($q = 0; $q -lt $j.t.Count; $q++) {
-      $p = $pos[[long]$j.t[$q]]; if ($null -eq $p) { continue }
-      $o[$p] = R2 $j.o[$q]; $h[$p] = R2 $j.h[$q]; $l[$p] = R2 $j.l[$q]; $cl[$p] = R2 $j.c[$q]; $v[$p] = [long]$j.v[$q]
-    }
-    $s = 0; while ($s -lt $n -and $null -eq $cl[$s]) { $s++ }
-    if ($s -ge $n) { continue }
-    for ($p = $s + 1; $p -lt $n; $p++) { if ($null -eq $cl[$p]) { $x = $cl[$p-1]; $o[$p] = $x; $h[$p] = $x; $l[$p] = $x; $cl[$p] = $x; $v[$p] = 0 } }
-    $week[$c] = @($wIdx | % { if ($_ -ge $s) { $cl[$_] } else { $null } })
-    if ($s -lt $k0) { $s = $k0 }
-    if ($s -le $n - 1) {
-      $hist[$c] = [ordered]@{ s = $s - $k0; o = @($o[$s..($n-1)]); h = @($h[$s..($n-1)]); l = @($l[$s..($n-1)]); c = @($cl[$s..($n-1)]); v = @($v[$s..($n-1)]) }
+function Add-Full($c, $j) {
+  if (-not $j.t -or $j.t.Count -eq 0) { return }
+  $n = $N5
+  $o = New-Object object[] $n; $h = New-Object object[] $n; $l = New-Object object[] $n; $cl = New-Object object[] $n; $v = New-Object object[] $n
+  for ($q = 0; $q -lt $j.t.Count; $q++) {
+    $p = $pos[[long]$j.t[$q]]; if ($null -eq $p) { continue }
+    $o[$p] = R2 $j.o[$q]; $h[$p] = R2 $j.h[$q]; $l[$p] = R2 $j.l[$q]; $cl[$p] = R2 $j.c[$q]; $v[$p] = [long]$j.v[$q]
+  }
+  $s = 0; while ($s -lt $n -and $null -eq $cl[$s]) { $s++ }
+  if ($s -ge $n) { return }
+  for ($p = $s + 1; $p -lt $n; $p++) { if ($null -eq $cl[$p]) { $x = $cl[$p-1]; $o[$p] = $x; $h[$p] = $x; $l[$p] = $x; $cl[$p] = $x; $v[$p] = 0 } }
+  $week[$c] = @($wIdx | % { if ($_ -ge $s) { $cl[$_] } else { $null } })
+  if ($s -lt $k0) { $s = $k0 }
+  if ($s -le $n - 1) {
+    $hist[$c] = [ordered]@{ s = $s - $k0; o = @($o[$s..($n-1)]); h = @($h[$s..($n-1)]); l = @($l[$s..($n-1)]); c = @($cl[$s..($n-1)]); v = @($v[$s..($n-1)]) }
+  }
+}
+# 3a. Dữ liệu giá đã xuất bản
+$old = $null; $ws = -1
+if ($env:FULL_REFRESH -ne '1') {
+  try {
+    $ou = Get-SiteJson "universe.json"; $ow = Get-SiteJson "w5.json"
+    $hn = @($ou.shards | % { "h-$_.json" }); $res = Get-Many @($hn | % { SiteUrl $_ }) 8
+    $oh = @{}
+    foreach ($nm in $hn) { $t = $res[(SiteUrl $nm)]; if (-not $t) { throw "Không đọc được $nm" }; foreach ($pp in ($t | ConvertFrom-Json).PSObject.Properties) { $oh[$pp.Name] = $pp.Value } }
+    $wc = @{}; foreach ($pp in $ow.c.PSObject.Properties) { $wc[$pp.Name] = $pp.Value }
+    $old = @{ D = @($ou.dates | % { [long]$_ }); h = $oh; wt = @($ow.t | % { [long]$_ }); wc = $wc }
+    $res = $null
+    $iL = $pos[$old.D[-1]]
+    if ($null -ne $iL -and $iL -ge $N5 - 40) { $ws = [Math]::Max(0, [Math]::Min($N5 - 10, $iL - 3)) }
+    else { "Dữ liệu giá trên trang cũ quá 40 phiên hoặc lệch lịch phiên: tải lại đủ 5 năm" }
+  } catch { "Không dùng được dữ liệu giá trên trang ($($_.Exception.Message)): tải lại đủ 5 năm"; $old = $null; $ws = -1 }
+}
+# 3b. Cập nhật tăng dần (song song 24 yêu cầu một lúc)
+$full = New-Object System.Collections.Generic.List[string]
+$nInc = 0; $nAdj = 0
+if ($ws -ge 0) {
+  $wFrom = $D5[$ws] - 1; $wStart = $D5[$ws]
+  $oPrev = if ($old.D.Count -gt 1) { $old.D[-2] } else { 0 }   # phiên cuối trên trang có thể là phiên đang giao dịch: không dùng để so
+  for ($b = 0; $b -lt $codes.Count; $b += 24) {
+    $batch = $codes[$b..([Math]::Min($b + 23, $codes.Count - 1))]
+    $tasks = @{}
+    foreach ($c in $batch) { if ($old.h[$c] -and $old.wc[$c]) { $tasks[$c] = $http.GetStringAsync("https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$c&from=$wFrom&to=$to") } }
+    foreach ($c in $batch) {
+      if (-not $tasks[$c]) { $full.Add($c); continue }
+      try { $j = $tasks[$c].GetAwaiter().GetResult() | ConvertFrom-Json } catch { $full.Add($c); continue }
+      # lịch sử cũ theo ngày: ngày → [o, h, l, c, v]
+      $oc = $old.h[$c]; $s0 = [int]$oc.s; $m = @{}
+      for ($q = 0; $q -lt $oc.c.Count; $q++) { $m[$old.D[$s0 + $q]] = @($oc.o[$q], $oc.h[$q], $oc.l[$q], $oc.c[$q], $oc.v[$q]) }
+      $nb = @{}
+      if ($j.t) { for ($q = 0; $q -lt $j.t.Count; $q++) { $nb[[long]$j.t[$q]] = @((R2 $j.o[$q]), (R2 $j.h[$q]), (R2 $j.l[$q]), (R2 $j.c[$q]), [long]$j.v[$q]) } }
+      $bad = $false
+      for ($p = $ws; $p -lt $N5; $p++) {
+        $dt = $D5[$p]; $nv = $nb[$dt]
+        if ($nv -and $dt -le $oPrev -and $m.ContainsKey($dt) -and $null -ne $m[$dt][3] -and [Math]::Abs([double]$m[$dt][3] - [double]$nv[3]) -gt 0.006) { $bad = $true; break }
+        if ($nv) { $m[$dt] = $nv }
+        elseif ($p -gt 0 -and $m.ContainsKey($D5[$p - 1])) { $x = $m[$D5[$p - 1]][3]; $m[$dt] = @($x, $x, $x, $x, [long]0) }
+        else { [void]$m.Remove($dt) }
+      }
+      if ($bad) { $nAdj++; $full.Add($c); continue }
+      $st = -1; for ($p = $k0; $p -lt $N5; $p++) { if ($m.ContainsKey($D5[$p])) { $st = $p; break } }
+      if ($st -lt 0) { $full.Add($c); continue }
+      $n2 = $N5 - $st
+      $o = New-Object object[] $n2; $h = New-Object object[] $n2; $l = New-Object object[] $n2; $cl = New-Object object[] $n2; $v = New-Object object[] $n2
+      for ($p = $st; $p -lt $N5; $p++) {
+        $r = $m[$D5[$p]]; if (-not $r) { $bad = $true; break }
+        $i = $p - $st; $o[$i] = $r[0]; $h[$i] = $r[1]; $l[$i] = $r[2]; $cl[$i] = $r[3]; $v[$i] = $r[4]
+      }
+      if ($bad) { $full.Add($c); continue }
+      # nến tuần: tuần trước cửa sổ lấy từ w5 cũ, tuần trong cửa sổ lấy giá đóng cửa ngày vừa ghép
+      $owc = $old.wc[$c]; $wm = @{}; for ($q = 0; $q -lt $old.wt.Count; $q++) { $wm[$old.wt[$q]] = $owc[$q] }
+      $week[$c] = @($wIdx | % { $dt = $D5[$_]; if ($dt -ge $wStart) { if ($m.ContainsKey($dt)) { $m[$dt][3] } else { $null } } else { $wm[$dt] } })
+      $e = $n2 - 1   # cắt mảng như nhánh tải đủ để ConvertTo-Json ghi ra mảng thường
+      $hist[$c] = [ordered]@{ s = $st - $k0; o = @($o[0..$e]); h = @($h[0..$e]); l = @($l[0..$e]); c = @($cl[0..$e]); v = @($v[0..$e]) }
+      $nInc++
     }
   }
-  Write-Progress -Activity "Lịch sử giá" -Status "$($b + $batch.Count)/$($codes.Count)" -PercentComplete (100 * ($b + $batch.Count) / $codes.Count)
+} else { foreach ($c in $codes) { $full.Add($c) } }
+# 3c. Tải đủ 5 năm cho các mã còn lại (song song 16 yêu cầu một lúc)
+for ($b = 0; $b -lt $full.Count; $b += 16) {
+  $batch = $full.GetRange($b, [Math]::Min(16, $full.Count - $b))
+  $tasks = @{}
+  foreach ($c in $batch) { $tasks[$c] = $http.GetStringAsync("https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$c&from=$from&to=$to") }
+  foreach ($c in $batch) { try { $j = $tasks[$c].GetAwaiter().GetResult() | ConvertFrom-Json } catch { continue }; Add-Full $c $j }
 }
-"Có lịch sử: $($hist.Count)"
+$old = $null; $oh = $null
+"Có lịch sử: $($hist.Count) (ghép tăng dần $nInc mã, tải đủ 5 năm $($full.Count) mã, trong đó $nAdj mã do nguồn điều chỉnh giá)"
 $wix = [ordered]@{}; foreach ($s in $ix5.Keys) { $cc = $ix5[$s].c; $wix[$s] = @($wIdx | % { R2 $cc[$_] }) }
 Save "w5.json" ([ordered]@{ t = @($wIdx | % { $D5[$_] }); idx = $wix; c = $week }) 4
 
@@ -157,6 +247,30 @@ Save "universe.json" ([ordered]@{ updated = (Get-Date).ToString("yyyy-MM-ddTHH:m
 
 if (-not $Only -or $Only -eq "fq") {
 # 7. 20 quý chỉ số tài chính và P/E, P/B cuối tháng 5 năm (lô 10 mã)
+# Số liệu quý ít đổi (chỉ số quý gần nhất đã lấy riêng ở bước 4): dùng lại bản trên trang nếu chưa sang tháng mới
+# và bản đó mới hơn 7 ngày, hoặc mới hơn 1 ngày trong mùa báo cáo (15/1–30/4, 15/7–31/8, 15/10–15/11).
+$vnD = [DateTime]::UtcNow.AddHours(7); $md = $vnD.Month * 100 + $vnD.Day
+$season = ($md -ge 115 -and $md -le 430) -or ($md -ge 715 -and $md -le 831) -or ($md -ge 1015 -and $md -le 1115)
+$fqKeep = $null
+if ($env:FULL_REFRESH -ne '1') {
+  try {
+    $pf = Get-SiteJson "fq.json"
+    $age = if ($pf.u) { ($vnD.Date - [datetime]::ParseExact([string]$pf.u, "yyyy-MM-dd", $null)).TotalDays } else { 999 }
+    # điểm cuối của m là phiên gần nhất (chưa hết tháng): các tháng đã khép lại phải trùng nhau
+    if ($pf.m -and $pf.m.Count -eq $monthDates.Count -and $pf.m[-2] -eq $monthDates[-2] -and $age -lt $(if ($season) { 1 } else { 7 })) { $fqKeep = $pf }
+  } catch { }
+}
+if ($fqKeep) {
+  # chỉ cập nhật P/E, P/B của phiên gần nhất
+  $last = $monthDates[-1]; $cur = @{}
+  $urls = @(); for ($b = 0; $b -lt $codes.Count; $b += 40) { $urls += "$VN/ratios?q=code:$((($codes[$b..([Math]::Min($b + 39, $codes.Count - 1))]) -join ','))~itemCode:51006,51012~reportDate:$last&size=5000&fields=code,itemCode,value" }
+  $res = Get-Many $urls 6
+  foreach ($u in $urls) { if ($res[$u]) { foreach ($row in ($res[$u] | ConvertFrom-Json).data) { if ($null -ne $row.value) { $cur["$($row.code)|$(if ([string]$row.itemCode -eq '51006') { 'pe' } else { 'pb' })"] = G4 $row.value } } } }
+  foreach ($pp in $fqKeep.s.PSObject.Properties) { foreach ($k in @("pe", "pb")) { $a = $pp.Value.$k; if ($a) { $a[$a.Count - 1] = $cur["$($pp.Name)|$k"] } } }
+  $fqKeep.m[$fqKeep.m.Count - 1] = $last
+  Save "fq.json" $fqKeep 4
+  "Lịch sử chỉ số: dùng lại bản ngày $($fqKeep.u) ($(@($fqKeep.s.PSObject.Properties).Count) mã), lần tải lại tiếp theo khi bản này cũ $(if ($season) { '1 ngày' } else { '7 ngày' }) hoặc sang tháng mới"
+} else {
 $qmap = [ordered]@{ "52002"="roe"; "52001"="roa"; "52015"="np"; "52016"="rev"; "52005"="npg"; "53030"="rg"; "53006"="gm"; "52021"="nm"; "53007"="eps"; "54018"="de"; "57050"="nim"; "57016"="npl" }
 $qFrom = (Get-Date).AddMonths(-63).ToString("yyyy-MM-dd")
 $fq = @{}; $qDates = @{}
@@ -191,8 +305,9 @@ foreach ($c in ($fq.Keys | Sort-Object)) {
   foreach ($k in $mmap.Values) { $a = @($monthDates | % { $h["$k|$_"] }); if (@($a | ? { $null -ne $_ }).Count) { $o[$k] = $a } }
   if ($o.Count) { $fqOut[$c] = $o }
 }
-Save "fq.json" ([ordered]@{ q = $qd; m = $monthDates; s = $fqOut }) 4
+Save "fq.json" ([ordered]@{ u = $vnD.ToString("yyyy-MM-dd"); q = $qd; m = $monthDates; s = $fqOut }) 4
 "Lịch sử chỉ số: $($fqOut.Count) mã, $($qd.Count) quý, $($monthDates.Count) tháng"
+}
 }
 
 if (-not $Only -or $Only -eq "recs") {
@@ -234,7 +349,8 @@ try {
 try {
   $fred = [ordered]@{}
   foreach ($id in @("DFF","DGS2","DGS10","DTWEXBGS")) {
-    try { $lines = (Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=$since&fq=Weekly%2C%20Ending%20Friday&fam=avg") -split "`n" | Select-Object -Skip 1 } catch { continue }
+    # FRED chặn cả máy chủ: một chuỗi lỗi thì bỏ các chuỗi còn lại, chuyển ngay sang nguồn thay thế
+    try { $lines = (Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=$since&fq=Weekly%2C%20Ending%20Friday&fam=avg" -Fast) -split "`n" | Select-Object -Skip 1 } catch { break }
     $pairs = @(); foreach ($ln in $lines) { $p = $ln.Trim() -split ','; if ($p.Count -eq 2 -and $p[1] -ne '.' -and $p[1] -ne '') { $pairs += ,@($p[0], (G4 ([double]::Parse($p[1], [Globalization.CultureInfo]::InvariantCulture)))) } }
     if ($pairs.Count) { $fred[$id] = $pairs }
   }
@@ -263,7 +379,7 @@ try {
 try {
   $imf = [ordered]@{}; $y0 = (Get-Date).Year - 4; $per = (($y0)..((Get-Date).Year + 2)) -join ','
   foreach ($id in @("NGDP_RPCH","PCPIPCH","BCA_NGDPD","GGXWDG_NGDP")) {
-    $j = Get-Json "https://www.imf.org/external/datamapper/api/v1/$id/VNM?periods=$per"
+    $j = Get-Text "https://www.imf.org/external/datamapper/api/v1/$id/VNM?periods=$per" -Fast | ConvertFrom-Json
     $v = $j.values.$id.VNM; if ($v) { $o = [ordered]@{}; foreach ($p in $v.PSObject.Properties) { $o[$p.Name] = G4 $p.Value }; $imf[$id] = $o }
   }
   $macro.imf = $imf; $macro.src.imf = "ok " + $imf.Count
@@ -312,7 +428,7 @@ try {
 } catch { $macro.src.nso = "lỗi: " + $_.Exception.Message }
 # 9e. Ngân hàng Nhà nước: tăng trưởng tín dụng (so với cuối năm trước) và lãi suất liên ngân hàng
 try {
-  $h = Get-Text "https://sbv.gov.vn/vi/du-no-tin-dung-doi-voi-nen-kt-dttktt"
+  $h = Get-Text "https://sbv.gov.vn/vi/du-no-tin-dung-doi-voi-nen-kt-dttktt" -Fast
   $lab = [regex]::Match($h, "const labels\s*=\s*\[([^\]]*)\]"); $tot = [regex]::Match($h, "const tongCong\s*=\s*\[([^\]]*)\]")
   if ($lab.Success -and $tot.Success) {
     $L = @($lab.Groups[1].Value -split ',' | % { $_.Trim().Trim('"') }); $V = @($tot.Groups[1].Value -split ',' | % { [double]::Parse($_.Trim(), [Globalization.CultureInfo]::InvariantCulture) })
@@ -321,7 +437,7 @@ try {
   $macro.src.sbvCredit = if ($macro.credit) { "ok" } else { "không đọc được bảng" }
 } catch { $macro.src.sbvCredit = "lỗi: " + $_.Exception.Message }
 try {
-  $t = Plain (Get-Text "https://dttktt.sbv.gov.vn/webcenter/portal/vi/menu/rm/ls/lsttlnh")
+  $t = Plain (Get-Text "https://dttktt.sbv.gov.vn/webcenter/portal/vi/menu/rm/ls/lsttlnh" -Fast)
   $ib = [ordered]@{}
   foreach ($k in @("Qua đêm","1 Tuần","1 Tháng","3 Tháng")) { $m = [regex]::Match($t, [regex]::Escape($k) + "\s+([0-9]+,[0-9]+)"); if ($m.Success) { $ib[$k] = [double]$m.Groups[1].Value.Replace(",", ".") } }
   $m = [regex]::Match($t, "Ngày áp dụng:?\s*([0-9]{2}/[0-9]{2}/[0-9]{4})"); if ($m.Success) { $ib.d = $m.Groups[1].Value }
@@ -329,8 +445,7 @@ try {
   $macro.src.sbvRate = if ($ib.Count) { "ok" } else { "không đọc được bảng" }
 } catch { $macro.src.sbvRate = "lỗi: " + $_.Exception.Message }
 # Nguồn nào lỗi lần này thì giữ số liệu của lần cập nhật trước (đọc từ trang đã xuất bản)
-$site = if ($env:SITE_URL) { $env:SITE_URL } else { "https://vietstride.pages.dev" }
-try { $prev = Get-Json "$site/data/macro.json" } catch { $prev = $null }
+try { $prev = Get-SiteJson "macro.json" } catch { $prev = $null }
 if ($prev) {
   $keep = [ordered]@{ vnd = @("com"); fred = @("fred", "fsrc"); imf = @("imf"); wb = @("wb"); nso = @("nso", "nsoIip"); sbvCredit = @("credit"); sbvRate = @("interbank") }
   foreach ($k in @($keep.Keys)) {

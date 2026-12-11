@@ -1,5 +1,6 @@
 # Tải dữ liệu thị trường mới và xuất bản trang lên Cloudflare Pages (được bảo vệ bằng Cloudflare Access).
-# Chạy mỗi khi đẩy code lên nhánh main, mỗi ngày giao dịch lúc 15:30 giờ Việt Nam (thử lại 16:30 nếu nguồn chưa có phiên hôm nay), hoặc bấm tay trong tab Actions.
+# Chạy mỗi khi đẩy code lên nhánh main, mỗi ngày giao dịch lúc 15:30 giờ Việt Nam (chạy lại 16:30, tự bỏ qua nếu kho trên trang đã có phiên hôm nay), hoặc bấm tay trong tab Actions.
+# Giá và số liệu quý cập nhật tăng dần từ dữ liệu đã xuất bản; lần đẩy code chỉ đổi mã nguồn thì chép nguyên dữ liệu trên trang.
 # Chỉ xuất bản khi dữ liệu qua bước kiểm tra chất lượng (check-data.js); không qua thì trang giữ nguyên bản cũ.
 # Cần 2 secret trong repo: CLOUDFLARE_API_TOKEN (quyền Cloudflare Pages: Edit) và CLOUDFLARE_ACCOUNT_ID.
 name: Cập nhật dữ liệu và xuất bản
@@ -11,6 +12,12 @@ on:
     - cron: "30 8 * * 1-5"   # 08:30 UTC = 15:30 giờ Việt Nam, thứ Hai đến thứ Sáu
     - cron: "30 9 * * 1-5"   # 16:30: chạy lại, phòng khi lần 15:30 gặp dữ liệu chưa cập nhật
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "full = tải dữ liệu mới (tăng dần); refresh = tải lại toàn bộ 5 năm; code = chỉ đổi mã nguồn, giữ dữ liệu trên trang"
+        type: choice
+        options: ["full", "refresh", "code"]
+        default: "full"
 
 permissions:
   contents: read
@@ -29,45 +36,92 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Chọn cách chạy:
+      #   full : tải dữ liệu mới (giá và số liệu quý cập nhật tăng dần từ dữ liệu trên trang), đọc báo cáo, dò tín hiệu
+      #   code : lần đẩy code không đụng tới các bước lấy và xử lý dữ liệu: chép nguyên dữ liệu trên trang rồi xuất bản
+      #   skip : lần chạy lại 16:30 khi trang đã có phiên hôm nay (kho đã ghi phiên đã đóng cửa): không làm gì
+      - name: Chọn cách chạy
+        id: mode
+        env:
+          EV: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          BEFORE: ${{ github.event.before }}
+          INPUT: ${{ inputs.mode }}
+        run: |
+          mode=full
+          if [ "$EV" = push ]; then
+            if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              changed=$(git diff --name-only "$BEFORE" HEAD)
+              echo "Tệp thay đổi:"; echo "$changed"
+              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|archive\.ps1|fc-(run|parse|src)\.js|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then mode=code; fi
+            fi
+          elif [ "$EV" = workflow_dispatch ] && [ -n "$INPUT" ]; then
+            mode=$INPUT
+          elif [ "$EV" = schedule ] && [ "$CRON" = "30 9 * * 1-5" ]; then
+            today=$(TZ=Asia/Ho_Chi_Minh date +%F)
+            last=$(curl -sf "https://vietstride.pages.dev/data/a/manifest.json?r=$(date +%s)" | jq -r '.lastDate // empty' || true)
+            echo "Kho trên trang đến: ${last:-?}, hôm nay: $today"
+            if [ "$last" = "$today" ]; then mode=skip; fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Cách chạy: $mode"
       - name: Tải dữ liệu từ VNDirect
+        if: steps.mode.outputs.mode != 'skip'
         shell: pwsh
-        run: ./fetch-data.ps1
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          FULL_REFRESH: ${{ steps.mode.outputs.mode == 'refresh' && '1' || '' }}
+        run: if ($env:MODE -eq "code") { ./fetch-data.ps1 -Only copy } else { ./fetch-data.ps1 }
       # Kho dữ liệu theo thời điểm (data/a): chép lại kho của lần xuất bản trước rồi thêm phần mới.
       # Nếu không đọc được kho cũ thì bước này báo lỗi và dừng, để không xuất bản đè mất lịch sử.
       - name: Cập nhật kho dữ liệu theo thời điểm
+        if: steps.mode.outputs.mode != 'skip'
         shell: pwsh
         env:
+          MODE: ${{ steps.mode.outputs.mode }}
           ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
-        run: ./archive.ps1
+        run: ./archive.ps1 -CopyOnly:($env:MODE -eq "code")
       - uses: actions/setup-node@v4
+        if: steps.mode.outputs.mode != 'skip'
         with:
           node-version: 22
       # Báo cáo phân tích PDF của CTCK (fc-run.js): mỗi báo cáo đọc một lần, lưu số dự phóng vào data/a/fc.
-      # Lần đầu đọc dần kho cũ, tối đa 120 báo cáo mỗi lần chạy. Lỗi không chặn việc xuất bản.
+      # Báo cáo mới xử lý trước; kho cũ đọc dần trong thời gian còn lại: 3 phút mỗi lần chạy tự động,
+      # 11 phút khi bấm tay (dùng để đọc nhanh phần tồn đọng). Lỗi không chặn việc xuất bản.
       - name: Đọc báo cáo phân tích của CTCK
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         continue-on-error: true
+        env:
+          FC_BUDGET_MIN: ${{ github.event_name == 'workflow_dispatch' && '11' || '3' }}
         run: |
           sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq poppler-utils > /dev/null || echo "Không cài được poppler-utils"
           node fc-run.js 120
       # Bộ tín hiệu sớm (signals.js): dò toàn thị trường trên kho vừa cập nhật và ghi thêm vào sổ data/a/sig.
       # Lỗi ở bước này không chặn việc xuất bản: trang vẫn có dữ liệu mới, chỉ thiếu tín hiệu của ngày hôm đó.
       - name: Dò tín hiệu sớm và ghi sổ tín hiệu
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         continue-on-error: true
         run: node run-signals.js 3
       # Cổng chất lượng: lỗi nặng thì dừng ở đây, không xuất bản.
       - name: Kiểm tra chất lượng dữ liệu
+        if: steps.mode.outputs.mode != 'skip'
         run: node check-data.js
       - name: Gom các tệp của trang
+        if: steps.mode.outputs.mode != 'skip'
         run: |
           mkdir -p _site
           cp index.html model.js signals.js app.js _site/
           cp -r data _site/
       - name: Tạo dự án Cloudflare Pages nếu chưa có
+        if: steps.mode.outputs.mode != 'skip'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3.114.0 pages project create "$PROJECT" --production-branch main || echo "Dự án đã có sẵn"
       - name: Xuất bản lên Cloudflare Pages
+        if: steps.mode.outputs.mode != 'skip'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
