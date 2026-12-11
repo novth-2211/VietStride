@@ -64,7 +64,9 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel,{signal:Abo
   /* 4. kho dữ liệu theo thời điểm */
   const A=load("a/manifest.json");
   if(A){ if(!A.lastDate||!A.firstDate) bad("a/manifest.json thiếu firstDate/lastDate");
-    if(last&&A.lastDate&&A.lastDate!==last) bad(`kho dữ liệu đến ${A.lastDate}, bảng giá đến ${last}: lệch nhau`); }
+    // kho chỉ ghi phiên đã đóng cửa: khi bảng giá có phiên hôm nay (đang giao dịch hoặc vừa đóng), kho được chậm đúng một phiên
+    const prevS=U&&U.dates&&U.dates.length>1?isoU(U.dates[U.dates.length-2]):null;
+    if(last&&A.lastDate&&A.lastDate!==last&&!(last===today&&A.lastDate===prevS)) bad(`kho dữ liệu đến ${A.lastDate}, bảng giá đến ${last}: lệch nhau`); }
 
   /* 5. so với bản đang xuất bản */
   const [LU,LA]=await Promise.all([live("universe.json"),live("a/manifest.json")]);
