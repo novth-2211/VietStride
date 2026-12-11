@@ -1,5 +1,6 @@
 # Tải dữ liệu thị trường mới và xuất bản trang lên Cloudflare Pages (được bảo vệ bằng Cloudflare Access).
-# Chạy mỗi khi đẩy code lên nhánh main, mỗi ngày giao dịch lúc 15:30 giờ Việt Nam, hoặc bấm tay trong tab Actions.
+# Chạy mỗi khi đẩy code lên nhánh main, mỗi ngày giao dịch lúc 15:30 giờ Việt Nam (thử lại 16:30 nếu nguồn chưa có phiên hôm nay), hoặc bấm tay trong tab Actions.
+# Chỉ xuất bản khi dữ liệu qua bước kiểm tra chất lượng (check-data.js); không qua thì trang giữ nguyên bản cũ.
 # Cần 2 secret trong repo: CLOUDFLARE_API_TOKEN (quyền Cloudflare Pages: Edit) và CLOUDFLARE_ACCOUNT_ID.
 name: Cập nhật dữ liệu và xuất bản
 
@@ -8,14 +9,16 @@ on:
     branches: [main]
   schedule:
     - cron: "30 8 * * 1-5"   # 08:30 UTC = 15:30 giờ Việt Nam, thứ Hai đến thứ Sáu
+    - cron: "30 9 * * 1-5"   # 16:30: chạy lại, phòng khi lần 15:30 gặp dữ liệu chưa cập nhật
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Không hủy lần đang chạy: lần mới xếp hàng chờ (GitHub chỉ giữ một lần chờ, lần chờ mới nhất thay lần chờ cũ).
 concurrency:
   group: deploy
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   PROJECT: vietstride
@@ -23,6 +26,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Tải dữ liệu từ VNDirect
@@ -50,6 +54,9 @@ jobs:
       - name: Dò tín hiệu sớm và ghi sổ tín hiệu
         continue-on-error: true
         run: node run-signals.js 3
+      # Cổng chất lượng: lỗi nặng thì dừng ở đây, không xuất bản.
+      - name: Kiểm tra chất lượng dữ liệu
+        run: node check-data.js
       - name: Gom các tệp của trang
         run: |
           mkdir -p _site

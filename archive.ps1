@@ -29,6 +29,7 @@ $site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietst
 $siteHttp = New-Object System.Net.Http.HttpClient
 $siteHttp.Timeout = [TimeSpan]::FromSeconds(90)
 $siteHttp.DefaultRequestHeaders.UserAgent.ParseAdd("VietStride-archive")
+if ($env:ALERT_TOKEN -and $site -notmatch "^https://([a-z0-9-]+\.)?vietstride\.pages\.dev$") { throw "SITE_URL không phải trang VietStride: không gửi ALERT_TOKEN" }
 if ($env:ALERT_TOKEN) { $siteHttp.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $env:ALERT_TOKEN) }
 $outDir = Join-Path $PSScriptRoot "data/a"
 $enc = New-Object Text.UTF8Encoding $false

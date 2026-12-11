@@ -28,7 +28,7 @@ const sessionFrac=()=>{ const m=hm<9*60?0:hm<=11*60+30?hm-9*60:hm<13*60?150:hm<=
 async function get(url,opt={}){
   for(let t=0;t<3;t++){
     try{ const r=await fetch(url,{...opt,signal:AbortSignal.timeout(30000),headers:{"User-Agent":"Mozilla/5.0",...(opt.headers||{})}});
-      if(r.status===404) return null; if(!r.ok) throw new Error(r.status+" "+url); return await r.json(); }
+      if(r.status===404) return null; if(!r.ok) throw new Error(r.status+" "+new URL(url).host); /* không in cả đường dẫn (có thể chứa mã theo dõi) vào log công khai */ return await r.json(); }
     catch(e){ if(t===2) throw e; await new Promise(z=>setTimeout(z,2000*(t+1))); }
   }
 }
@@ -38,6 +38,9 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
 
 (async()=>{
+  // khóa chỉ gửi tới trang của mình: SITE_URL trỏ nơi khác thì không dùng khóa
+  const ownSite=/^https:\/\/([a-z0-9-]+\.)?vietstride\.pages\.dev$/.test(SITE)||(DRY&&/^http:\/\/localhost(:\d+)?$/.test(SITE));
+  if(process.env.ALERT_TOKEN&&!ownSite) throw new Error("SITE_URL không phải trang VietStride: không gửi ALERT_TOKEN");
   const token=process.env.ALERT_TOKEN;
   if(!token&&!DRY){ console.log("Chưa đặt secret ALERT_TOKEN: bỏ qua. Xem README, mục Cảnh báo qua email."); return; }
   const api=token?await get(SITE+"/api/alert",{headers:{Authorization:"Bearer "+token}}):null;
@@ -216,10 +219,10 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
     const tx=require("nodemailer").createTransport({host:"smtp.gmail.com",port:465,secure:true,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});
     for(const m of mails){
       await tx.sendMail({from:'"VietStride" <'+process.env.SMTP_USER+">",to:process.env.ALERT_TO||process.env.SMTP_USER,subject:m.subject,text:text(m),html:html(m)});
-      if(m.test){ console.log("Đã gửi thử: "+m.subject); continue; }
+      if(m.test){ console.log("Đã gửi thử: "+(m.morning?"bản tin sáng":m.digest?"tổng kết":"cảnh báo")+", "+m.items.length+" mục"); continue; }
       for(const a of m.items) if(a.key) st.sent[a.key]=today;
       if(m.count) day.n++;  if(m.morning){ day.morning=1; st.queue=st.queue.filter(q=>!m.items.some(a=>a.key===q.key)); } if(m.digest){ day.digest=1; st.queue=[]; }
-      console.log("Đã gửi: "+m.subject);
+      console.log("Đã gửi: "+(m.morning?"bản tin sáng":m.digest?"tổng kết":"cảnh báo")+", "+m.items.length+" mục"); // không in tiêu đề: log của repo công khai
     }
   }
   if(TEST){ console.log("Gửi thử: không lưu trạng thái."); return; }
