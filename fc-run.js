@@ -223,7 +223,7 @@ async function watchlist(){
         queue:Object.fromEntries(qCount(pend).map((c,i)=>[TIER[i],c])),reasons:Object.entries(reasons).sort((a,b)=>b[1]-a[1]).slice(0,15)};
       const old=rd("fc/stat.json")||{}; man.files["fc/stat.json"]=wr("fc/stat.json",{...(old.daily||old.backlog?old:{}),[MODE]:S2});   // hằng ngày chỉ thấy báo cáo mới, tồn đọng thấy cả kho: lưu riêng
       const byBr=Object.entries(recs.reduce((o,r)=>(o[r.br]=(o[r.br]||0)+1,o),{})).map(([b,c])=>b+" "+c).join(", ");
-      man.status.fc=`ok (${MODE}${final?"":", đang chạy"}): ${n} báo cáo lần này (`+Object.entries(per).filter(e=>e[1]).map(([k,c])=>BR[k]+" "+c).join(", ")+`; ${cnt.ok} đọc được, ${cnt.ai} chờ AI, ${cnt.note} ghi chép, ${cnt.nopdf} không tải được PDF, ${cnt.dup} trùng, ${cnt.err} lỗi); `+
+      man.status.fc=`ok (${MODE}${final?"":", đang chạy"}): ${n} báo cáo lần này (`+Object.entries(per).filter(e=>e[1]).map(([k,c])=>BR[k]+" "+c).concat([""]).join(", ")+`${cnt.ok} đọc được, ${cnt.ai} chờ AI, ${cnt.note} ghi chép, ${cnt.nopdf} không tải được PDF, ${cnt.dup} trùng, ${cnt.err} lỗi); `+
         `tổng ${recs.length} báo cáo (${byBr})`+(stat.nrev!=null?`, ${stat.nrev} lần thay đổi dự phóng`:"")+`; còn ${pend.length} chờ, ${S2.total.errors} lỗi`;
       wr("manifest.json",man);
     } finally { saving=false; }
