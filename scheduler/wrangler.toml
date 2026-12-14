@@ -12,3 +12,7 @@ crons = [
   "*/15 0-16 * * mon-fri",
   "0 2,10 * * sat,sun"
 ]
+
+# Lưu log mỗi lần chạy (Cloudflare → vietstride-scheduler → Observability / Logs) để xem lệnh gửi GitHub có thành công không
+[observability]
+enabled = true
