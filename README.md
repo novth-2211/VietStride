@@ -229,9 +229,19 @@ Sau đó mở http://localhost:8000.
 
 Tín hiệu được tính tự động, chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư. Dữ liệu thuộc về VNDirect.
 
+## Bộ hẹn giờ đúng giờ (Cloudflare)
+
+Lịch chạy của GitHub Actions hay trễ 1–2 giờ hoặc bị bỏ (bản tin 8:00 từng đến lúc 8:25, lần xuất bản 15:30 từng chạy lúc 17:20). Worker `scheduler/worker.js` (tên `vietstride-scheduler`) dùng Cron Triggers của Cloudflare: đến giờ thì gọi GitHub chạy ngay `alerts.yml` (cùng lịch như trong tệp đó) và `pages.yml` (15:30 chế độ `full`, 16:30 chế độ `retry`). Lịch của GitHub giữ lại làm dự phòng: lần xuất bản theo lịch của GitHub tự bỏ qua nếu kho trên trang đã có phiên hôm nay; lần cảnh báo chạy trùng không gửi lại tin đã gửi. Gói miễn phí của Cloudflare cho 5 cron mỗi tài khoản; Worker dùng 2.
+
+Cài một lần (bạn tự làm, không dán token vào đâu khác):
+1. GitHub → Settings (của tài khoản) → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token: Repository access chọn **Only select repositories** → VietStride; Permissions → Repository → **Actions: Read and write** (để nguyên các quyền khác). Đặt hạn dùng, ví dụ 1 năm, và nhớ gia hạn.
+2. Cloudflare → My Profile → API Tokens → sửa token đang dùng cho `CLOUDFLARE_API_TOKEN`: thêm quyền Account → **Workers Scripts: Edit**. Sau đó vào GitHub → Actions → Xuất bản bộ hẹn giờ → Run workflow (hoặc lần đẩy code sửa `scheduler/` tự chạy).
+3. Cloudflare → Workers & Pages → `vietstride-scheduler` → Settings → Variables and Secrets → Add: loại **Secret**, tên `GH_TOKEN`, giá trị là token ở bước 1.
+4. Kiểm tra: Cloudflare → `vietstride-scheduler` → Logs (hoặc Settings → Trigger Events) xem các lần chạy; GitHub → Actions thấy lần chạy có sự kiện `workflow_dispatch` đúng giờ.
+
 ## Bảo mật
 
 - Repo đang **công khai**: mã nguồn và log GitHub Actions ai cũng xem được. Không đưa khóa, mật khẩu, tệp `.env` hay tệp ghi chú chứa khóa vào thư mục dự án; log của `alerts-run.js` không in tiêu đề email hay đường dẫn có mã theo dõi.
-- Khóa chỉ nằm trong GitHub Secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALERT_TOKEN`, `SMTP_USER`, `SMTP_PASS`, `ALERT_TO`) và biến bí mật của dự án Pages (`ALERT_TOKEN`, `ALERT_USER`, `INVITE_CODE`). Workflow không chạy theo pull request nên bản fork không đọc được secret.
+- Khóa chỉ nằm trong GitHub Secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ALERT_TOKEN`, `SMTP_USER`, `SMTP_PASS`, `ALERT_TO`) và biến bí mật của dự án Pages (`ALERT_TOKEN`, `ALERT_USER`, `INVITE_CODE`), của Worker hẹn giờ (`GH_TOKEN`, chỉ quyền chạy workflow của repo này). Workflow không chạy theo pull request nên bản fork không đọc được secret.
 - `ALERT_TOKEN` chỉ được gửi tới `*.vietstride.pages.dev`: `alerts-run.js` và `archive.ps1` dừng nếu `SITE_URL` trỏ nơi khác.
 - `data/` (dữ liệu tải về, gồm dự phóng trích từ báo cáo CTCK) nằm trong `.gitignore`; trên trang, `data/a/fc`, `sig`, `bt` chỉ mở cho tài khoản đã đăng nhập.

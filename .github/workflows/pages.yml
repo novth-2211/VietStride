@@ -9,14 +9,16 @@ on:
   push:
     branches: [main]
   schedule:
+    # Dự phòng: lịch của GitHub hay trễ 1–2 giờ; bộ hẹn giờ scheduler/ (Cloudflare) gọi đúng 15:30 và 16:30.
+    # Lần chạy theo lịch này tự bỏ qua nếu kho trên trang đã có phiên hôm nay.
     - cron: "30 8 * * 1-5"   # 08:30 UTC = 15:30 giờ Việt Nam, thứ Hai đến thứ Sáu
     - cron: "30 9 * * 1-5"   # 16:30: chạy lại, phòng khi lần 15:30 gặp dữ liệu chưa cập nhật
   workflow_dispatch:
     inputs:
       mode:
-        description: "full = tải dữ liệu mới (tăng dần); refresh = tải lại toàn bộ 5 năm; code = chỉ đổi mã nguồn, giữ dữ liệu trên trang"
+        description: "full = tải dữ liệu mới (tăng dần); refresh = tải lại toàn bộ 5 năm; code = chỉ đổi mã nguồn, giữ dữ liệu trên trang; retry = như full nhưng bỏ qua nếu trang đã có phiên hôm nay"
         type: choice
-        options: ["full", "refresh", "code"]
+        options: ["full", "refresh", "code", "retry"]
         default: "full"
 
 permissions:
@@ -41,12 +43,12 @@ jobs:
       # Chọn cách chạy:
       #   full : tải dữ liệu mới (giá và số liệu quý cập nhật tăng dần từ dữ liệu trên trang), đọc báo cáo, dò tín hiệu
       #   code : lần đẩy code không đụng tới các bước lấy và xử lý dữ liệu: chép nguyên dữ liệu trên trang rồi xuất bản
-      #   skip : lần chạy lại 16:30 khi trang đã có phiên hôm nay (kho đã ghi phiên đã đóng cửa): không làm gì
+      #   skip : lần chạy theo lịch của GitHub hoặc lần chạy lại 16:30 (retry) khi kho trên trang đã có phiên hôm nay
+      #          (bộ hẹn giờ scheduler/ đã chạy đúng giờ); hoặc lần đẩy code không đổi tệp nào của trang
       - name: Chọn cách chạy
         id: mode
         env:
           EV: ${{ github.event_name }}
-          CRON: ${{ github.event.schedule }}
           BEFORE: ${{ github.event.before }}
           INPUT: ${{ inputs.mode }}
         run: |
@@ -55,11 +57,14 @@ jobs:
             if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               changed=$(git diff --name-only "$BEFORE" HEAD)
               echo "Tệp thay đổi:"; echo "$changed"
-              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|archive\.ps1|fc-(run|parse|src)\.js|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then mode=code; fi
+              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|archive\.ps1|fc-(run|parse|src)\.js|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
+                if echo "$changed" | grep -qE '^(index\.html|model\.js|app\.js|functions/|lib/)'; then mode=code; else mode=skip; fi
+              fi
             fi
-          elif [ "$EV" = workflow_dispatch ] && [ -n "$INPUT" ]; then
+          elif [ "$EV" = workflow_dispatch ] && [ -n "$INPUT" ] && [ "$INPUT" != retry ]; then
             mode=$INPUT
-          elif [ "$EV" = schedule ] && [ "$CRON" = "30 9 * * 1-5" ]; then
+          fi
+          if [ "$EV" = schedule ] || [ "$INPUT" = retry ]; then
             today=$(TZ=Asia/Ho_Chi_Minh date +%F)
             last=$(curl -sf "https://vietstride.pages.dev/data/a/manifest.json?r=$(date +%s)" | jq -r '.lastDate // empty' || true)
             echo "Kho trên trang đến: ${last:-?}, hôm nay: $today"

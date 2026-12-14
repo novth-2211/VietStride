@@ -1,0 +1,14 @@
+# Bộ hẹn giờ của VietStride (xem worker.js). Xuất bản bằng .github/workflows/scheduler.yml.
+# Biến bí mật GH_TOKEN đặt trong Cloudflare: Workers & Pages → vietstride-scheduler → Settings → Variables and Secrets.
+name = "vietstride-scheduler"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+# Worker chỉ chạy theo giờ, không nhận yêu cầu từ ngoài
+workers_dev = false
+
+[triggers]
+# Giờ UTC. Thứ trong tuần dùng tên (trên Cloudflare số 1 là Chủ nhật).
+crons = [
+  "*/15 0-16 * * mon-fri",
+  "0 2,10 * * sat,sun"
+]
