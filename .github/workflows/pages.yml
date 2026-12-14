@@ -1,7 +1,10 @@
 # Tải dữ liệu thị trường mới và xuất bản trang lên Cloudflare Pages (được bảo vệ bằng Cloudflare Access).
 # Chạy mỗi khi đẩy code lên nhánh main, mỗi ngày giao dịch lúc 15:30 giờ Việt Nam (chạy lại 16:30, tự bỏ qua nếu bản trên trang đã được đánh dấu đủ dữ liệu cuối ngày hôm nay), hoặc bấm tay trong tab Actions.
 # Giá và số liệu quý cập nhật tăng dần từ dữ liệu đã xuất bản; lần đẩy code chỉ đổi mã nguồn thì chép nguyên dữ liệu trên trang.
-# Chỉ xuất bản khi dữ liệu qua bước kiểm tra chất lượng (check-data.js); không qua thì trang giữ nguyên bản cũ.
+# Chỉ xuất bản khi dữ liệu qua bước kiểm tra chất lượng (check-data.js) và bước chống ghi đè (guard-deploy.js); không qua thì trang giữ nguyên bản cũ.
+# Mọi lần tải dữ liệu mới (full, refresh, retry) từ 15:15 ngày giao dịch phải qua cổng cuối ngày, bất kể do lịch GitHub, bộ hẹn giờ Worker,
+# bấm tay hay đẩy code kích hoạt; lần chỉ đổi giao diện (code) chép dữ liệu trên trang và phải trùng phiên với bản đang xuất bản.
+# Sau khi xuất bản, kiểm tra trang phục vụ đúng bản mới; không đạt thì tự khôi phục bản triển khai trước đó.
 # Cần 2 secret trong repo: CLOUDFLARE_API_TOKEN (quyền Cloudflare Pages: Edit) và CLOUDFLARE_ACCOUNT_ID.
 name: Cập nhật dữ liệu và xuất bản
 
@@ -20,13 +23,21 @@ on:
         type: choice
         options: ["full", "refresh", "code", "retry"]
         default: "full"
+      test_rollback:
+        description: "Kiểm thử khôi phục: giả lập kiểm tra sau xuất bản không đạt để tự khôi phục bản trước"
+        type: boolean
+        default: false
+      conflict_test:
+        description: "Kiểm thử xung đột: chạy ngoài nhóm deploy để song song với workflow khác (bước chống ghi đè phải chặn lần xuất bản sau)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 # Không hủy lần đang chạy: lần mới xếp hàng chờ (GitHub chỉ giữ một lần chờ, lần chờ mới nhất thay lần chờ cũ).
 concurrency:
-  group: deploy
+  group: ${{ inputs.conflict_test && 'deploy-conflict-test' || 'deploy' }}
   cancel-in-progress: false
 
 env:
@@ -57,7 +68,7 @@ jobs:
             if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               changed=$(git diff --name-only "$BEFORE" HEAD)
               echo "Tệp thay đổi:"; echo "$changed"
-              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|tests/price-merge\.tests\.ps1|archive\.ps1|fc-(run|parse|src)\.js|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
+              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
                 if echo "$changed" | grep -qE '^(index\.html|model\.js|app\.js|functions/|lib/)'; then mode=code; else mode=skip; fi
               fi
             fi
@@ -72,6 +83,21 @@ jobs:
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "Cách chạy: $mode"
+      - uses: actions/setup-node@v4
+        if: steps.mode.outputs.mode != 'skip'
+        with:
+          node-version: 22
+      # Mốc phiên bản gốc: ghi phiên bản đang xuất bản trước khi chép hoặc tải dữ liệu (guard-deploy.js so lại ngay trước khi xuất bản).
+      - name: Ghi mốc phiên bản đang xuất bản
+        if: steps.mode.outputs.mode != 'skip'
+        env:
+          PHASE: base
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+        run: node guard-deploy.js
+      # Kiểm thử tự động: cổng dữ liệu cuối ngày, chống ghi đè, nhãn xác minh dự phóng PDF (bộ mẫu 36 báo cáo)
+      - name: Kiểm thử cổng dữ liệu, chống ghi đè, nhãn PDF
+        if: steps.mode.outputs.mode != 'skip'
+        run: node --test tests/*.test.js
       - name: Kiểm thử ghép lịch sử giá
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         shell: pwsh
@@ -93,10 +119,6 @@ jobs:
           ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
           ALERT_TOKEN_OLD: ${{ secrets.ALERT_TOKEN_OLD }}
         run: ./archive.ps1 -CopyOnly:($env:MODE -eq "code")
-      - uses: actions/setup-node@v4
-        if: steps.mode.outputs.mode != 'skip'
-        with:
-          node-version: 22
       # Báo cáo phân tích PDF của CTCK (fc-run.js): mỗi báo cáo đọc một lần, lưu số dự phóng vào data/a/fc.
       # Ở đây chỉ đọc báo cáo mới phát hành trong 7 ngày (tối đa 3 phút); kho tồn đọng do workflow riêng fc-backlog.yml
       # xử lý ban đêm, không làm chậm lần cập nhật hằng ngày. Lỗi không chặn việc xuất bản.
@@ -115,9 +137,11 @@ jobs:
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         continue-on-error: true
         run: node run-signals.js 3
-      # Cổng chất lượng: lỗi nặng thì dừng ở đây, không xuất bản.
+      # Cổng chất lượng: lỗi nặng thì dừng ở đây, không xuất bản. data = lần tải dữ liệu mới (có cổng cuối ngày), copy = chỉ đổi giao diện.
       - name: Kiểm tra chất lượng dữ liệu
         if: steps.mode.outputs.mode != 'skip'
+        env:
+          CHECK_MODE: ${{ steps.mode.outputs.mode == 'code' && 'copy' || 'data' }}
         run: node check-data.js
       - name: Gom các tệp của trang
         if: steps.mode.outputs.mode != 'skip'
@@ -131,9 +155,29 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3.114.0 pages project create "$PROJECT" --production-branch main || echo "Dự án đã có sẵn"
+      # Chống ghi đè: trang vẫn là mốc gốc (không lần chạy nào khác xuất bản xen giữa) và dữ liệu không lùi; ghi phiên bản mới.
+      - name: Chống ghi đè trước khi xuất bản
+        id: guard
+        if: steps.mode.outputs.mode != 'skip'
+        env:
+          PHASE: pre
+          RUN_MODE: ${{ steps.mode.outputs.mode }}
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node guard-deploy.js
       - name: Xuất bản lên Cloudflare Pages
         if: steps.mode.outputs.mode != 'skip'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3.114.0 pages deploy _site --project-name "$PROJECT" --branch main --commit-dirty=true
+      # Kiểm tra sau xuất bản; không đạt thì khôi phục bản triển khai trước đó (bản hợp lệ gần nhất).
+      - name: Kiểm tra sau xuất bản, khôi phục nếu lỗi
+        if: steps.mode.outputs.mode != 'skip'
+        env:
+          PHASE: post
+          FORCE_ROLLBACK: ${{ inputs.test_rollback && '1' || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node guard-deploy.js

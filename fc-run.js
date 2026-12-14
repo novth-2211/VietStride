@@ -14,7 +14,9 @@
    Chạy: FC_MODE=daily|backlog node fc-run.js [số báo cáo tối đa mỗi lần, mặc định 120] */
 "use strict";
 const fs=require("fs"), path=require("path"), os=require("os"), crypto=require("crypto"), {execFileSync}=require("child_process");
-const F=require("./fc-parse.js"), S=require("./fc-src.js");
+const F=require("./fc-parse.js"), S=require("./fc-src.js"), V=require("./fc-verify.js");
+// nhãn xác minh số dự phóng (fc-verify.js): bộ mẫu đối chiếu tay fc-audit.json + quy tắc hợp lý
+const VF=V.verifier(JSON.parse(fs.readFileSync(path.join(__dirname,"fc-audit.json"),"utf8")));
 const A=path.join(__dirname,"data","a");
 const rd=p=>{ const f=path.join(A,p); return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,"utf8")):null; };
 const wr=(p,o)=>{ const f=path.join(A,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); return fs.statSync(f).size; };
@@ -214,17 +216,18 @@ async function watchlist(){
       touched.clear();
       man.files["fc/idx.json"]=wr("fc/idx.json",idx);
       const recs=Object.values(years).flat();
-      if(final){ const E=F.revisions(recs); man.files["fc/rev.json"]=wr("fc/rev.json",{upd:at,ver:F.VER,n:recs.length,e:E}); stat.nrev=E.length; }
+      const vs=V.counts(recs,VF);
+      if(final){ const E=F.revisions(recs,VF); man.files["fc/rev.json"]=wr("fc/rev.json",{upd:at,ver:F.VER,n:recs.length,vs,e:E}); stat.nrev=E.length; }
       const st={}; for(const v of Object.values(idx.ids)) st[v[0]]=(st[v[0]]||0)+1;
       const reasons={}; for(const v of Object.values(idx.err)) reasons[v[1]]=(reasons[v[1]]||0)+1;
       const pend=rest;
       const S2={upd:at,mode:MODE,final:!!final,run:{n,...cnt,sec:Math.round((Date.now()-t0)/1000)},
-        total:{done:Object.keys(idx.ids).length,byStatus:st,pending:pend.length,errors:Object.keys(idx.err).length,dup:st.dup||0,records:recs.length},
+        total:{done:Object.keys(idx.ids).length,byStatus:st,pending:pend.length,errors:Object.keys(idx.err).length,dup:st.dup||0,records:recs.length,vs},
         queue:Object.fromEntries(qCount(pend).map((c,i)=>[TIER[i],c])),reasons:Object.entries(reasons).sort((a,b)=>b[1]-a[1]).slice(0,15)};
       const old=rd("fc/stat.json")||{}; man.files["fc/stat.json"]=wr("fc/stat.json",{...(old.daily||old.backlog?old:{}),[MODE]:S2});   // hằng ngày chỉ thấy báo cáo mới, tồn đọng thấy cả kho: lưu riêng
       const byBr=Object.entries(recs.reduce((o,r)=>(o[r.br]=(o[r.br]||0)+1,o),{})).map(([b,c])=>b+" "+c).join(", ");
       man.status.fc=`ok (${MODE}${final?"":", đang chạy"}): ${n} báo cáo lần này (`+Object.entries(per).filter(e=>e[1]).map(([k,c])=>BR[k]+" "+c).concat([""]).join(", ")+`${cnt.ok} đọc được, ${cnt.ai} chờ AI, ${cnt.note} ghi chép, ${cnt.nopdf} không tải được PDF, ${cnt.dup} trùng, ${cnt.err} lỗi); `+
-        `tổng ${recs.length} báo cáo (${byBr})`+(stat.nrev!=null?`, ${stat.nrev} lần thay đổi dự phóng`:"")+`; còn ${pend.length} chờ, ${S2.total.errors} lỗi`;
+        `tổng ${recs.length} báo cáo (${byBr})`+(stat.nrev!=null?`, ${stat.nrev} lần thay đổi dự phóng`:"")+`; số dự phóng: ${vs.v} đã xác minh, ${vs.u} chưa xác minh (không dùng để tính điểm), ${vs.x} lỗi; còn ${pend.length} chờ, ${S2.total.errors} lỗi`;
       wr("manifest.json",man);
     } finally { saving=false; }
   }

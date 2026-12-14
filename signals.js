@@ -240,7 +240,7 @@ function detect(D,opt={}){
       if(e.d<from||e.d>asOf) continue;
       const iEv=lastIdx(D,e.d); if(iEv<0) continue;
       let s=0, why="";
-      if(e.m&&e.m[0]!=="rev"&&Math.abs(e.m[4])>=.05&&Math.sign(e.m[4])===e.dir){
+      if(e.m&&e.m[7]==="v"&&e.m[0]!=="rev"&&Math.abs(e.m[4])>=.05&&Math.sign(e.m[4])===e.dir){   // chỉ dự phóng đã xác minh (fc-verify.js), số chưa xác minh không tính điểm
         s=45+200*Math.min(Math.abs(e.m[4]),.3);
         why=(e.dir>0?"nâng":"hạ")+" dự phóng "+MN[e.m[0]]+" "+e.m[1]+" "+Math.round(Math.abs(e.m[4])*100)+"% ("+Math.round(e.m[2]).toLocaleString("vi-VN")+" → "+Math.round(e.m[3]).toLocaleString("vi-VN")+(e.m[0]==="eps"?" đồng)":" tỷ)");
       } else if(e.ev&&e.ev===e.dir){ s=40; why="KQKD "+(e.ev>0?"cao":"thấp")+" hơn dự phóng"; }

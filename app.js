@@ -1421,8 +1421,8 @@ function fcBlock(code){
   /* mũi tên hướng chung kèm căn cứ (fc-parse.js: e.by); bản dữ liệu cũ chưa có e.by thì suy lại theo cùng thứ tự ưu tiên */
   const basis=e=>{
     let d=e.dir, b=e.by;
-    if(!b){   // bản dữ liệu cũ chưa có e.by: tính lại cả hướng lẫn căn cứ theo cùng thứ tự ưu tiên với fc-parse.js
-      const ry=+String(e.d).slice(0,4), key=(e.ch||[]).filter(c=>c[1]>=ry&&c[1]<=ry+1).sort((p,q)=>["np","pbt","eps","rev"].indexOf(p[0])-["np","pbt","eps","rev"].indexOf(q[0])||p[1]-q[1]);
+    if(b==null){   // bản dữ liệu cũ chưa có e.by: tính lại cả hướng lẫn căn cứ theo cùng thứ tự ưu tiên với fc-parse.js (chỉ số đã xác minh)
+      const ry=+String(e.d).slice(0,4), key=(e.ch||[]).filter(c=>c[7]==="v"&&c[1]>=ry&&c[1]<=ry+1).sort((p,q)=>["np","pbt","eps","rev"].indexOf(p[0])-["np","pbt","eps","rev"].indexOf(q[0])||p[1]-q[1]);
       const pf=key.find(c=>c[0]!=="rev"), rv=key.find(c=>c[0]==="rev"), big=c=>c&&Math.abs(c[4])>=.03;
       [d,b]=big(pf)?[Math.sign(pf[4]),pf[0]+":"+pf[1]]:e.tpc!=null&&Math.abs(e.tpc)>=.05?[Math.sign(e.tpc),"tp"]:e.rtc?[e.rtc,"rt"]:big(rv)?[Math.sign(rv[4]),"rev:"+rv[1]]:e.ev?[e.ev,"ev"]:[0,""];
     }
@@ -1430,7 +1430,9 @@ function fcBlock(code){
     const [k,y]=b.split(":");
     return {d,t:k==="tp"?"giá mục tiêu":k==="rt"?"khuyến nghị":k==="ev"?"KQKD so với dự phóng":(MN[k]||k)+" "+y}; };
   const rows=L.map(e=>{
-    const ch=(e.ch||[]).slice(0,4).map(c=>arr(Math.sign(c[4]))+" "+MN[c[0]]+" "+c[1]+": "+n0(c[2])+" → "+n0(c[3])+(c[0]==="eps"?" đ":" tỷ")+" ("+pc(c[4])+")").join("; ");
+    // nhãn xác minh (fc-verify.js): chưa xác minh thì ghi rõ, không dùng để tính điểm; số lỗi ghi riêng, không dùng
+    const ch=(e.ch||[]).slice(0,4).map(c=>arr(Math.sign(c[4]))+" "+MN[c[0]]+" "+c[1]+": "+n0(c[2])+" → "+n0(c[3])+(c[0]==="eps"?" đ":" tỷ")+" ("+pc(c[4])+")"+(c[7]==="v"?" ✓ đã xác minh":" · chưa xác minh")).join("; ")
+      +((e.xs||[]).length?(e.ch&&e.ch.length?"; ":"")+"loại "+e.xs.length+" số lỗi ("+e.xs.slice(0,2).map(x=>MN[x[0]]+" "+x[1]+": "+x[3]).join("; ")+")":"");
     const pg=e.m&&e.m[5]?e.m[5]:null, B=basis(e), tpd=e.tpc!=null&&e.tpc!==0?Math.sign(e.tpc):0;
     return el("tr",null,el("td",{text:e.d}),el("td",{text:e.br}),el("td",{text:(e.rt0&&e.rtc?e.rt0+" → ":"")+(e.rt||"—")}),
       el("td",{class:"r"},e.tp!=null?(e.tp0!=null?String(e.tp0).replace(".",",")+" → ":"")+String(e.tp).replace(".",","):"—",
@@ -1443,7 +1445,7 @@ function fcBlock(code){
   return el("div",{class:"wbox",style:"margin:14px 0 0"},
     el("div",{class:"label",style:"margin-bottom:6px",text:"Dự phóng của CTCK đọc từ báo cáo phân tích"}),
     el("div",{class:"tbl-wrap"},el("table",{class:"etbl"},el("thead",null,el("tr",null,...["Ngày","CTCK","Khuyến nghị","Giá mục tiêu","Thay đổi dự phóng","Hướng chung","Nguồn"].map(t=>el("th",{text:t})))),el("tbody",null,...rows))),
-    el("p",{class:"rnote",style:"margin:6px 0 0",text:"So với báo cáo trước của cùng CTCK. Mũi tên ở cột Giá mục tiêu chỉ nói về giá mục tiêu. Hướng chung xét lần lượt: dự phóng lợi nhuận năm nay và năm sau (đổi từ 3%), giá mục tiêu (từ 5%), khuyến nghị, dự phóng doanh thu, KQKD so với dự phóng; chữ \"theo …\" cho biết căn cứ đã dùng, nên hai cột có thể ngược chiều (ví dụ hạ giá mục tiêu nhưng nâng dự phóng lợi nhuận). Số lấy tự động từ câu văn của báo cáo (không đọc bảng), có thể thiếu; mở nguồn để kiểm chứng (BSC chỉ công khai trang tóm tắt). Giá mục tiêu theo nghìn đồng. Chỉ dùng cá nhân theo điều khoản của các CTCK."}));
+    el("p",{class:"rnote",style:"margin:6px 0 0",text:"So với báo cáo trước của cùng CTCK. Mũi tên ở cột Giá mục tiêu chỉ nói về giá mục tiêu. Hướng chung xét lần lượt: dự phóng lợi nhuận năm nay và năm sau (đổi từ 3%), giá mục tiêu (từ 5%), khuyến nghị, dự phóng doanh thu, KQKD so với dự phóng; chữ \"theo …\" cho biết căn cứ đã dùng, nên hai cột có thể ngược chiều (ví dụ hạ giá mục tiêu nhưng nâng dự phóng lợi nhuận). Số lấy tự động từ câu văn của báo cáo (không đọc bảng), có thể thiếu hoặc sai. Số dự phóng được gắn nhãn: \u201cđã xác minh\u201d (đã đối chiếu với bản gốc), \u201cchưa xác minh\u201d (chỉ để tham khảo, không dùng để tính điểm, tín hiệu, định giá hay đồng thuận) và số lỗi (đã loại); mở nguồn để kiểm chứng (BSC chỉ công khai trang tóm tắt). Giá mục tiêu theo nghìn đồng. Chỉ dùng cá nhân theo điều khoản của các CTCK."}));
 }
 function updateCounts(){
   $("starCnt").textContent=String([...stars].filter(c=>INFO[c]).length);

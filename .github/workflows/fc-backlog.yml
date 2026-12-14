@@ -1,8 +1,10 @@
 # Xử lý kho báo cáo phân tích PDF tồn đọng (fc-run.js, FC_MODE=backlog), tách khỏi workflow cập nhật hằng ngày.
 # Thứ tự: báo cáo mới → danh sách theo dõi → VN30 → 90 ngày gần nhất → báo cáo lịch sử. Tiến độ lưu trong data/a/fc
 # (idx.json, stat.json) và xuất bản cùng trang, lần sau chạy tiếp từ đó; bị dừng giữa chừng thì phần đã lưu định kỳ vẫn được xuất bản.
-# Không tải lại dữ liệu thị trường: chép nguyên dữ liệu trên trang, chỉ thêm kết quả đọc báo cáo.
-# Chung nhóm "deploy" với workflow hằng ngày nên không bao giờ chạy song song hay ghi đè nhau.
+# Không tải lại dữ liệu thị trường: chép nguyên dữ liệu trên trang (check-data.js chế độ copy: phải trùng phiên với bản đang xuất bản),
+# chỉ thêm kết quả đọc báo cáo. Chung nhóm "deploy" với workflow hằng ngày nên không chạy song song; thêm bước chống ghi đè
+# (guard-deploy.js): nếu trang đã được xuất bản bởi lần chạy khác kể từ lúc chép dữ liệu thì không xuất bản đè.
+# Số dự phóng đọc từ PDF được gắn nhãn đã xác minh / chưa xác minh / lỗi (fc-verify.js); chỉ số đã xác minh được dùng để tính điểm.
 name: Xử lý báo cáo PDF tồn đọng
 
 on:
@@ -34,6 +36,14 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ghi mốc phiên bản đang xuất bản
+        env:
+          PHASE: base
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+        run: node guard-deploy.js
       - name: Chép dữ liệu đang có trên trang
         shell: pwsh
         run: ./fetch-data.ps1 -Only copy
@@ -43,11 +53,10 @@ jobs:
           ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
           ALERT_TOKEN_OLD: ${{ secrets.ALERT_TOKEN_OLD }}
         run: ./archive.ps1 -CopyOnly
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Kiểm tra cú pháp
-        run: for f in fc-run.js fc-parse.js fc-src.js check-data.js; do node --check "$f"; done
+      - name: Kiểm tra cú pháp và kiểm thử
+        run: |
+          for f in fc-run.js fc-parse.js fc-src.js fc-verify.js check-data.js guard-deploy.js; do node --check "$f"; done
+          node --test tests/*.test.js
       # Quá thời hạn thì bước này bị dừng: fc-run.js bắt tín hiệu dừng và lưu tiến độ; continue-on-error để các bước sau vẫn chạy.
       - name: Đọc báo cáo tồn đọng
         id: fc
@@ -62,14 +71,30 @@ jobs:
           sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq poppler-utils > /dev/null || echo "Không cài được poppler-utils"
           if [ -n "$KILL_AFTER" ]; then timeout -s TERM "$KILL_AFTER" node fc-run.js 5000 || echo "fc-run.js bị dừng sau $KILL_AFTER giây (mã $?)"; else node fc-run.js 5000; fi
       - name: Kiểm tra chất lượng dữ liệu
+        env:
+          CHECK_MODE: copy
         run: node check-data.js
       - name: Gom các tệp của trang
         run: |
           mkdir -p _site
           cp index.html model.js signals.js app.js _site/
           cp -r data _site/
+      - name: Chống ghi đè trước khi xuất bản
+        env:
+          PHASE: pre
+          RUN_MODE: backlog
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node guard-deploy.js
       - name: Xuất bản lên Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3.114.0 pages deploy _site --project-name "$PROJECT" --branch main --commit-dirty=true
+      - name: Kiểm tra sau xuất bản, khôi phục nếu lỗi
+        env:
+          PHASE: post
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node guard-deploy.js
