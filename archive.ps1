@@ -31,6 +31,15 @@ $siteHttp.Timeout = [TimeSpan]::FromSeconds(90)
 $siteHttp.DefaultRequestHeaders.UserAgent.ParseAdd("VietStride-archive")
 if ($env:ALERT_TOKEN -and $site -notmatch "^https://([a-z0-9-]+\.)?vietstride\.pages\.dev$") { throw "SITE_URL không phải trang VietStride: không gửi ALERT_TOKEN" }
 if ($env:ALERT_TOKEN) { $siteHttp.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $env:ALERT_TOKEN) }
+# Đổi khóa: Cloudflare chỉ dùng khóa mới từ lần xuất bản sau, nên lần xuất bản đầu tiên phải đọc kho bằng khóa cũ.
+# Đặt tạm secret ALERT_TOKEN_OLD = khóa cũ; trang từ chối khóa mới (401) thì dùng khóa cũ. Xuất bản xong thì xóa secret đó.
+if ($env:ALERT_TOKEN -and $env:ALERT_TOKEN_OLD) {
+  $probe = $siteHttp.GetAsync("$site/data/a/fc/idx.json?r=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())").GetAwaiter().GetResult()
+  if ([int]$probe.StatusCode -eq 401 -or [int]$probe.StatusCode -eq 403) {
+    $siteHttp.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $env:ALERT_TOKEN_OLD)
+    "Trang chưa nhận khóa mới (mã $([int]$probe.StatusCode)): đọc kho bằng khóa cũ ALERT_TOKEN_OLD cho lần xuất bản này"
+  } else { "Trang đã nhận khóa mới: có thể xóa secret ALERT_TOKEN_OLD" }
+}
 $outDir = Join-Path $PSScriptRoot "data/a"
 $enc = New-Object Text.UTF8Encoding $false
 $runAt = [DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm", $IC) + "Z"

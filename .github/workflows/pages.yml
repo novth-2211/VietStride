@@ -91,6 +91,7 @@ jobs:
         env:
           MODE: ${{ steps.mode.outputs.mode }}
           ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+          ALERT_TOKEN_OLD: ${{ secrets.ALERT_TOKEN_OLD }}
         run: ./archive.ps1 -CopyOnly:($env:MODE -eq "code")
       - uses: actions/setup-node@v4
         if: steps.mode.outputs.mode != 'skip'

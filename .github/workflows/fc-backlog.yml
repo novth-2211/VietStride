@@ -38,6 +38,7 @@ jobs:
         shell: pwsh
         env:
           ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+          ALERT_TOKEN_OLD: ${{ secrets.ALERT_TOKEN_OLD }}
         run: ./archive.ps1 -CopyOnly
       - uses: actions/setup-node@v4
         with:
