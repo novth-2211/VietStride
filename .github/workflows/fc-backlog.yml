@@ -14,6 +14,9 @@ on:
       minutes:
         description: "Số phút tối đa đọc báo cáo"
         default: "40"
+      kill_after:
+        description: "Kiểm thử gián đoạn: dừng bước đọc báo cáo sau số giây này (để trống = không dừng)"
+        default: ""
 
 permissions:
   contents: read
@@ -51,12 +54,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 55
         env:
+          KILL_AFTER: ${{ inputs.kill_after }}
           FC_MODE: backlog
           FC_BUDGET_MIN: ${{ inputs.minutes || '40' }}
           ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
         run: |
           sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq poppler-utils > /dev/null || echo "Không cài được poppler-utils"
-          node fc-run.js 5000
+          if [ -n "$KILL_AFTER" ]; then timeout -s TERM "$KILL_AFTER" node fc-run.js 5000 || echo "fc-run.js bị dừng sau $KILL_AFTER giây (mã $?)"; else node fc-run.js 5000; fi
       - name: Kiểm tra chất lượng dữ liệu
         run: node check-data.js
       - name: Gom các tệp của trang
