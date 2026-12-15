@@ -41,7 +41,9 @@ test("SUSPECT: bước nhảy rồi quay lại thì chờ kiểm chứng; mức 
   const spike=[["2026-12-01",80],["2026-12-02",81],["2026-12-03",120],["2026-12-04",81.5]];
   const r=Q.classify(e,spike,{}); assert.equal(r.length,1); assert.equal(r[0].st,"SUSPECT"); assert.equal(r[0].k,"2026-12-03");
   assert.equal(Q.classify(e,[["2026-12-01",80],["2026-12-02",81],["2026-12-03",120],["2026-12-04",119]],{}).length,0,"mức mới được kỳ sau xác nhận");
-  assert.equal(Q.classify(e,spike,{xc:new Map([["2026-12-03",119.5]]),xcTol:.03}).length,0,"nguồn cùng định nghĩa xác nhận");
+  const xr=Q.classify(e,spike,{xc:new Map([["2026-12-03",119.5]]),xcTol:.03});
+  assert.ok(!xr.some(p=>p.k==="2026-12-03"),"nguồn cùng định nghĩa xác nhận mức 120 ngày 03/12");
+  assert.deepEqual(xr.map(p=>[p.k,p.st]),[["2026-12-04","SUSPECT"]],"cú quay lại 81,5 ngày 04/12 không được nguồn nào xác nhận: chờ kiểm chứng");
   const last=Q.classify(e,[["2026-12-01",80],["2026-12-02",120]],{}); assert.equal(last[0].st,"SUSPECT","điểm cuối nhảy, chưa có kỳ sau: chờ");
   assert.match(last[0].why,/chờ kỳ sau/);
 });
@@ -93,7 +95,7 @@ function inp(o){
     nso:[{d:"2026-01-05",pub:"2026-01-05T07:59:34Z",title:"Báo cáo tình hình kinh tế – xã hội quý IV và năm 2025",cpi:70.37,iip:9.9},
          {d:"2025-12-06",pub:"2025-12-06T01:53:27Z",title:"Báo cáo tình hình kinh tế – xã hội tháng Mười Một và 11 tháng năm 2025",cpi:3.58,iip:10.8}],
     nsoIip:[],health:{}},o&&o.macro);
-  return Object.assign({reg:REG,manual:MAN,macro,mk:{s:{HRC_3MM_EXPORT:HRC}},xc:{s:{}},uni:{dates:[]},man:{},pshard:null,disc:[],pit:null,qPrev:null,state:null},o||{});
+  return Object.assign({reg:REG,manual:MAN,mk:{s:{HRC_3MM_EXPORT:HRC}},xc:{s:{}},uni:{dates:[]},man:{},pshard:null,disc:[],pit:null,qPrev:null,state:null},o||{},{macro});
 }
 test("dq.js: cách ly HRC và CPI 70,37; kiểm tra hợp lệ chạy trên dữ liệu đã cách ly; since giữ qua các lần chạy", ()=>{
   const B=D.build(inp(),NOW), QR=B.quarantine;
