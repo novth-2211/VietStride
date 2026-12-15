@@ -92,7 +92,7 @@
     { "id": "sbv.omo.rate", "grp": "nhnn", "name": "Thị trường mở: lãi suất mua kỳ hạn 7 ngày", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "bday", "n": 3, "vn": true }, "min": 0, "max": 20, "jumpAbs": 2, "pit": "a/pit" },
     { "id": "sbv.bills", "grp": "nhnn", "name": "Tín phiếu NHNN: đợt chào bán gần nhất (khối lượng)", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "poll", "n": 400 }, "min": 0, "max": 500000, "pit": "a/pit" },
     { "id": "sbv.policy.refi", "grp": "nhnn", "name": "Lãi suất tái cấp vốn", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "poll", "n": 60 }, "min": 0, "max": 20, "pit": "a/pit" },
-    { "id": "sbv.m2", "grp": "nhnn", "name": "Tổng phương tiện thanh toán (M2, tăng so với cuối năm trước)", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "nextlag", "n": 60 }, "min": -10, "max": 60, "pit": "a/pit" },
+    { "id": "sbv.m2", "grp": "nhnn", "name": "Tổng phương tiện thanh toán (M2, số dư cuối tháng, tỷ đồng)", "unit": "tỷ đồng", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "nextlag", "n": 60 }, "min": 5000000, "max": 100000000, "jump": 0.1, "pit": "a/pit" },
     { "id": "vcb.usd", "grp": "nhnn", "name": "Tỷ giá USD/VND thương mại (Vietcombank, giá bán)", "src": "Vietcombank", "host": "portal.vietcombank.com.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 15000, "max": 40000, "jump": 0.03, "pit": "a/pit" }
   ],
   "xs": [
