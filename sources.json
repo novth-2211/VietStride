@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "note": "Source Registry (Giai đoạn 2A). Mỗi chuỗi: nhóm, tên, nguồn, máy chủ, nguồn đối chiếu, quy tắc độ mới, ngưỡng hợp lệ, nguồn có cung cấp thời điểm công bố hay không (pub), có lưu theo thời điểm trong a/pit (pit). Mọi nguồn đều miễn phí (free). Quy tắc độ mới: eod = cổng cuối ngày; bday n = cũ khi thiếu quá n ngày làm việc (vn: theo lịch nghỉ HOSE); days n = cũ khi số liệu cuối cũ hơn n ngày; month due grace = kỳ sau công bố ngày due tháng kế tiếp, cũ sau due + grace ngày; quarter tương tự theo quý; nextlag n = cũ khi đã qua cuối kỳ kế tiếp n ngày; poll n = cũ khi lần tải thành công gần nhất cách quá n ngày (nguồn không có lịch công bố cố định).",
+  "note": "Source Registry (Giai đoạn 2A, mở rộng 2B). Đối chiếu nguồn (xs): def=cung là cùng định nghĩa, đơn vị, kỳ (tính vào độ chính xác); def=khac chỉ kiểm tra độ hợp lý, không tính là đã xác minh. Mỗi chuỗi: nhóm, tên, nguồn, máy chủ, nguồn đối chiếu, quy tắc độ mới, ngưỡng hợp lệ, nguồn có cung cấp thời điểm công bố hay không (pub), có lưu theo thời điểm trong a/pit (pit). Mọi nguồn đều miễn phí (free). Quy tắc độ mới: eod = cổng cuối ngày; bday n = cũ khi thiếu quá n ngày làm việc (vn: theo lịch nghỉ HOSE); days n = cũ khi số liệu cuối cũ hơn n ngày; month due grace = kỳ sau công bố ngày due tháng kế tiếp, cũ sau due + grace ngày; quarter tương tự theo quý; nextlag n = cũ khi đã qua cuối kỳ kế tiếp n ngày; poll n = cũ khi lần tải thành công gần nhất cách quá n ngày (nguồn không có lịch công bố cố định).",
   "groups": {
     "gia": "Giá và công bố thông tin",
     "hh": "Hàng hóa và tỷ giá",
@@ -20,7 +20,11 @@
     "api.worldbank.org": { "name": "World Bank", "free": true },
     "www.nso.gov.vn": { "name": "Cục Thống kê", "free": true },
     "sbv.gov.vn": { "name": "NHNN", "free": true },
-    "dttktt.sbv.gov.vn": { "name": "NHNN", "free": true }
+    "dttktt.sbv.gov.vn": { "name": "NHNN", "free": true },
+    "api.imf.org": { "name": "IMF (API dữ liệu SDMX)", "free": true },
+    "home.treasury.gov": { "name": "Bộ Tài chính Mỹ", "free": true },
+    "www.federalreserve.gov": { "name": "Fed (H.10, quyết định FOMC)", "free": true },
+    "portal.vietcombank.com.vn": { "name": "Vietcombank", "free": true }
   },
   "series": [
     { "id": "px.eod", "grp": "gia", "name": "Giá cuối ngày toàn thị trường", "src": "VNDirect", "host": "api-finfo.vndirect.com.vn", "fresh": { "t": "eod" }, "pub": false, "pit": "a/p (seen)" },
@@ -45,22 +49,25 @@
     { "id": "com.USD_VND", "grp": "hh", "name": "Tỷ giá USD/VND", "src": "VNDirect", "host": "api-finfo.vndirect.com.vn", "alt": "Yahoo VND=X", "fresh": { "t": "bday", "n": 3, "vn": true }, "min": 20000, "max": 35000, "jump": 0.05, "pit": "a/mk" },
     { "id": "com.CNY_VND", "grp": "hh", "name": "Tỷ giá CNY/VND", "src": "VNDirect", "host": "api-finfo.vndirect.com.vn", "fresh": { "t": "bday", "n": 3, "vn": true }, "min": 2500, "max": 5500, "jump": 0.05, "pit": "a/mk" },
 
-    { "id": "fred.DFF", "grp": "my", "name": "Lãi suất Fed (EFFR, trung bình tuần)", "src": "FRED", "host": "fred.stlouisfed.org", "alt": "NY Fed EFFR", "fresh": { "t": "days", "n": 10 }, "min": 0, "max": 25, "jumpAbs": 1, "pit": "a/pit" },
-    { "id": "fred.DGS2", "grp": "my", "name": "Lợi suất TPCP Mỹ 2 năm", "src": "FRED", "host": "fred.stlouisfed.org", "fresh": { "t": "days", "n": 10 }, "min": 0, "max": 20, "jumpAbs": 0.75, "pit": "a/pit" },
-    { "id": "fred.DGS10", "grp": "my", "name": "Lợi suất TPCP Mỹ 10 năm", "src": "FRED", "host": "fred.stlouisfed.org", "alt": "Yahoo ^TNX", "fresh": { "t": "days", "n": 10 }, "min": 0, "max": 20, "jumpAbs": 0.75, "pit": "a/pit" },
-    { "id": "fred.USD", "grp": "my", "name": "Chỉ số USD (FRED DTWEXBGS hoặc DXY)", "src": "FRED", "host": "fred.stlouisfed.org", "alt": "Yahoo DXY", "fresh": { "t": "days", "n": 10 }, "min": 70, "max": 160, "jump": 0.05, "pit": "a/pit" },
+    { "id": "fred.DFF", "grp": "my", "name": "Lãi suất Fed (EFFR, trung bình tuần)", "src": "FRED", "host": "fred.stlouisfed.org", "alt": "NY Fed EFFR (cùng định nghĩa: DFF là EFFR)", "fresh": { "t": "days", "n": 10 }, "min": 0, "max": 25, "jumpAbs": 1, "pit": "a/pit" },
+    { "id": "fred.DGS2", "grp": "my", "name": "Lợi suất TPCP Mỹ 2 năm (kỳ hạn cố định, CMT)", "src": "FRED", "host": "fred.stlouisfed.org", "alt": "US Treasury, đường cong lợi suất par (cùng định nghĩa)", "fresh": { "t": "days", "n": 10 }, "min": 0, "max": 20, "jumpAbs": 0.75, "pit": "a/pit" },
+    { "id": "fred.DGS10", "grp": "my", "name": "Lợi suất TPCP Mỹ 10 năm (kỳ hạn cố định, CMT)", "src": "FRED", "host": "fred.stlouisfed.org", "alt": "US Treasury, đường cong lợi suất par (cùng định nghĩa)", "fresh": { "t": "days", "n": 10 }, "min": 0, "max": 20, "jumpAbs": 0.75, "pit": "a/pit" },
+    { "id": "fred.DTWEXBGS", "grp": "my", "name": "Chỉ số USD rộng danh nghĩa của Fed (tháng 1/2006 = 100)", "src": "FRED", "host": "fred.stlouisfed.org", "alt": "Fed H.10 (cùng định nghĩa: nguồn gốc của DTWEXBGS)", "fresh": { "t": "days", "n": 12 }, "min": 80, "max": 180, "jump": 0.05, "pit": "a/pit" },
+    { "id": "usd.DXY", "grp": "my", "name": "Chỉ số DXY (ICE, rổ 6 đồng tiền; KHÁC chỉ số USD rộng)", "src": "Yahoo Finance", "host": "query1.finance.yahoo.com", "fresh": { "t": "days", "n": 10 }, "min": 70, "max": 160, "jump": 0.05, "pit": "a/pit" },
+    { "id": "fomc.target", "grp": "my", "name": "Biên trên lãi suất mục tiêu FOMC (quyết định của Fed)", "src": "Fed (FOMC)", "host": "www.federalreserve.gov", "alt": "NY Fed targetRateTo (cùng định nghĩa)", "fresh": { "t": "poll", "n": 10 }, "min": 0, "max": 25, "jumpAbs": 1, "pub": true, "pit": "a/pit" },
 
-    { "id": "imf.NGDP_RPCH", "grp": "imf", "name": "IMF: tăng trưởng GDP Việt Nam (có dự báo)", "src": "IMF", "host": "www.imf.org", "fresh": { "t": "poll", "n": 35 }, "min": -15, "max": 20, "pit": "a/pit" },
-    { "id": "imf.PCPIPCH", "grp": "imf", "name": "IMF: lạm phát Việt Nam", "src": "IMF", "host": "www.imf.org", "fresh": { "t": "poll", "n": 35 }, "min": -5, "max": 50, "pit": "a/pit" },
-    { "id": "imf.BCA_NGDPD", "grp": "imf", "name": "IMF: cán cân vãng lai/GDP", "src": "IMF", "host": "www.imf.org", "fresh": { "t": "poll", "n": 35 }, "min": -30, "max": 30, "pit": "a/pit" },
-    { "id": "imf.GGXWDG_NGDP", "grp": "imf", "name": "IMF: nợ công/GDP", "src": "IMF", "host": "www.imf.org", "fresh": { "t": "poll", "n": 35 }, "min": 0, "max": 200, "pit": "a/pit" },
+    { "id": "imf.NGDP_RPCH", "grp": "imf", "name": "IMF: tăng trưởng GDP Việt Nam (có dự báo)", "src": "IMF (WEO)", "host": "api.imf.org", "fresh": { "t": "poll", "n": 35 }, "pub": true, "min": -15, "max": 20, "pit": "a/pit" },
+    { "id": "imf.PCPIPCH", "grp": "imf", "name": "IMF: lạm phát Việt Nam", "src": "IMF (WEO)", "host": "api.imf.org", "fresh": { "t": "poll", "n": 35 }, "pub": true, "min": -5, "max": 50, "pit": "a/pit" },
+    { "id": "imf.BCA_NGDPD", "grp": "imf", "name": "IMF: cán cân vãng lai/GDP", "src": "IMF (WEO)", "host": "api.imf.org", "fresh": { "t": "poll", "n": 35 }, "pub": true, "min": -30, "max": 30, "pit": "a/pit" },
+    { "id": "imf.GGXWDG_NGDP", "grp": "imf", "name": "IMF: nợ công/GDP", "src": "IMF (WEO)", "host": "api.imf.org", "fresh": { "t": "poll", "n": 35 }, "pub": true, "min": 0, "max": 200, "pit": "a/pit" },
 
     { "id": "wb.FR.INR.LEND", "grp": "wb", "name": "World Bank: lãi suất cho vay", "src": "World Bank", "host": "api.worldbank.org", "fresh": { "t": "poll", "n": 35 }, "min": 0, "max": 30, "pub": true, "pit": "a/pit" },
     { "id": "wb.FS.AST.PRVT.GD.ZS", "grp": "wb", "name": "World Bank: tín dụng tư nhân/GDP", "src": "World Bank", "host": "api.worldbank.org", "fresh": { "t": "poll", "n": 35 }, "min": 0, "max": 300, "pub": true, "pit": "a/pit" },
     { "id": "wb.NY.GDP.MKTP.KD.ZG", "grp": "wb", "name": "World Bank: tăng trưởng GDP", "src": "World Bank", "host": "api.worldbank.org", "alt": "IMF NGDP_RPCH", "fresh": { "t": "poll", "n": 35 }, "min": -15, "max": 20, "pub": true, "pit": "a/pit" },
 
     { "id": "nso.cpi", "grp": "nso", "name": "CPI (so với cùng kỳ)", "src": "Cục Thống kê", "host": "www.nso.gov.vn", "fresh": { "t": "month", "due": 6, "grace": 3 }, "min": -5, "max": 30, "jumpAbs": 3, "pub": true, "pit": "a/pit" },
-    { "id": "nso.core", "grp": "nso", "name": "Lạm phát cơ bản", "src": "Cục Thống kê", "host": "www.nso.gov.vn", "fresh": { "t": "month", "due": 6, "grace": 3 }, "min": -5, "max": 30, "jumpAbs": 3, "pub": true, "pit": "a/pit" },
+    { "id": "nso.core", "grp": "nso", "name": "Lạm phát cơ bản (bình quân từ đầu năm so với cùng kỳ)", "src": "Cục Thống kê", "host": "www.nso.gov.vn", "fresh": { "t": "month", "due": 6, "grace": 3 }, "min": -5, "max": 30, "jumpAbs": 3, "pub": true, "pit": "a/pit" },
+    { "id": "nso.coreM", "grp": "nso", "name": "Lạm phát cơ bản của riêng tháng (khi Cục Thống kê công bố)", "src": "Cục Thống kê", "host": "www.nso.gov.vn", "fresh": { "t": "poll", "n": 400 }, "min": -5, "max": 30, "jumpAbs": 3, "pub": true, "pit": "a/pit" },
     { "id": "nso.iip", "grp": "nso", "name": "Chỉ số sản xuất công nghiệp (IIP)", "src": "Cục Thống kê", "host": "www.nso.gov.vn", "fresh": { "t": "month", "due": 6, "grace": 3 }, "min": -50, "max": 80, "pub": true, "pit": "a/pit" },
     { "id": "nso.retail", "grp": "nso", "name": "Bán lẻ hàng hóa và dịch vụ", "src": "Cục Thống kê", "host": "www.nso.gov.vn", "fresh": { "t": "month", "due": 6, "grace": 3 }, "min": -50, "max": 80, "pub": true, "pit": "a/pit" },
     { "id": "nso.exp", "grp": "nso", "name": "Kim ngạch xuất khẩu", "src": "Cục Thống kê", "host": "www.nso.gov.vn", "fresh": { "t": "month", "due": 6, "grace": 3 }, "min": -60, "max": 150, "pub": true, "pit": "a/pit" },
@@ -79,14 +86,22 @@
     { "id": "sbv.ib.ON", "grp": "nhnn", "name": "Lãi suất liên ngân hàng qua đêm", "src": "NHNN", "host": "dttktt.sbv.gov.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 0, "max": 30, "jumpAbs": 5, "pit": "a/pit", "key": "Qua đêm" },
     { "id": "sbv.ib.1W", "grp": "nhnn", "name": "Lãi suất liên ngân hàng 1 tuần", "src": "NHNN", "host": "dttktt.sbv.gov.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 0, "max": 30, "jumpAbs": 5, "pit": "a/pit", "key": "1 Tuần" },
     { "id": "sbv.ib.1M", "grp": "nhnn", "name": "Lãi suất liên ngân hàng 1 tháng", "src": "NHNN", "host": "dttktt.sbv.gov.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 0, "max": 30, "jumpAbs": 5, "pit": "a/pit", "key": "1 Tháng" },
-    { "id": "sbv.ib.3M", "grp": "nhnn", "name": "Lãi suất liên ngân hàng 3 tháng", "src": "NHNN", "host": "dttktt.sbv.gov.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 0, "max": 30, "jumpAbs": 5, "pit": "a/pit", "key": "3 Tháng" }
+    { "id": "sbv.ib.3M", "grp": "nhnn", "name": "Lãi suất liên ngân hàng 3 tháng", "src": "NHNN", "host": "dttktt.sbv.gov.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 0, "max": 30, "jumpAbs": 5, "pit": "a/pit", "key": "3 Tháng" },
+    { "id": "sbv.central", "grp": "nhnn", "name": "Tỷ giá trung tâm USD/VND", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 15000, "max": 40000, "jump": 0.03, "pub": true, "pit": "a/pit" },
+    { "id": "sbv.omo.inj", "grp": "nhnn", "name": "Thị trường mở: khối lượng trúng thầu (bơm tiền, tỷ đồng)", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "bday", "n": 3, "vn": true }, "min": 0, "max": 500000, "pit": "a/pit" },
+    { "id": "sbv.omo.rate", "grp": "nhnn", "name": "Thị trường mở: lãi suất mua kỳ hạn 7 ngày", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "bday", "n": 3, "vn": true }, "min": 0, "max": 20, "jumpAbs": 2, "pit": "a/pit" },
+    { "id": "sbv.bills", "grp": "nhnn", "name": "Tín phiếu NHNN: đợt chào bán gần nhất (khối lượng)", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "poll", "n": 400 }, "min": 0, "max": 500000, "pit": "a/pit" },
+    { "id": "sbv.policy.refi", "grp": "nhnn", "name": "Lãi suất tái cấp vốn", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "poll", "n": 60 }, "min": 0, "max": 20, "pit": "a/pit" },
+    { "id": "sbv.m2", "grp": "nhnn", "name": "Tổng phương tiện thanh toán (M2, tăng so với cuối năm trước)", "src": "NHNN", "host": "sbv.gov.vn", "fresh": { "t": "nextlag", "n": 60 }, "min": -10, "max": 60, "pit": "a/pit" },
+    { "id": "vcb.usd", "grp": "nhnn", "name": "Tỷ giá USD/VND thương mại (Vietcombank, giá bán)", "src": "Vietcombank", "host": "portal.vietcombank.com.vn", "fresh": { "t": "bday", "n": 2, "vn": true }, "min": 15000, "max": 40000, "jump": 0.03, "pit": "a/pit" }
   ],
   "xs": [
-    { "id": "brent", "series": "com.GEN1ST_BRENT_OIL", "name": "Dầu Brent: VNDirect và Yahoo BZ=F", "a": { "f": "mk", "k": "GEN1ST_BRENT_OIL" }, "b": { "f": "xc", "k": "BRENT" }, "rel": 0.03 },
-    { "id": "gold", "series": "com.SPOT_GOLDS", "name": "Vàng: VNDirect (giao ngay) và Yahoo GC=F (hợp đồng tương lai)", "a": { "f": "mk", "k": "SPOT_GOLDS" }, "b": { "f": "xc", "k": "GOLD" }, "rel": 0.03 },
-    { "id": "usdvnd", "series": "com.USD_VND", "name": "USD/VND: VNDirect và Yahoo VND=X", "a": { "f": "mk", "k": "USD_VND" }, "b": { "f": "xc", "k": "USDVND" }, "rel": 0.02 },
-    { "id": "dff", "series": "fred.DFF", "name": "Lãi suất Fed: FRED DFF và NY Fed EFFR", "a": { "f": "fred", "k": "DFF" }, "b": { "f": "mkw", "k": "EFFR" }, "abs": 0.05, "same": "NY Fed" },
-    { "id": "dgs10", "series": "fred.DGS10", "name": "Lợi suất 10 năm: FRED DGS10 và Yahoo ^TNX", "a": { "f": "fred", "k": "DGS10" }, "b": { "f": "mkw", "k": "UST10Y" }, "abs": 0.1, "same": "Yahoo Finance" },
-    { "id": "gdp", "series": "wb.NY.GDP.MKTP.KD.ZG", "name": "Tăng trưởng GDP năm: World Bank và IMF", "a": { "f": "wb", "k": "NY.GDP.MKTP.KD.ZG" }, "b": { "f": "imf", "k": "NGDP_RPCH" }, "abs": 0.5 }
+    { "id": "brent", "series": "com.GEN1ST_BRENT_OIL", "name": "Dầu Brent: VNDirect và Yahoo BZ=F (cùng là hợp đồng kỳ hạn gần nhất)", "def": "cung", "a": { "f": "mk", "k": "GEN1ST_BRENT_OIL" }, "b": { "f": "xc", "k": "BRENT" }, "rel": 0.03 },
+    { "id": "gold", "series": "com.SPOT_GOLDS", "name": "Vàng: VNDirect (giao ngay) và Yahoo GC=F (hợp đồng tương lai): khác định nghĩa, chỉ kiểm tra độ hợp lý", "def": "khac", "a": { "f": "mk", "k": "SPOT_GOLDS" }, "b": { "f": "xc", "k": "GOLD" }, "rel": 0.03 },
+    { "id": "usdvnd", "series": "com.USD_VND", "name": "USD/VND: VNDirect và Yahoo VND=X (khác nguồn niêm yết, chỉ kiểm tra độ hợp lý)", "def": "khac", "a": { "f": "mk", "k": "USD_VND" }, "b": { "f": "xc", "k": "USDVND" }, "rel": 0.02 },
+    { "id": "dff", "series": "fred.DFF", "name": "Lãi suất Fed: FRED DFF và NY Fed EFFR (cùng định nghĩa, cùng tuần)", "def": "cung", "a": { "f": "fred", "k": "DFF" }, "b": { "f": "mkw", "k": "EFFR" }, "abs": 0.05, "same": "NY Fed" },
+    { "id": "dgs10", "series": "fred.DGS10", "name": "Lợi suất 10 năm: chuỗi chính (CMT) và Yahoo ^TNX (CBOE, phương pháp khác): chỉ kiểm tra độ hợp lý", "def": "khac", "a": { "f": "fred", "k": "DGS10" }, "b": { "f": "mkw", "k": "UST10Y" }, "abs": 0.1, "same": "Yahoo Finance" },
+    { "id": "gdp", "series": "wb.NY.GDP.MKTP.KD.ZG", "name": "Tăng trưởng GDP năm: World Bank và IMF (cùng định nghĩa, cùng năm)", "def": "cung", "a": { "f": "wb", "k": "NY.GDP.MKTP.KD.ZG" }, "b": { "f": "imf", "k": "NGDP_RPCH" }, "abs": 0.5 },
+    { "id": "fomc", "series": "fomc.target", "name": "Biên trên lãi suất mục tiêu: quyết định FOMC và NY Fed targetRateTo (cùng định nghĩa)", "def": "cung", "a": { "f": "fomc" }, "b": { "f": "nyTarget" }, "abs": 0.001 }
   ]
 }

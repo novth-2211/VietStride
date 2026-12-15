@@ -4,10 +4,12 @@
    - data/a/bt/r-<phiên bản quy tắc>-<năm>.json: kết quả chạy lại bộ tín hiệu cho từng phiên quá khứ (chỉ tính thêm phiên mới;
      đổi phiên bản quy tắc thì chạy lại từ đầu). data/a/bt/summary.json: hiệu quả sau 1, 5, 20, 60 phiên (xem backtest.js).
    - Thêm các tệp này vào manifest.json để lần chạy sau archive.ps1 chép lại từ trang đang chạy.
+   - Giai đoạn 2B: chuỗi hàng hóa, tỷ giá (a/mk.json) được bỏ các điểm INVALID, SUSPECT trong a/quarantine.json (do bộ máy chất lượng dữ liệu lập, chạy TRƯỚC
+     bước này) trước khi vào bộ tín hiệu và kiểm định; không điền số thay thế. Ghi số tín hiệu trước/sau cách ly vào manifest.status.sigQ.
    Chạy: node run-signals.js [số phiên xét lại, mặc định 3] */
 "use strict";
 const fs=require("fs"), path=require("path");
-const S=require("./signals.js"), B=require("./backtest.js"), SB=require("./scorebt.js");
+const S=require("./signals.js"), B=require("./backtest.js"), SB=require("./scorebt.js"), Q=require("./quarantine.js");
 const A=path.join(__dirname,"data","a");
 const rd=p=>{ const f=path.join(A,p); return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,"utf8")):null; };
 const wr=(p,o)=>{ const f=path.join(A,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); return fs.statSync(f).size; };
@@ -19,8 +21,12 @@ const man=rd("manifest.json"); if(!man||!man.files) throw new Error("Không có 
 const files=Object.keys(man.files);
 const uni=JSON.parse(fs.readFileSync(path.join(__dirname,"data","universe.json"),"utf8"));
 let t0=Date.now();
+/* cách ly: dữ liệu sai đã biết không vào tín hiệu, kiểm định */
+const QF=rd("quarantine.json"), mkRaw=rd("mk.json"), mkClean=Q.cleanMk(mkRaw,QF);
+const nQ=mkRaw&&mkRaw.s?Object.keys(mkRaw.s).reduce((n,k)=>n+mkRaw.s[k].length-mkClean.s[k].length,0):0;
+console.log(QF?`Cách ly: bỏ ${nQ} điểm hàng hóa, tỷ giá (INVALID, SUSPECT) khỏi dữ liệu tín hiệu; danh sách lập lúc ${QF.at}`:"Cách ly: chưa có a/quarantine.json, dùng dữ liệu gốc");
 const D=S.build({shards:files.filter(f=>/^p\//.test(f)).map(rd),uni,q:rd("q.json"),recs:rd("recs.json"),ev:rd("ev.json"),
-  disc:files.filter(f=>/^disc\//.test(f)).map(rd).filter(Boolean),mk:rd("mk.json"),fspub:rd("fspub.json"),ix:rd("ix.json"),fcr:rd("fc/rev.json")});
+  disc:files.filter(f=>/^disc\//.test(f)).map(rd).filter(Boolean),mk:mkClean,fspub:rd("fspub.json"),ix:rd("ix.json"),fcr:rd("fc/rev.json")});
 console.log(`Dữ liệu: ${D.N} phiên (${D.dates[0]} đến ${D.dates[D.N-1]}), ${Object.keys(D.px).length} mã, ${D.disc.length} công bố, ${ms(t0)}`);
 const res=S.detect(D,{look});
 /* lần chạy đầu (chưa có sổ): tính lại 22 phiên gần nhất theo đúng dữ liệu có tại từng phiên, đánh dấu bf=1 để không lẫn với phát hiện thời gian thực */
@@ -28,6 +34,11 @@ const BOOK=/^sig\/\d{4}-\d{2}\.json$/, hasBook=files.some(f=>BOOK.test(f)), runs
 if(!hasBook) for(let i=Math.max(0,D.N-22);i<D.N-1;i++) runs.push({res:S.detect(D,{look:1,iNow:i}),bf:1});
 runs.push({res,bf:0});
 console.log(`Tín hiệu: ${res.n} tại phiên ${res.asOf}`);
+/* trước/sau cách ly: chạy lại bộ tín hiệu trên dữ liệu gốc chỉ để so, không ghi sổ */
+if(nQ){ const Draw=Object.assign({},D,{mk:(mkRaw&&mkRaw.s)||{}}), r0=S.detect(Draw,{look}), ids=new Set(res.signals.map(s=>s.id)), ids0=new Set(r0.signals.map(s=>s.id));
+  const only0=[...ids0].filter(i=>!ids.has(i)), only1=[...ids].filter(i=>!ids0.has(i));
+  (man.status=man.status||{}).sigQ={at,removed:nQ,before:r0.n,after:res.n,droppedByQuarantine:only0.slice(0,20),addedByQuarantine:only1.slice(0,20)};
+  console.log(`Trước/sau cách ly: ${r0.n} → ${res.n} tín hiệu; bỏ ${only0.length}${only0.length?" ("+only0.slice(0,5).join(", ")+")":""}, thêm ${only1.length}`); }
 
 /* ---------- sổ tín hiệu: bỏ trùng theo id trong 3 tháng phát hiện gần nhất ---------- */
 const seen=new Set(), books={}, bookFiles=files.filter(f=>BOOK.test(f)).sort();

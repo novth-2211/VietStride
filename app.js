@@ -134,10 +134,10 @@ function analyse(code, full){
 }
 
 /* ---------- dữ liệu mở rộng: 20 quý chỉ số, giá tuần 5 năm, khuyến nghị CTCK, vĩ mô và biến dẫn dắt ngành ---------- */
-let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null, FCR=null, DQ; const EXT={};
+let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null, FCR=null, DQ, QF=null; const EXT={};
 async function loadExtras(){
   const get=n=>fetch("data/"+n+".json").then(r=>r.ok?r.json():null).catch(()=>null);
-  let RA; [FQ,W5,RECS,MACRO,RA,SIGL,FCR]=await Promise.all(["fq","w5","recs","macro","a/recs","a/sig/latest","a/fc/rev"].map(get));
+  let RA; [FQ,W5,RECS,MACRO,RA,SIGL,FCR,QF]=await Promise.all(["fq","w5","recs","macro","a/recs","a/sig/latest","a/fc/rev","a/quarantine"].map(get));
   // lịch sử khuyến nghị CTCK từ 2019 trong kho dữ liệu: [mã, CTCK, chuyên viên, khuyến nghị, ngày, giá lúc báo cáo, giá mục tiêu, thời điểm ghi nhận]
   RVROWS=null;
   if(RA&&Array.isArray(RA.r)){ RVROWS={}; for(const x of RA.r){ (RVROWS[x[0]]=RVROWS[x[0]]||[]).push([x[1],x[2],x[3],x[4],x[5],x[6]]); } }
@@ -150,6 +150,8 @@ async function loadExtras(){
       if(s.credit){ MACRO.credit=s.credit; MACRO.src.sbvCredit="ok"; }
       if(s.interbank){ MACRO.interbank=s.interbank; MACRO.src.sbvRate="ok"; } }
   }
+  // Giai đoạn 2B: bỏ điểm INVALID, SUSPECT (data/a/quarantine.json) khỏi số vĩ mô trước khi tính điểm và hiển thị; không điền số thay thế
+  if(MACRO&&QF&&window.VSQuarantine) MACRO=VSQuarantine.cleanMacro(MACRO,QF);
   for(const k in EXT) delete EXT[k];
   MCTX=MACRO?buildMacro():null;
 }
@@ -231,12 +233,22 @@ function buildMacro(){
   const fx=M.com&&M.com.USD_VND, fxc=wkChg(fx);
   if(fx) add("fx","Tỷ giá USD/VND",f0.format(lastPt(fx)[1]),"3 tháng "+pct(fxc,1),lin(fxc,.03,-.01),"VNDirect",lastPt(fx)[0]);
   const F=M.fred||{}, fs=k=>(M.fsrc&&M.fsrc[k])||"FRED";
-  if(F.DFF) add("fed","Lãi suất Fed",P(lastPt(F.DFF)[1],2),"6 tháng "+(wkDiff(F.DFF,26)>=0?"+":"")+f2.format(wkDiff(F.DFF,26))+" điểm %",lin(wkDiff(F.DFF,26),.5,-.5),fs("DFF"),lastPt(F.DFF)[0]);
+  const fo=Array.isArray(M.fomc)&&M.fomc[0];
+  if(F.DFF) add("fed","Lãi suất Fed (hiệu dụng, EFFR)",P(lastPt(F.DFF)[1],2),"6 tháng "+(wkDiff(F.DFF,26)>=0?"+":"")+f2.format(wkDiff(F.DFF,26))+" điểm %",lin(wkDiff(F.DFF,26),.5,-.5),fs("DFF"),lastPt(F.DFF)[0]);
   if(F.DGS10) add("us10","Lợi suất TPCP Mỹ 10 năm",P(lastPt(F.DGS10)[1],2),"3 tháng "+(wkDiff(F.DGS10)>=0?"+":"")+f2.format(wkDiff(F.DGS10))+" điểm %",lin(wkDiff(F.DGS10),.4,-.4),fs("DGS10"),lastPt(F.DGS10)[0]);
   const DX=F.DTWEXBGS||F.DXY, dxK=F.DTWEXBGS?"DTWEXBGS":"DXY";
   if(DX) add("dxy",F.DTWEXBGS?"Chỉ số USD (rộng)":"Chỉ số USD (DXY)",f1.format(lastPt(DX)[1]),"3 tháng "+pct(wkChg(DX),1),lin(wkChg(DX),.04,-.04),fs(dxK),lastPt(DX)[0]);
   const score=avgS(it.map(x=>x.s));
-  return {items:it,score,n:it.length};
+  /* Giai đoạn 2B: chỉ hiển thị, KHÔNG vào điểm vĩ mô (giữ nguyên công thức và trọng số chấm điểm) */
+  const info=[], inf=(n,val,txt,src,d,url)=>info.push({k:"i",n,val,txt,s:null,src,d,url,info:1});
+  if(fo&&num(fo[1])&&num(fo[2])) inf("Lãi suất mục tiêu của Fed (biên)",nf(2).format(fo[1])+"–"+nf(2).format(fo[2])+"%",(fo[3]>0?"tăng ":fo[3]<0?"giảm ":"giữ nguyên")+(fo[3]?Math.abs(fo[3])+" điểm cơ bản":"")+" tại cuộc họp FOMC; khác lãi suất hiệu dụng ở dòng trên","Fed (FOMC)",fo[0],"https://www.federalreserve.gov/monetarypolicy/openmarket.htm");
+  if(F.DTWEXBGS&&F.DXY) inf("Chỉ số DXY (ICE, 6 đồng tiền)",f1.format(lastPt(F.DXY)[1]),"khác chỉ số USD rộng của Fed; 3 tháng "+pct(wkChg(F.DXY),1),fs("DXY"),lastPt(F.DXY)[0]);
+  const B=M.sbv||{};
+  if(B.central&&num(B.central.v)) inf("Tỷ giá trung tâm USD/VND",f0.format(B.central.v),B.central.doc?"văn bản "+B.central.doc:"","Ngân hàng Nhà nước",B.central.d,"https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1");
+  if(M.vcb&&num(M.vcb.sell)) inf("Tỷ giá USD/VND thương mại (bán ra)",f0.format(M.vcb.sell),"mua chuyển khoản "+f0.format(M.vcb.transfer),"Vietcombank",M.vcb.d);
+  if(B.omo&&B.omo.d) inf("Thị trường mở (ngày gần nhất)",num(B.omo.total)?f0.format(B.omo.total)+" tỷ đồng":"không có giao dịch",(B.omo.rows||[]).map(r=>r.tenor+" ngày "+nf(2).format(r.rate)+"%").slice(0,3).join(", ")+(B.omoNote?" · "+B.omoNote:""),"Ngân hàng Nhà nước",B.omo.d);
+  if(B.bills&&B.bills.auction) inf("Tín phiếu NHNN (đợt gần nhất)",num(B.bills.vol)?f0.format(B.bills.vol)+" tỷ đồng":"—",(B.bills.tenor?"kỳ hạn "+B.bills.tenor+" ngày":"")+(B.bills.maturity?", đến hạn "+dmy(B.bills.maturity):""),"Ngân hàng Nhà nước",B.bills.auction);
+  return {items:it,info,score,n:it.length};
 }
 
 /* --- 02 · biến dẫn dắt từng ngành (dữ liệu đầu vào trước khi có báo cáo tài chính) --- */
@@ -1020,29 +1032,34 @@ function renderMacro(){
   const tone=s=>s>=.6?"up":s<.45?"down":"";
   $("macSub").textContent="điểm "+Math.round(MCTX.score*100)+"/100";
   const tb=(head,rows)=>el("div",{class:"tbl-wrap"},el("table",{class:"rtbl"},el("thead",null,el("tr",null,...head.map((t,k)=>el("th",{class:k===0||k===head.length-1?"l":"",text:t})))),el("tbody",null,...rows)));
-  const left=tb(["Chỉ tiêu","Giá trị","Ghi chú","Nguồn"],MCTX.items.map(x=>el("tr",null,el("td",{class:"l",text:x.n}),el("td",{class:"num "+tone(x.s),text:x.val}),el("td",{class:"num",style:"color:var(--muted)",text:x.txt||""}),
+  const left=tb(["Chỉ tiêu","Giá trị","Ghi chú","Nguồn"],MCTX.items.concat(MCTX.info||[]).map(x=>el("tr",x.info?{title:"Chỉ hiển thị, không dùng trong điểm vĩ mô"}:null,el("td",{class:"l",text:x.n+(x.info?" ·":"")}),el("td",{class:"num "+tone(x.s),text:x.val}),el("td",{class:"num",style:"color:var(--muted)",text:x.txt||""}),
     el("td",{class:"l"},x.url?el("a",{href:x.url,target:"_blank",rel:"noopener noreferrer",text:x.src}):el("span",{text:x.src}),x.d?el("small",{class:"muted",text:" "+dmy(String(x.d).slice(0,10))}):null,
       (s=>s?el("small",{class:"down",title:"Nguồn lỗi từ ngày này, đang dùng số hợp lệ gần nhất",text:" · số cũ từ "+dmy(String(s).slice(0,10))}):null)(macroStaleOf(x))))));
   const com=MACRO.com||{};
   const right=tb(["Hàng hóa, tỷ giá","Giá","1 tháng","3 tháng","1 năm"],Object.keys(COM_N).filter(k=>com[k]).map(k=>{ const a=com[k], c=w=>wkChg(a,w);
     return el("tr",null,el("td",{class:"l",text:COM_N[k]}),el("td",{class:"num",text:nf(lastPt(a)[1]>=100?0:2).format(lastPt(a)[1])}),...[4,13,52].map(w=>el("td",{class:"num "+cls(c(w)||0),text:pct(c(w),1)}))); }));
   box.replaceChildren(left,right);
-  const SN={vnd:"VNDirect",fred:"FRED",imf:"IMF",wb:"World Bank",nso:"Cục Thống kê",nsoIip:"Cục Thống kê (IIP theo ngành)",sbvCredit:"NHNN (tín dụng)",sbvRate:"NHNN (lãi suất liên ngân hàng)"}, st=MACRO.stale||{}, ss=MACRO.sstale||{}, isOk=k=>/^ok/.test((MACRO.src||{})[k]||"");
-  const GRP={vnd:"com.",fred:"fred.",imf:"imf.",wb:"wb."}, SER={"com.USD_VND":"Tỷ giá USD/VND","fred.DFF":"Lãi suất Fed","fred.DGS2":"Lợi suất TPCP Mỹ 2 năm","fred.DGS10":"Lợi suất TPCP Mỹ 10 năm","fred.DTWEXBGS":"Chỉ số USD (rộng)","fred.DXY":"Chỉ số USD (DXY)","imf.NGDP_RPCH":"IMF: tăng trưởng GDP","imf.PCPIPCH":"IMF: lạm phát","wb.FR.INR.LEND":"World Bank: lãi suất cho vay","wb.NY.GDP.MKTP.KD.ZG":"World Bank: tăng trưởng GDP"};
+  const SN={vnd:"VNDirect",fred:"Lãi suất, USD (Mỹ)",imf:"IMF",wb:"World Bank",nso:"Cục Thống kê",nsoIip:"Cục Thống kê (IIP theo ngành)",sbvCredit:"NHNN (tín dụng)",sbvRate:"NHNN (lãi suất liên ngân hàng)",sbvCentral:"NHNN (tỷ giá trung tâm)",sbvOmo:"NHNN (thị trường mở)",sbvBills:"NHNN (tín phiếu)",sbvPolicy:"NHNN (lãi suất điều hành)",sbvM2:"NHNN (M2)",vcb:"Vietcombank (tỷ giá)",fomc:"Fed (quyết định FOMC)"}, st=MACRO.stale||{}, ss=MACRO.sstale||{}, isOk=k=>/^ok/.test((MACRO.src||{})[k]||"");
+  const GRP={vnd:"com.",fred:"fred.",imf:"imf.",wb:"wb."}, SER={"com.USD_VND":"Tỷ giá USD/VND","fred.DFF":"Lãi suất Fed","fred.DGS2":"Lợi suất TPCP Mỹ 2 năm","fred.DGS10":"Lợi suất TPCP Mỹ 10 năm","fred.DTWEXBGS":"Chỉ số USD (rộng)","fred.DXY":"Chỉ số DXY (ICE)","imf.NGDP_RPCH":"IMF: tăng trưởng GDP","imf.PCPIPCH":"IMF: lạm phát","wb.FR.INR.LEND":"World Bank: lãi suất cho vay","wb.NY.GDP.MKTP.KD.ZG":"World Bank: tăng trưởng GDP"};
   const bad=Object.keys(MACRO.src||{}).filter(k=>!isOk(k)&&!st[k]&&!(GRP[k]&&Object.keys(ss).some(s=>s.startsWith(GRP[k])))).map(k=>SN[k]||k);
   const old=[...Object.keys(st).filter(k=>!isOk(k)).map(k=>(SN[k]||k)+" (từ "+dmy(String(st[k]).slice(0,10))+")"),
     ...Object.keys(ss).map(k=>(SER[k]||COM_N[k.slice(4)]||k)+" (từ "+dmy(String(ss[k]).slice(0,10))+")")];
-  const hl=MACRO.health||{}, paused=Object.keys(hl).filter(h=>hl[h].until&&new Date(hl[h].until)>new Date()).map(h=>h.replace(/^www\./,"")+" tới "+new Date(hl[h].until).toLocaleString("vi-VN",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"}));
+  const hl=MACRO.health||{}, nt=h=>hl[h].nextTry||hl[h].until, paused=Object.keys(hl).filter(h=>nt(h)&&new Date(nt(h))>new Date()).map(h=>h.replace(/^www\./,"")+(hl[h].cls?" ("+hl[h].cls+")":"")+" tới "+new Date(nt(h)).toLocaleString("vi-VN",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"}));
   $("macNote").textContent="Điểm vĩ mô dùng trong mô hình chấm điểm: 50% số liệu kinh tế, 50% chế độ thị trường. Xanh là thuận lợi, đỏ là bất lợi cho thị trường chứng khoán. Cập nhật "+dmy(String(MACRO.updated).slice(0,10))+"."+
     (old.length?" Nguồn lỗi, đang dùng số hợp lệ gần nhất: "+old.join(", ")+".":"")+(bad.length?" Lần cập nhật này không đọc được: "+bad.join(", ")+".":"")+
-    (paused.length?" Tạm dừng gọi nguồn hỏng liên tục: "+paused.join(", ")+".":"");
+    (paused.length?" Tạm dừng gọi nguồn hỏng liên tục: "+paused.join(", ")+".":"")+
+    (QF&&QF.pts&&QF.pts.some(p=>p.st!=="CORRECTED")?" Cách ly dữ liệu sai (không dùng trong điểm vĩ mô và tín hiệu, không thay bằng số khác): "+
+      QF.pts.filter(p=>p.st!=="CORRECTED").slice(0,4).map(p=>(COM_N[String(p.id).slice(4)]||p.id)+" "+(String(p.k).length===10?dmy(p.k):p.k)+" = "+p.v+" ("+(p.st==="INVALID"?"sai":"chờ kiểm chứng")+")").join(", ")+
+      (QF.pts.filter(p=>p.st!=="CORRECTED").length>4?" và "+(QF.pts.filter(p=>p.st!=="CORRECTED").length-4)+" điểm khác":"")+".":"");
   /* Chất lượng dữ liệu (Giai đoạn 2A, data/a/dq/report.json): chỉ hiển thị, không dùng trong chấm điểm. Quá hạn tính theo giờ hiện tại từ staleAt. */
   if(DQ===undefined){ DQ=null; fetch("data/a/dq/report.json").then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{ DQ=j||false; if(j) safe(renderMacro); }); }
   if(DQ&&DQ.overall){
     const now=Date.now(), S=Object.values(DQ.series||{});
     const late=S.filter(s=>s.fresh&&s.fresh.st!=="thieu"&&(s.fresh.st==="cu"||(s.fresh.staleAt&&Date.parse(s.fresh.staleAt)<=now))).map(s=>s.name);
-    const miss=S.filter(s=>s.fresh&&s.fresh.st==="thieu").map(s=>s.name), lech=Object.values(DQ.xs||{}).filter(x=>x.st==="lech").map(x=>x.name);
-    $("macNote").textContent+=" Chất lượng dữ liệu: "+DQ.overall.score+"/100 trên "+DQ.overall.n+" chuỗi (độ mới theo lịch công bố của từng chỉ tiêu"+
+    const miss=S.filter(s=>s.fresh&&s.fresh.st==="thieu").map(s=>s.name), lech=Object.values(DQ.xs||{}).filter(x=>x.st==="lech"&&x.def==="cung").map(x=>x.name);
+    const ot=DQ.overall.onTime;
+    $("macNote").textContent+=" Chất lượng dữ liệu (độc lập với điểm cổ phiếu): "+DQ.overall.score+"/100 trên "+DQ.overall.n+" chuỗi"+(ot?", đúng hạn "+ot.n+"/"+ot.of+" (mục tiêu 95%)":"")+
+      (DQ.v>=2?"; 5 chiều: chính xác, độ mới, độ phủ, ổn định, tốc độ, kèm cỡ mẫu trong data/a/dq/report.json":"")+" (độ mới theo lịch công bố của từng chỉ tiêu"+
       (late.length?"; quá hạn: "+late.join(", "):"")+(miss.length?"; chưa có số: "+miss.length+" chuỗi":"")+(lech.length?"; lệch giữa hai nguồn: "+lech.join(", "):"")+").";
   }
 }

@@ -341,6 +341,6 @@ function detect(D,opt={}){
   return {asOf,ver:VER,n:out.length,signals:out.sort((p,q)=>q.sc-p.sc)};
 }
 
-const S={VER,TYPES,PRICED,COM_N,EV_DAYS,RX_RISK,RX_RISK_NO,RX_DEAL,RX_DEAL_NO,build,detect,pricedIn,classify,isoOfUnix};
+const S={VER,TYPES,PRICED,COM_N,EV_DAYS,RX_RISK,RX_RISK_NO,RX_DEAL,RX_DEAL_NO,build,detect,pricedIn,classify,isoOfUnix,comAt};
 if(typeof module==="object"&&module.exports) module.exports=S; else root.VSSignals=S;
 })(typeof globalThis!=="undefined"?globalThis:this);

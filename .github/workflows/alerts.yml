@@ -37,6 +37,7 @@ jobs:
             model.js
             signals.js
             market-brief.js
+            quarantine.js
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:

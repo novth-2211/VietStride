@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "note": "Danh sách cách ly và sửa số đã XÁC MINH VỚI NGUỒN GỐC (Giai đoạn 2B). Mỗi mục: chuỗi (id), kỳ (k), trạng thái (st), lý do, bằng chứng (nguồn, đoạn trích, ngày kiểm tra). INVALID: số sai, không dùng ở đâu, không thay bằng số khác. CORRECTED: số cũ (old) do lỗi bộ đọc hoặc nguồn, số đúng (v) đã đối chiếu nguyên văn; nếu dữ liệu vẫn còn số cũ thì số cũ bị coi là INVALID. Không sửa số chỉ vì trông bất thường: mục nào cũng phải có bằng chứng từ nguồn gốc.",
+  "pts": [
+    {
+      "id": "com.HRC_3MM_EXPORT", "k": "2026-09-22", "st": "INVALID", "rule": "xac-minh",
+      "why": "Dòng dữ liệu của nguồn VNDirect mang giá của một mã khác (6,7004 so với các phiên quanh đó 490–500 USD/tấn); không có số thay thế cùng định nghĩa, để trống kỳ này",
+      "ev": { "src": "VNDirect api-finfo /v4/commodities, mã HRC_3MM_EXPORT", "text": "2026-09-22: closePrice 6.7004, open 6.6958, high 6.7024, low 6.6955, thay đổi 0.0052 (0,0777%); các dòng HRC khác chỉ có giá đóng cửa (OHLC = 0), ra vào thứ Sáu: 2026-09-18 = 500, 2026-10-09 = 495", "checked": "2026-12-15" }
+    },
+    {
+      "id": "nso.cpi", "k": "2025-12", "st": "CORRECTED", "rule": "loi-bo-doc", "old": 70.37, "v": 3.48,
+      "why": "Bộ đọc cũ lấy nhầm chỉ số giá vàng so với cùng kỳ (70,37%) thay cho CPI so với cùng kỳ của tháng 12/2025",
+      "ev": { "src": "Cục Thống kê, Báo cáo tình hình kinh tế – xã hội quý IV và năm 2025 (đăng 05/01/2026)", "text": "So với cùng kỳ năm trước, CPI tháng Mười Hai tăng 3,48%. ... Chỉ số giá vàng tháng Mười Hai ... tăng 70,37% so với cùng kỳ năm trước", "also": "IMF WEO: CPI bình quân 2025 = 3,31, khớp câu 'cả năm 2025, CPI tăng 3,31%' của cùng báo cáo", "checked": "2026-12-15" }
+    },
+    {
+      "id": "nsoIip.power", "k": "2026-10", "st": "CORRECTED", "rule": "loi-bo-doc", "old": 15, "v": 15.7,
+      "why": "Bộ đọc cũ không thấy cụm 'ngành sản xuất và phân phối điện' ngay trước số, lấy nhầm IIP chung 15,0%",
+      "ev": { "src": "Cục Thống kê, Chỉ số sản xuất công nghiệp tháng Mười năm 2026 (đăng 03/11/2026)", "text": "ngành sản xuất và phân phối điện tăng 15,7%; ngành khai khoáng tăng 4,9%", "checked": "2026-12-15" }
+    },
+    {
+      "id": "nsoIip.mining", "k": "2026-10", "st": "CORRECTED", "rule": "loi-bo-doc", "old": 15, "v": 4.9,
+      "why": "Bộ đọc cũ lấy nhầm IIP chung 15,0% cho ngành khai khoáng",
+      "ev": { "src": "Cục Thống kê, Chỉ số sản xuất công nghiệp tháng Mười năm 2026 (đăng 03/11/2026)", "text": "ngành sản xuất và phân phối điện tăng 15,7%; ngành khai khoáng tăng 4,9%", "checked": "2026-12-15" }
+    }
+  ],
+  "pitWhy": [
+    { "id": "fred.USD", "k": "2026-12-15", "why": "chua-chot", "note": "2A ghi nến Yahoo DX-Y.NYB chưa chốt phiên (105,9 rồi 106) khi FRED lỗi; đã sửa ở 89ffa75. Hai phiên bản giữ nguyên để kiểm toán, lý do ghi là phiên chưa chốt" }
+  ],
+  "filled": [
+    { "id": "nsoIip.power", "k": "2026-11", "v": 19.8, "why": "trước 2B để trống (bộ đọc không thấy tên ngành); bộ đọc mới đọc từ câu 'sản xuất và phân phối điện tăng 19,8%' của bài 'Chỉ số sản xuất công nghiệp tháng Mười Một năm 2026'" },
+    { "id": "nsoIip.mining", "k": "2026-11", "v": 8.2, "why": "như trên: 'ngành khai khoáng tăng 8,2%'" },
+    { "id": "nso.cpi", "k": "2026-06", "v": 4.69, "why": "trước 2B để trống vì tiêu đề '(CPI )' có khoảng trắng; câu 'tăng 4,69% so với cùng kỳ năm trước'" },
+    { "id": "nso.core", "k": "2026-01", "v": 3.19, "why": "trước 2B để trống; câu 'lạm phát cơ bản tháng 01/2026 tăng 3,19%' (tháng 1: bình quân 1 tháng bằng số của tháng)" }
+  ]
+}

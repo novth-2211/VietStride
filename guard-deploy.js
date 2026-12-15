@@ -58,6 +58,16 @@ async function get(rel,auth){
   const h={}; if(auth){ if(!/^https:\/\/([a-z0-9-]+\.)*vietstride\.pages\.dev$/.test(SITE)) return null; if(!process.env.ALERT_TOKEN) return null; h.Authorization="Bearer "+process.env.ALERT_TOKEN; }
   try{ const r=await fetch(SITE+"/"+rel+(rel.includes("?")?"&":"?")+"r="+Date.now(),{headers:h,cache:"no-store",signal:AbortSignal.timeout(30000)}); return r.ok?r:null; }catch(e){ return null; }
 }
+/* so kho theo thời điểm theo định danh: mỗi chuỗi, kỳ, phiên bản của bản đang xuất bản phải còn nguyên (giá trị, thời điểm thấy) */
+function pitDiff(oldPit,newPit){
+  const E=[]; if(!oldPit||!oldPit.s) return E; if(!newPit||!newPit.s) return ["không có kho theo thời điểm trong bản sắp xuất bản"];
+  const eq=(a,b)=>a===b||(typeof a==="number"&&typeof b==="number"&&Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(a)));
+  for(const [id,P] of Object.entries(oldPit.s)){ const N=newPit.s[id]; if(!N){ E.push("mất chuỗi "+id); continue; }
+    for(const [per,V] of Object.entries(P)){ const W=N[per]; if(!W){ E.push(`mất kỳ ${id} ${per}`); continue; }
+      if(W.length<V.length){ E.push(`giảm phiên bản ${id} ${per}`); continue; }
+      for(let i=0;i<V.length;i++) if(!eq(V[i][0],W[i][0])||V[i][1]!==W[i][1]){ E.push(`phiên bản ${i+1} của ${id} ${per} bị sửa`); break; } } }
+  return E;
+}
 const getJ=async(rel,auth)=>{ const r=await get(rel,auth); try{ return r?await r.json():null; }catch(e){ return null; } };
 async function liveSnap(){
   const [m,u,s]=await Promise.all([getJ("data/a/manifest.json"),getJ("data/universe.json"),getJ("data/a/fc/stat.json",true)]);
@@ -91,6 +101,11 @@ async function pre(){
   console.log(`Sắp xuất bản: kho đến ${N&&N.lastDate}, bảng giá đến ${N&&N.uLast}, PDF ${N&&N.fc?N.fc.done+"/"+N.fc.records:"?"}, ${N&&N.files} tệp kho`);
   if(L&&!L.fc) console.log("Cảnh báo: không đọc được tiến độ PDF trên trang (thiếu khóa đọc), bỏ qua so sánh tiến độ PDF");
   const E=compare(B,L,N);
+  /* Giai đoạn 2B: kho theo thời điểm so theo định danh bản ghi (chuỗi, kỳ, từng phiên bản), không chỉ theo tổng số điểm */
+  if(L&&L.pit!=null){ const lp=await getJ("data/a/pit/macro.json"), np=rd(path.join(SITE_DIR,"data","a","pit","macro.json"));
+    if(!lp) E.push("không đọc được kho theo thời điểm (a/pit/macro.json) trên trang để so theo định danh bản ghi");
+    else{ const D=pitDiff(lp,np); if(D.length) E.push(`kho theo thời điểm mất hoặc bị sửa ${D.length} bản ghi cũ: ${D.slice(0,5).join("; ")}`);
+      else console.log("Kho theo thời điểm: mọi bản ghi trên trang còn nguyên trong bản sắp xuất bản (so theo chuỗi, kỳ, phiên bản)"); } }
   if(E.length){ for(const e of E) fail(e); console.log("Không xuất bản: trang giữ nguyên phiên bản "+(L&&L.id)); return; }
   const id=`${process.env.GITHUB_RUN_ID||"local"}.${process.env.GITHUB_RUN_ATTEMPT||1}`;
   man.pub={id,n:(L.n||0)+1,at:new Date().toISOString(),wf:process.env.GITHUB_WORKFLOW||"",mode:process.env.RUN_MODE||"",sha:(process.env.GITHUB_SHA||"").slice(0,7),prev:L.id};
@@ -114,7 +129,7 @@ async function post(){
     const lu=await getJ("data/universe.json"), nu=rd(path.join(SITE_DIR,"data","universe.json"));
     const ld=lu&&lu.dates&&lu.dates.length?isoU(lu.dates[lu.dates.length-1]):null, nd=nu&&nu.dates&&nu.dates.length?isoU(nu.dates[nu.dates.length-1]):null;
     if(!lu) E.push("không đọc được data/universe.json trên trang"); else if(ld!==nd) E.push(`bảng giá trên trang đến ${ld}, bản vừa xuất bản đến ${nd}`);
-    for(const f of ["index.html","app.js","model.js","signals.js"]){
+    for(const f of ["index.html","app.js","model.js","signals.js","quarantine.js"]){
       const r=await get(f); if(!r){ E.push("không tải được "+f); continue; }
       if(f!=="index.html"){ const a=await r.text(), b=fs.readFileSync(path.join(SITE_DIR,f),"utf8"); if(a.length!==b.length) E.push(`${f} trên trang (${a.length} ký tự) khác bản vừa gom (${b.length})`); }
     }
@@ -135,4 +150,4 @@ if(require.main===module){
   (ph==="base"?base():ph==="pre"?pre():ph==="post"?post():Promise.resolve(fail("PHASE phải là base, pre hoặc post")))
     .catch(e=>fail("lỗi: "+(e&&e.message||e)));
 }
-module.exports={compare,snap,idOf,fcOf};
+module.exports={compare,snap,idOf,fcOf,pitDiff};

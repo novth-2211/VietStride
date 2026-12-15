@@ -22,13 +22,33 @@ $httpFast = New-Object System.Net.Http.HttpClient
 $httpFast.Timeout = [TimeSpan]::FromSeconds(15)
 $httpFast.DefaultRequestHeaders.UserAgent.ParseAdd($UA)
 # .NET đôi khi không kết nối được một số máy chủ (FRED); khi đó thử lại bằng curl
-function Get-Text($url, [switch]$Fast) {
+# Lỗi HTTP (nguồn đã trả lời, có mã trạng thái) không thử lại bằng curl: báo nguyên mã và Retry-After cho bộ ngắt (cb.ps1)
+$script:lastRetryAfter = $null
+function Get-Text($url, [switch]$Fast, $Headers = $null) {
   $cl = if ($Fast) { $httpFast } else { $http }; $sec = if ($Fast) { 15 } else { 60 }
-  try { ($cl.GetStringAsync($url)).GetAwaiter().GetResult() }
+  $script:lastRetryAfter = $null; $msg = $null
+  try {
+    $rq = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, $url)
+    if ($Headers) { foreach ($k in $Headers.Keys) { [void]$rq.Headers.TryAddWithoutValidation($k, [string]$Headers[$k]) } }
+    $r = $cl.SendAsync($rq).GetAwaiter().GetResult()
+    if (-not $r.IsSuccessStatusCode) {
+      $ra = $r.Headers.RetryAfter
+      if ($ra -and $ra.Delta) { $script:lastRetryAfter = [int]$ra.Delta.Value.TotalSeconds } elseif ($ra -and $ra.Date) { $script:lastRetryAfter = [int]($ra.Date.Value.UtcDateTime - [DateTime]::UtcNow).TotalSeconds }
+      throw [System.Net.Http.HttpRequestException]::new("HTTP $([int]$r.StatusCode) ($($r.ReasonPhrase))$(if ($null -ne $script:lastRetryAfter) { " Retry-After $($script:lastRetryAfter) giây" })")
+    }
+    return $r.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+  }
   catch {
     $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $msg = $e.Message
-    $exe = if ($env:OS -eq "Windows_NT") { "curl.exe" } else { "curl" }; $t = & $exe -s -f -L -m $sec -A $UA $url
-    if ($LASTEXITCODE -ne 0 -or -not $t) { throw "$msg (curl mã $LASTEXITCODE)" }; $t -join "`n"
+    if ($msg -match '^HTTP \d{3}') { throw $msg }
+    if ($Headers) { throw "$msg" }   # yêu cầu có khóa: không chuyển sang curl
+    $exe = if ($env:OS -eq "Windows_NT") { "curl.exe" } else { "curl" }
+    $tmp = [IO.Path]::GetTempFileName(); $code = & $exe -s -L -m $sec -A $UA -o $tmp -w "%{http_code}" $url; $ec = $LASTEXITCODE
+    try {
+      if ($ec -ne 0) { throw "$msg (curl mã $ec)" }
+      if ([int]$code -ge 400) { throw "HTTP $code (curl)" }
+      $t = [IO.File]::ReadAllText($tmp, [Text.Encoding]::UTF8); if (-not $t) { throw "$msg (curl: rỗng)" }; $t
+    } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
   }
 }
 function Get-Json($url) { Get-Text $url | ConvertFrom-Json }
@@ -386,18 +406,25 @@ $nowU = [DateTime]::UtcNow
 $prevDay = if ($prev -and $prev.updated) { ([string]$prev.updated).Substring(0, 10) } else { $nowU.ToString("yyyy-MM-dd") }
 $health = @{}
 if ($prev -and $prev.health) { foreach ($p in $prev.health.PSObject.Properties) { $health[$p.Name] = CB-Load $p.Value } }
-$runFail = @{}; $runOk = @{}; $runTried = @{}; $runErr = @{}; $runProbe = @{}
-# Bộ ngắt theo máy chủ: xem cb.ps1 (lùi dần theo loại lỗi, thăm dò 1 yêu cầu mỗi lần chạy khi đang tạm dừng)
-function Get-Src($url, [switch]$Fast, [switch]$Json) {
+$runFail = @{}; $runOk = @{}; $runTried = @{}; $runErr = @{}; $runRA = @{}; $runTrialFail = @{}; $runLast = @{}
+# Giãn cách tối thiểu giữa 2 yêu cầu tới cùng máy chủ (mili giây), theo giới hạn truy cập của nguồn
+$hostGap = @{ "www.federalreserve.gov" = 1000; "home.treasury.gov" = 1000; "api.imf.org" = 1000; "www.nso.gov.vn" = 1000; "portal.vietcombank.com.vn" = 300000; "vietstride.pages.dev" = 0 }
+# Bộ ngắt theo máy chủ: xem cb.ps1 (chỉ thử lại theo nextTry, không thăm dò khi đang tạm dừng, xử lý riêng từng loại lỗi)
+function Get-Src($url, [switch]$Fast, [switch]$Json, $Headers = $null) {
   $h = ([uri]$url).Host; $hs = $health[$h]
-  $g = CB-Gate $hs $nowU ([bool]$runProbe[$h])
-  if ($g -eq "closed") { throw "nguồn $h tạm dừng tới $($hs.until)" }
-  if ($g -eq "probe") { $runProbe[$h] = 1 }
+  $g = CB-Gate $hs $nowU
+  if ($g -eq "closed") { throw "nguồn $h tạm dừng tới $($hs.nextTry) ($($hs.cls), đợt hỏng thứ $($hs.fail))" }
+  if ($runTrialFail[$h]) { throw "nguồn $($h): lần thử lại đầu tiên đã hỏng, ngừng trong lần chạy này" }
   if ([int]$runFail[$h] -ge 2 -and -not $runOk[$h]) { throw "nguồn $h lỗi liên tiếp trong lần chạy này, bỏ qua" }
-  $runTried[$h] = 1
-  try { $t = Get-Text $url -Fast:$Fast } catch { $runFail[$h] = [int]$runFail[$h] + 1; $runErr[$h] = $_.Exception.Message; throw }
+  $gap = if ($hostGap.ContainsKey($h)) { $hostGap[$h] } else { 250 }
+  if ($runLast[$h]) { $w = $gap - ([DateTime]::UtcNow - $runLast[$h]).TotalMilliseconds; if ($w -gt 0) { if ($w -gt 60000) { throw "nguồn $h chỉ cho 1 yêu cầu mỗi $([int]($gap/60000)) phút" }; Start-Sleep -Milliseconds ([int]$w) } }
+  $runTried[$h] = 1; $runLast[$h] = [DateTime]::UtcNow
+  try { $t = Get-Text $url -Fast:$Fast -Headers $Headers } catch {
+    $runFail[$h] = [int]$runFail[$h] + 1; $runErr[$h] = $_.Exception.Message; $runRA[$h] = $script:lastRetryAfter
+    if ($g -eq "trial" -and -not $runOk[$h]) { $runTrialFail[$h] = 1 }
+    throw }
   $runFail[$h] = 0; $runOk[$h] = 1
-  if ($g -eq "probe") { $hs.until = ""; Write-Host "Thăm dò $($h): nguồn đã hồi phục, mở lại" }
+  if ($g -eq "trial" -and -not $runOk["$h|logged"]) { $runOk["$h|logged"] = 1; Write-Host "Thử lại $($h) theo nextTry: nguồn đã hồi phục" }
   if ($Json) { return , ($t | ConvertFrom-Json) }
   $t
 }
@@ -448,46 +475,112 @@ $macro.src.vnd = Status $com @($cu.Keys) $comErr ""
 Keep-Series "com" $com $(if ($prev) { $prev.com })
 $macro.com = $com
 
-# 9b. Lãi suất Fed, lợi suất TPCP Mỹ 2 và 10 năm, chỉ số USD: FRED trước; chuỗi nào FRED lỗi thì thử nguồn thay thế của chuỗi đó
+# 9b. Mỹ: chuỗi tuần = trung bình các ngày trong tuần kết thúc thứ Sáu (như FRED fq=Weekly Ending Friday, fam=avg),
+#     bỏ tuần chưa kết thúc (chưa chốt). Nguồn thay thế chỉ dùng khi CÙNG định nghĩa, đơn vị, kỳ hạn:
+#   DFF      lãi suất hiệu dụng (EFFR): FRED; thay thế: NY Fed EFFR (nguồn gốc của DFF)
+#   DGS2/10  lợi suất TPCP kỳ hạn cố định (CMT): FRED; thay thế: Bộ Tài chính Mỹ, đường cong lợi suất par (nguồn gốc của H.15/DGS)
+#   DTWEXBGS chỉ số USD rộng danh nghĩa (Jan 2006 = 100): FRED; thay thế: Fed H.10 hằng tuần (nguồn gốc của DTWEXBGS)
+#   DXY      chỉ số ICE 6 đồng tiền: Yahoo, là chỉ tiêu KHÁC, chỉ dùng khi chưa có chỉ số rộng và ghi rõ là DXY
+#   Biên lãi suất mục tiêu FOMC: trang Fed (quyết định FOMC), đối chiếu targetRateFrom/To của NY Fed
+function WeeklyAvg($pairs, [switch]$KeepOpen) {
+  $g = [ordered]@{}; $todayUs = [DateTime]::UtcNow.AddHours(-5).ToString("yyyy-MM-dd")
+  foreach ($p in $pairs) { $d = [datetime]::ParseExact($p[0], "yyyy-MM-dd", $null); $f = $d.AddDays((5 - [int]$d.DayOfWeek + 7) % 7).ToString("yyyy-MM-dd"); if (-not $g.Contains($f)) { $g[$f] = New-Object System.Collections.ArrayList }; [void]$g[$f].Add([double]$p[1]) }
+  @($g.Keys | Sort-Object | ? { $KeepOpen -or $_ -lt $todayUs } | % { ,@($_, (G4 (($g[$_] | Measure-Object -Average).Average))) })
+}
+$IC = [Globalization.CultureInfo]::InvariantCulture
 $fred = [ordered]@{}; $fsrc = [ordered]@{}; $fErr = @()
 foreach ($id in @("DFF","DGS2","DGS10","DTWEXBGS")) {
   try {
     $lines = (Get-Src "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=$since&fq=Weekly%2C%20Ending%20Friday&fam=avg" -Fast) -split "`n" | Select-Object -Skip 1
-    $pairs = @(); foreach ($ln in $lines) { $p = $ln.Trim() -split ','; if ($p.Count -eq 2 -and $p[1] -ne '.' -and $p[1] -ne '') { $pairs += ,@($p[0], (G4 ([double]::Parse($p[1], [Globalization.CultureInfo]::InvariantCulture)))) } }
-    if ($pairs.Count) { $fred[$id] = $pairs } else { $fErr += "FRED $($id): rỗng" }
+    $pairs = @(); foreach ($ln in $lines) { $p = $ln.Trim() -split ','; if ($p.Count -eq 2 -and $p[1] -ne '.' -and $p[1] -ne '') { $pairs += ,@($p[0], (G4 ([double]::Parse($p[1], $IC)))) } }
+    if ($pairs.Count) { $fred[$id] = $pairs; $fsrc[$id] = "FRED" } else { $fErr += "FRED $($id): rỗng" }
   } catch { $fErr += "FRED $($id): $($_.Exception.Message)" }
 }
-if (-not $fred.Contains("DFF")) {
+# NY Fed EFFR: luôn tải (thay thế DFF khi FRED lỗi; đối chiếu biên mục tiêu với quyết định FOMC)
+try {
+  $j = Get-Src "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=$since&endDate=$((Get-Date).ToString('yyyy-MM-dd'))" -Fast -Json
+  $rr = @($j.refRates | Sort-Object effectiveDate)
+  if (-not $fred.Contains("DFF")) { $pairs = @($rr | % { ,@([string]$_.effectiveDate, [double]$_.percentRate) }); if ($pairs.Count) { $fred.DFF = WeeklyAvg $pairs; $fsrc.DFF = "NY Fed" } }
+  $lt = $rr | ? { $null -ne $_.targetRateFrom } | Select-Object -Last 1
+  if ($lt) { $macro.nyTarget = [ordered]@{ d = [string]$lt.effectiveDate; lo = [double]$lt.targetRateFrom; hi = [double]$lt.targetRateTo; effr = [double]$lt.percentRate } }
+} catch { $fErr += "NY Fed: $($_.Exception.Message)" }
+# Bộ Tài chính Mỹ: lợi suất par theo ngày (năm nay và năm trước), cùng định nghĩa với DGS2, DGS10
+if (-not ($fred.Contains("DGS2") -and $fred.Contains("DGS10"))) {
   try {
-    $j = Get-Src "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=$since&endDate=$((Get-Date).ToString('yyyy-MM-dd'))" -Fast -Json
-    $pairs = @($j.refRates | Sort-Object effectiveDate | % { ,@([string]$_.effectiveDate, (G4 $_.percentRate)) })
-    if ($pairs.Count) { $fred.DFF = Weekly $pairs; $fsrc.DFF = "NY Fed" }
-  } catch { $fErr += "NY Fed: $($_.Exception.Message)" }
+    $tp = @{ "2 Yr" = New-Object System.Collections.ArrayList; "10 Yr" = New-Object System.Collections.ArrayList }
+    foreach ($y in @(((Get-Date).Year - 1), (Get-Date).Year)) {
+      $csv = (Get-Src "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/$y/all?type=daily_treasury_yield_curve&field_tdr_date_value=$y&page&_format=csv") -split "`n"
+      $hd = @($csv[0].Trim() -split ',' | % { $_.Trim('"') })
+      foreach ($ln in ($csv | Select-Object -Skip 1)) { $c = $ln.Trim() -split ','; if ($c.Count -lt $hd.Count) { continue }
+        $d = [datetime]::ParseExact($c[0].Trim('"'), "MM/dd/yyyy", $IC).ToString("yyyy-MM-dd")
+        foreach ($k in @("2 Yr", "10 Yr")) { $i = [array]::IndexOf($hd, $k); if ($i -ge 0 -and $c[$i] -ne "") { [void]$tp[$k].Add(@($d, [double]::Parse($c[$i], $IC))) } } }
+    }
+    foreach ($m in @(@("DGS2", "2 Yr"), @("DGS10", "10 Yr"))) { if (-not $fred.Contains($m[0]) -and $tp[$m[1]].Count) { $fred[$m[0]] = WeeklyAvg (@($tp[$m[1]]) | Sort-Object { $_[0] }); $fsrc[$m[0]] = "US Treasury" } }
+  } catch { $fErr += "US Treasury: $($_.Exception.Message)" }
 }
-foreach ($kv in @(@("DGS10", "%5ETNX"), @("DXY", "DX-Y.NYB"))) {
-  if ($fred.Contains($kv[0]) -or ($kv[0] -eq "DXY" -and $fred.Contains("DTWEXBGS"))) { continue }
+# Fed H.10: chỉ số USD rộng theo ngày trong bản tin tuần; lần đầu nạp lùi 28 tuần, sau đó chỉ tải bản tin mới nhất
+function H10-Parse([string]$html) {
+  $t = [regex]::Replace([regex]::Replace($html, "<[^>]+>", " "), "\s+", " ")
+  $rd = [regex]::Match($t, "Release Date: ([A-Za-z]+) (\d+), (\d{4})"); $hdr = [regex]::Match($t, "COUNTRY CURRENCY ((?:[A-Z][a-z]{2,4}\.? \d{1,2} ?){1,7})"); $b = [regex]::Match($t, "BROAD JAN06=100 ((?:(?:[\d.]+|ND) ?){1,7})")
+  if (-not ($rd.Success -and $hdr.Success -and $b.Success)) { return @() }
+  $rel = [datetime]::ParseExact("$($rd.Groups[1].Value) $($rd.Groups[2].Value) $($rd.Groups[3].Value)", "MMMM d yyyy", $IC)
+  $ds = @([regex]::Matches($hdr.Groups[1].Value, "([A-Z][a-z]{2,4})\.? (\d{1,2})") | % { $mo = $_.Groups[1].Value.Substring(0, 3); $dt = [datetime]::ParseExact("$mo $($_.Groups[2].Value) $($rel.Year)", "MMM d yyyy", $IC); if ($dt -gt $rel) { $dt = $dt.AddYears(-1) }; $dt.ToString("yyyy-MM-dd") })
+  $vs = @($b.Groups[1].Value.Trim() -split ' ')
+  @(for ($i = 0; $i -lt [Math]::Min($ds.Count, $vs.Count); $i++) { if ($vs[$i] -ne "ND") { ,@($ds[$i], [double]::Parse($vs[$i], $IC)) } })
+}
+if (-not $fred.Contains("DTWEXBGS")) {
   try {
-    $r = (Get-Src "https://query1.finance.yahoo.com/v8/finance/chart/$($kv[1])?range=3y&interval=1d" -Fast -Json).chart.result[0]
-    $q = $r.indicators.quote[0].close; $pairs = @()
-    for ($i = 0; $i -lt $r.timestamp.Count; $i++) { if ($null -ne $q[$i]) { $pairs += ,@((IsoOf $r.timestamp[$i]), (G4 $q[$i])) } }
-    # phiên hôm nay của Yahoo chưa chốt (giá trong phiên): bỏ điểm cuối nếu là hôm nay theo giờ Mỹ, như archive.ps1
-    if ($pairs.Count -and $pairs[-1][0] -ge [DateTime]::UtcNow.AddHours(-5).ToString("yyyy-MM-dd")) { $pairs = if ($pairs.Count -gt 1) { @($pairs[0..($pairs.Count - 2)]) } else { @() } }
-    if ($pairs.Count) { $fred[$kv[0]] = Weekly $pairs; $fsrc[$kv[0]] = "Yahoo Finance" }
-  } catch { $fErr += "Yahoo $($kv[0]): $($_.Exception.Message)" }
+    $daily = [ordered]@{}
+    $pd = if ($prev -and $prev.h10) { $prev.h10 } else { $null }
+    if ($pd) { foreach ($p in @($pd)) { $daily[[string]$p[0]] = [double]$p[1] } }
+    $have = @($daily.Keys | Sort-Object); $lastHave = if ($have.Count) { $have[-1] } else { "" }
+    $urls = @("https://www.federalreserve.gov/releases/h10/current/default.htm")
+    if (-not $lastHave -or $lastHave -lt [DateTime]::UtcNow.AddDays(-21).ToString("yyyy-MM-dd")) {
+      $mon = [DateTime]::UtcNow.Date; while ($mon.DayOfWeek -ne [DayOfWeek]::Monday) { $mon = $mon.AddDays(-1) }
+      for ($k = 1; $k -le 28; $k++) { $urls += "https://www.federalreserve.gov/releases/h10/$($mon.AddDays(-7 * $k).ToString('yyyyMMdd'))/" }
+    }
+    $hErr = 0
+    foreach ($u in $urls) {
+      $html = $null
+      try { $html = Get-Src $u } catch { if ($_.Exception.Message -match "HTTP 404") { try { $html = Get-Src ($u -replace '(\d{8})/$', { ([datetime]::ParseExact($_.Groups[1].Value, "yyyyMMdd", $IC).AddDays(1).ToString("yyyyMMdd")) + "/" }) } catch { $hErr++ } } else { $hErr++; if ($hErr -ge 2) { break } } }
+      if ($html) { foreach ($p in (H10-Parse $html)) { $daily[$p[0]] = $p[1] } }
+    }
+    $h10 = @($daily.Keys | Sort-Object | % { ,@($_, $daily[$_]) }); $macro.h10 = @($h10 | Select-Object -Last 400)
+    $w = WeeklyAvg $h10
+    if ($w.Count -ge 14) { $fred.DTWEXBGS = $w; $fsrc.DTWEXBGS = "Fed H.10" } elseif ($w.Count) { $fErr += "Fed H.10: mới có $($w.Count) tuần (cần 14 tuần để tính thay đổi 3 tháng)" }
+  } catch { $fErr += "Fed H.10: $($_.Exception.Message)" }
 }
-# chỉ số USD: DTWEXBGS (FRED) hoặc DXY (Yahoo) là một chỉ tiêu; có một trong hai bản mới thì không giữ bản cũ của bản kia
-$fWant = @("DFF", "DGS2", "DGS10", $(if ($fred.Contains("DTWEXBGS") -or -not $fred.Contains("DXY")) { "DTWEXBGS" } else { "DXY" }))
-$fUsed = @($fsrc.Values | Select-Object -Unique)
-# chỉ báo lỗi của chuỗi vẫn còn thiếu sau khi đã thử nguồn thay thế
-$fMiss = @($fWant | ? { -not $fred.Contains($_) }); $alt = @{ DFF = "NY Fed"; DGS10 = "Yahoo DGS10"; DXY = "Yahoo DXY"; DTWEXBGS = "Yahoo DXY" }
-$fErrShown = @($fErr | ? { $e = $_; @($fMiss | ? { $e -match "^FRED $_\b" -or ($alt[$_] -and $e.StartsWith($alt[$_])) }).Count })
-$macro.src.fred = Status $fred $fWant $fErrShown $(if ($fUsed.Count) { "thay thế: " + ($fUsed -join ", ") })
+# DXY (Yahoo): chỉ tiêu khác chỉ số rộng; luôn giữ riêng, trang chỉ dùng khi chưa có chỉ số rộng
+try {
+  $r = (Get-Src "https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?range=3y&interval=1d" -Fast -Json).chart.result[0]
+  $q = $r.indicators.quote[0].close; $pairs = @()
+  for ($i = 0; $i -lt $r.timestamp.Count; $i++) { if ($null -ne $q[$i]) { $pairs += ,@((IsoOf $r.timestamp[$i]), (G4 $q[$i])) } }
+  # phiên hôm nay của Yahoo chưa chốt (giá trong phiên): bỏ điểm cuối nếu là hôm nay theo giờ Mỹ, như archive.ps1
+  if ($pairs.Count -and $pairs[-1][0] -ge [DateTime]::UtcNow.AddHours(-5).ToString("yyyy-MM-dd")) { $pairs = if ($pairs.Count -gt 1) { @($pairs[0..($pairs.Count - 2)]) } else { @() } }
+  if ($pairs.Count) { $fred.DXY = Weekly $pairs; $fsrc.DXY = "Yahoo Finance (ICE DXY)" }
+} catch { $fErr += "Yahoo DXY: $($_.Exception.Message)" }
+# Quyết định FOMC (biên lãi suất mục tiêu), do Fed công bố; chỉ có ngày, không có giờ: không tự thêm giờ
+try {
+  $t = [regex]::Replace([regex]::Replace((Get-Src "https://www.federalreserve.gov/monetarypolicy/openmarket.htm"), "<[^>]+>", " "), "\s+", " ")
+  $fo = @()
+  foreach ($yb in [regex]::Matches($t, "(\d{4}) Date Increase Decrease Level \(%\) (.*?)(?=Back to year|$)")) {
+    foreach ($m in [regex]::Matches($yb.Groups[2].Value, "(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2})(?: \*)? (\d+) (\d+) ([\d.]+)-([\d.]+)")) {
+      $d = [datetime]::ParseExact("$($m.Groups[1].Value) $($m.Groups[2].Value) $($yb.Groups[1].Value)", "MMMM d yyyy", $IC).ToString("yyyy-MM-dd")
+      $fo += ,@($d, [double]::Parse($m.Groups[5].Value, $IC), [double]::Parse($m.Groups[6].Value, $IC), ([int]$m.Groups[3].Value - [int]$m.Groups[4].Value))
+    }
+  }
+  if ($fo.Count) { $macro.fomc = @($fo | Sort-Object { $_[0] } -Descending | Select-Object -First 16); $macro.src.fomc = "ok" } else { $macro.src.fomc = "lỗi: không đọc được bảng" }
+} catch { $macro.src.fomc = "lỗi: " + (Short $_.Exception.Message) }
+if (-not $macro.fomc -and $prev -and $prev.fomc) { $macro.fomc = $prev.fomc; $sstale["fomc"] = if ($prev.sstale -and $prev.sstale.fomc) { [string]$prev.sstale.fomc } else { $prevDay } }
+$fWant = @("DFF", "DGS2", "DGS10", "DTWEXBGS")
+$fUsed = @($fWant | ? { $fsrc[$_] -and $fsrc[$_] -ne "FRED" } | % { "$_ = $($fsrc[$_])" })
+$fMiss = @($fWant | ? { -not $fred.Contains($_) })
+$fErrShown = @($fErr | ? { $e = $_; @($fMiss | ? { $e -match "^FRED $_\b" }).Count -or $e -match "^(US Treasury|Fed H.10|NY Fed)" })
+$macro.src.fred = Status $fred $fWant $fErrShown $(if ($fUsed.Count) { "nguồn cùng định nghĩa: " + ($fUsed -join ", ") })
 $pf = if ($prev) { $prev.fred } else { $null }
 if ($pf) {
-  $hasUsd = $fred.Contains("DTWEXBGS") -or $fred.Contains("DXY")
   foreach ($p in @($pf.PSObject.Properties)) {
     if ($fred.Contains($p.Name)) { continue }
-    if ($hasUsd -and ($p.Name -eq "DTWEXBGS" -or $p.Name -eq "DXY")) { continue }
     $fred[$p.Name] = $p.Value
     if ($prev.fsrc -and $prev.fsrc.($p.Name)) { $fsrc[$p.Name] = $prev.fsrc.($p.Name) }
     $k = "fred.$($p.Name)"; $sstale[$k] = if ($prev.sstale -and $prev.sstale.$k) { [string]$prev.sstale.$k } else { $prevDay }
@@ -496,16 +589,27 @@ if ($pf) {
 $macro.fred = $fred; $macro.fsrc = $fsrc
 
 # 9c. IMF (có dự báo) và World Bank: số liệu năm của Việt Nam, mỗi chỉ tiêu tải riêng
-$imf = [ordered]@{}; $iErr = @(); $y0 = (Get-Date).Year - 4; $per = (($y0)..((Get-Date).Year + 2)) -join ','
+# IMF: World Economic Outlook qua API dữ liệu chính thức api.imf.org (SDMX 2.1), một yêu cầu cho cả 4 chỉ tiêu.
+# Trang DataMapper cũ (www.imf.org/external/datamapper/api) chặn máy chủ GitHub (403); cùng bộ số WEO nên là cùng định nghĩa.
+# COUNTRY_UPDATE_DATE là ngày IMF cập nhật số liệu của Việt Nam (chỉ có ngày, không có giờ).
+$imf = [ordered]@{}; $iErr = @(); $y0 = (Get-Date).Year - 4
 $imfIds = @("NGDP_RPCH","PCPIPCH","BCA_NGDPD","GGXWDG_NGDP")
-foreach ($id in $imfIds) {
-  try {
-    $j = Get-Src "https://www.imf.org/external/datamapper/api/v1/$id/VNM?periods=$per" -Fast -Json
-    $v = $j.values.$id.VNM; if ($v) { $o = [ordered]@{}; foreach ($p in $v.PSObject.Properties) { $o[$p.Name] = G4 $p.Value }; $imf[$id] = $o } else { $iErr += "$($id): rỗng" }
-  } catch { $iErr += "$($id): $($_.Exception.Message)" }
-}
+try {
+  $x = Get-Src "https://api.imf.org/external/sdmx/2.1/data/WEO/VNM.$($imfIds -join '+').A?startPeriod=$y0&endPeriod=$((Get-Date).Year + 2)" -Fast
+  $upd = $null
+  foreach ($s in [regex]::Matches($x, '<Series ([^>]*)>(.*?)</Series>', [Text.RegularExpressions.RegexOptions]::Singleline)) {
+    $sid = [regex]::Match($s.Groups[1].Value, 'INDICATOR="([A-Z_]+)"').Groups[1].Value; if (-not $sid) { continue }
+    $o = [ordered]@{}; foreach ($ob in [regex]::Matches($s.Groups[2].Value, 'TIME_PERIOD="(\d{4})" OBS_VALUE="([-0-9.Ee]+)"')) { $o[$ob.Groups[1].Value] = G4 ([double]::Parse($ob.Groups[2].Value, $IC)) }
+    if ($o.Count) { $imf[$sid] = $o }
+    $u = [regex]::Match($s.Groups[1].Value, 'COUNTRY_UPDATE_DATE="(\d{1,2})/(\d{1,2})/(\d{4})"')
+    if ($u.Success) { $upd = "{0}-{1:00}-{2:00}" -f $u.Groups[3].Value, [int]$u.Groups[1].Value, [int]$u.Groups[2].Value }
+  }
+  foreach ($id in $imfIds) { if (-not $imf.Contains($id)) { $iErr += "$($id): không có trong kết quả" } }
+  if ($upd) { $macro.imfPub = $upd }
+} catch { foreach ($id in $imfIds) { $iErr += "$($id): $($_.Exception.Message)" } }
 $macro.src.imf = Status $imf $imfIds $iErr ""
 Keep-Series "imf" $imf $(if ($prev) { $prev.imf })
+if (-not $macro.imfPub -and $prev -and $prev.imfPub) { $macro.imfPub = [string]$prev.imfPub }
 $macro.imf = $imf
 $wb = [ordered]@{}; $wbPub = [ordered]@{}; $wErr = @(); $wbIds = @("FR.INR.LEND","FS.AST.PRVT.GD.ZS","NY.GDP.MKTP.KD.ZG")
 foreach ($id in $wbIds) {
@@ -522,15 +626,9 @@ $macro.wb = $wb
 if ($wbPub.Count) { $macro.wbPub = $wbPub } elseif ($prev -and $prev.wbPub) { $macro.wbPub = $prev.wbPub }
 
 # 9d. Cục Thống kê (NSO): báo cáo kinh tế - xã hội hằng tháng và chỉ số sản xuất công nghiệp (qua WordPress API của trang)
-function Plain($html) { $t = [regex]::Replace($html, "<[^>]+>", " "); $t = [Net.WebUtility]::HtmlDecode($t); [regex]::Replace($t, "\s+", " ") }
-function YoY($text, $anchor) {
-  $i = $text.IndexOf($anchor); if ($i -lt 0) { return $null }
-  $seg = $text.Substring($i, [Math]::Min(700, $text.Length - $i))
-  $m = [regex]::Match($seg, "([0-9]+(?:,[0-9]+)?)%\s*so với cùng kỳ"); if (-not $m.Success) { return $null }
-  $pre = $seg.Substring(0, $m.Index); $ti = $pre.LastIndexOf("tăng"); $gi = $pre.LastIndexOf("giảm")
-  $v = [double]::Parse($m.Groups[1].Value.Replace(",", "."), [Globalization.CultureInfo]::InvariantCulture)
-  if ($gi -gt $ti) { -$v } else { $v }
-}
+. (Join-Path $PSScriptRoot "nso-parse.ps1")   # bộ đọc NSO (đã sửa ở 2B, có kiểm thử theo nguyên văn)
+function Plain($html) { NSO-Plain $html }
+$macro.nsoParser = $NSO_PARSER
 try {
   $nso = @()
   # thẻ 727 = "báo cáo tình hình kinh tế - xã hội"; nếu trang đổi thẻ thì tìm theo tiêu đề
@@ -540,11 +638,13 @@ try {
   foreach ($p in $posts) {
     $t = Plain $p.content.rendered
     $r = [ordered]@{ d = ([string](Norm-Dates $p.date)).Substring(0, 10); pub = CB-Iso $p.date_gmt; title = (Plain $p.title.rendered).Trim(); url = $p.link
-      cpi = YoY $t "Chỉ số giá tiêu dùng (CPI)"; iip = YoY $t "Chỉ số sản xuất công nghiệp (IIP)"; retail = YoY $t "Tổng mức bán lẻ hàng hóa và doanh thu dịch vụ tiêu dùng"
-      exp = YoY $t "Kim ngạch xuất khẩu hàng hóa"; imp = YoY $t "Kim ngạch nhập khẩu hàng hóa"; pubinv = YoY $t "Vốn đầu tư thực hiện từ nguồn ngân sách nhà nước"
-      fdi = YoY $t "Vốn đầu tư trực tiếp nước ngoài thực hiện tại Việt Nam"; fish = YoY $t "Sản lượng thủy sản"; freight = YoY $t "Vận tải hàng hóa"
-      tourist = YoY $t "Khách quốc tế đến Việt Nam"; gdp = YoY $t "Tổng sản phẩm trong nước (GDP)" }
-    $m = [regex]::Match($t, "lạm phát cơ bản (tăng|giảm) ([0-9]+(?:,[0-9]+)?)%"); if ($m.Success) { $r.core = [double]$m.Groups[2].Value.Replace(",", ".") * $(if ($m.Groups[1].Value -eq "giảm") { -1 } else { 1 }) }
+      cpi = NSO-YoY $t "Chỉ số giá tiêu dùng (CPI)" @("Chỉ số giá vàng"); iip = NSO-YoY $t "Chỉ số sản xuất công nghiệp (IIP)"; retail = NSO-YoY $t "Tổng mức bán lẻ hàng hóa và doanh thu dịch vụ tiêu dùng"
+      exp = NSO-YoY $t "Kim ngạch xuất khẩu hàng hóa"; imp = NSO-YoY $t "Kim ngạch nhập khẩu hàng hóa"; pubinv = NSO-YoY $t "Vốn đầu tư thực hiện từ nguồn ngân sách nhà nước"
+      fdi = NSO-YoY $t "Vốn đầu tư trực tiếp nước ngoài thực hiện tại Việt Nam"; fish = NSO-YoY $t "Sản lượng thủy sản"; freight = NSO-YoY $t "Vận tải hàng hóa"
+      tourist = NSO-YoY $t "Khách quốc tế đến Việt Nam"; gdp = NSO-YoY $t "Tổng sản phẩm trong nước (GDP)" }
+    $cc = NSO-Core $t; $jan = (Plain $p.title.rendered) -match "tháng (Một|01) năm"
+    $r.core = if ($null -ne $cc.avg) { $cc.avg } elseif ($jan) { $cc.month } else { $null }   # tháng 1: bình quân 1 tháng = số của tháng
+    $r.coreM = $cc.month
     $nso += ,$r
   }
   if ($nso.Count) { $macro.nso = $nso; $macro.src.nso = "ok " + $nso.Count } else { $macro.src.nso = "lỗi: không có báo cáo" }
@@ -554,29 +654,113 @@ try {   # chỉ số sản xuất công nghiệp theo ngành: tải riêng, lỗ
   $iip = @()
   foreach ($p in ($iipPosts | Sort-Object { $_.date } -Descending)) {
     $t = Plain $p.content.rendered
-    $iip += ,([ordered]@{ d = ([string](Norm-Dates $p.date)).Substring(0, 10); pub = CB-Iso $p.date_gmt; url = $p.link; mfg = YoY $t "ngành chế biến, chế tạo"; power = YoY $t "ngành sản xuất và phân phối điện"; mining = YoY $t "ngành khai khoáng" })
+    $iip += ,([ordered]@{ d = ([string](Norm-Dates $p.date)).Substring(0, 10); pub = CB-Iso $p.date_gmt; url = $p.link
+      mfg = NSO-Sector $t "chế biến, chế tạo"; power = NSO-Sector $t "sản xuất và phân phối điện"; mining = NSO-Sector $t "khai khoáng" })
   }
   if ($iip.Count) { $macro.nsoIip = $iip; $macro.src.nsoIip = "ok " + $iip.Count } else { $macro.src.nsoIip = "lỗi: không có báo cáo" }
 } catch { $macro.src.nsoIip = "lỗi: " + (Short $_.Exception.Message) }
 
-# 9e. Ngân hàng Nhà nước: tăng trưởng tín dụng (so với cuối năm trước) và lãi suất liên ngân hàng
+# 9e. Ngân hàng Nhà nước (NHNN). Trang NHNN có tường lửa: chặn máy chủ ở nước ngoài và chặn khi gửi nhiều yêu cầu liền nhau.
+#   1) Hỏi qua máy chủ của trang (https://vietstride.pages.dev/api/sbv, Cloudflare): máy chủ đó tải lần lượt, giãn cách, lưu đệm.
+#      Khóa ALERT_TOKEN chỉ gửi tới vietstride.pages.dev, không gửi tới nguồn nào khác.
+#   2) Phần nào máy chủ của trang không lấy được thì hỏi thẳng NHNN (ít yêu cầu, cách nhau 5 giây, theo bộ ngắt nguồn).
+#   Không coi chỉ tiêu khác định nghĩa là tương đương: tỷ giá trung tâm (NHNN) khác tỷ giá thương mại (Vietcombank), liên ngân hàng
+#   khác thị trường mở, tín phiếu (chào bán) khác kết quả trúng thầu.
+$hostGap["sbv.gov.vn"] = 5000; $hostGap["dttktt.sbv.gov.vn"] = 3000
+$SBVP = [ordered]@{ credit = "sbvCredit"; rate = "sbvRate"; central = "sbvCentral"; omo = "sbvOmo"; bills = "sbvBills"; policy = "sbvPolicy"; m2 = "sbvM2" }
+$sbv = [ordered]@{}
+$site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietstride.pages.dev" }
+if ($env:ALERT_TOKEN -and $site -match '^https://([a-z0-9-]+\.)*vietstride\.pages\.dev$') {
+  try {
+    $j = Get-Src "$site/api/sbv?parts=$($SBVP.Keys -join ',')" -Json -Headers @{ Authorization = "Bearer $($env:ALERT_TOKEN)" }
+    foreach ($k in $SBVP.Keys) { $st = [string]$j.status.$k; if ($j.$k -and $st -eq "ok") { $sbv[$k] = $j.$k; $macro.src[$SBVP[$k]] = "ok (qua máy chủ trang, $($j.colo))" } elseif ($st) { $macro.src[$SBVP[$k]] = "lỗi qua máy chủ trang: " + (Short $st) } }
+  } catch { foreach ($k in $SBVP.Keys) { $macro.src[$SBVP[$k]] = "lỗi qua máy chủ trang: " + (Short $_.Exception.Message) } }
+} else { foreach ($k in $SBVP.Keys) { $macro.src[$SBVP[$k]] = "chưa hỏi qua máy chủ trang (thiếu ALERT_TOKEN)" } }
+function SBV-Num([string]$s) { [double]::Parse($s.Replace(".", "").Replace(",", "."), [Globalization.CultureInfo]::InvariantCulture) }
+function SBV-Iso([string]$s) { $m = [regex]::Match($s, '(\d{2})/(\d{2})/(\d{4})'); if ($m.Success) { "$($m.Groups[3].Value)-$($m.Groups[2].Value)-$($m.Groups[1].Value)" } else { $null } }
+if (-not $sbv.credit) {
+  try {
+    $h = Get-Src "https://sbv.gov.vn/vi/du-no-tin-dung-doi-voi-nen-kt-dttktt" -Fast
+    $lab = [regex]::Match($h, "const labels\s*=\s*\[([^\]]*)\]"); $tot = [regex]::Match($h, "const tongCong\s*=\s*\[([^\]]*)\]")
+    if ($lab.Success -and $tot.Success) {
+      $L = @($lab.Groups[1].Value -split ',' | % { $_.Trim().Trim('"') }); $V = @($tot.Groups[1].Value -split ',' | % { [double]::Parse($_.Trim(), [Globalization.CultureInfo]::InvariantCulture) })
+      $sbv.credit = @(for ($i = 0; $i -lt [Math]::Min($L.Count, $V.Count); $i++) { ,@($L[$i], $V[$i]) })
+    }
+    $macro.src.sbvCredit = if ($sbv.credit) { "ok" } else { "lỗi: không đọc được bảng" }
+  } catch { $macro.src.sbvCredit = "lỗi: " + (Short $_.Exception.Message) + " · " + $macro.src.sbvCredit }
+}
+if (-not $sbv.rate) {
+  try {
+    $t = Plain (Get-Src "https://dttktt.sbv.gov.vn/webcenter/portal/vi/menu/rm/ls/lsttlnh" -Fast)
+    $ib = [ordered]@{}
+    foreach ($k in @("Qua đêm","1 Tuần","2 Tuần","1 Tháng","3 Tháng","6 Tháng","9 Tháng")) { $m = [regex]::Match($t, [regex]::Escape($k) + "\s+([0-9]+,[0-9]+)"); if ($m.Success) { $ib[$k] = [double]$m.Groups[1].Value.Replace(",", ".") } }
+    $m = [regex]::Match($t, "Ngày áp dụng:?\s*([0-9]{2}/[0-9]{2}/[0-9]{4})"); if ($m.Success) { $ib.d = $m.Groups[1].Value }
+    if ($ib.Count) { $sbv.rate = $ib }
+    $macro.src.sbvRate = if ($ib.Count) { "ok" } else { "lỗi: không đọc được bảng" }
+  } catch { $macro.src.sbvRate = "lỗi: " + (Short $_.Exception.Message) + " · " + $macro.src.sbvRate }
+}
+if (-not $sbv.central) {
+  try {
+    $t = Plain (Get-Src "https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1")
+    $d = [regex]::Match($t, "áp dụng cho ngày\s*(\d{2}/\d{2}/\d{4})"); $v = [regex]::Match($t, "1 Đô la Mỹ\s*=\s*([\d.]+(?:,\d+)?)\s*VN[DĐ]")
+    if ($d.Success -and $v.Success) { $doc = [regex]::Match($t, "Số văn bản\s*([0-9A-Za-zĐđ/\-.]+)"); $pb = [regex]::Match($t, "Ngày ban hành\s*(\d{2}/\d{2}/\d{4})")
+      $sbv.central = [ordered]@{ d = SBV-Iso $d.Groups[1].Value; v = SBV-Num $v.Groups[1].Value; doc = $(if ($doc.Success) { $doc.Groups[1].Value }); pub = $(if ($pb.Success) { SBV-Iso $pb.Groups[1].Value }) } }
+    $macro.src.sbvCentral = if ($sbv.central) { "ok" } else { "lỗi: không đọc được bảng" }
+  } catch { $macro.src.sbvCentral = "lỗi: " + (Short $_.Exception.Message) + " · " + $macro.src.sbvCentral }
+}
+if (-not $sbv.omo -and -not $runTrialFail["sbv.gov.vn"] -and $runOk["sbv.gov.vn"]) {   # chỉ hỏi tiếp NHNN khi yêu cầu trước vừa thành công
+  try {
+    $t = Plain (Get-Src "https://sbv.gov.vn/vi/nghi%E1%BB%87p-v%E1%BB%A5-th%E1%BB%8B-tr%C6%B0%E1%BB%9Dng-m%E1%BB%9F")
+    $m = [regex]::Match($t, "Ngày (\d{1,2}) tháng (\d{1,2}) năm (\d{4}) Loại hình giao dịch(.*?)Tổng cộng\s*([\d.]+(?:,\d+)?)?")
+    if ($m.Success) {
+      $rows = @(); $ty = $null
+      foreach ($x in [regex]::Matches($m.Groups[4].Value, "(Mua kỳ hạn|Bán hẳn|Mua hẳn|Bán kỳ hạn)|Kỳ hạn (\d+) ngày (\d+)\s*/\s*(\d+) ([\d.]+(?:,\d+)?) ([\d.]+(?:,\d+)?)")) {
+        if ($x.Groups[1].Success) { $ty = $x.Groups[1].Value; continue }
+        $rows += ,([ordered]@{ type = $ty; tenor = [int]$x.Groups[2].Value; bid = [int]$x.Groups[3].Value; win = [int]$x.Groups[4].Value; vol = SBV-Num $x.Groups[5].Value; rate = SBV-Num $x.Groups[6].Value })
+      }
+      $sbv.omo = [ordered]@{ d = "{0}-{1:00}-{2:00}" -f $m.Groups[3].Value, [int]$m.Groups[2].Value, [int]$m.Groups[1].Value; rows = $rows; total = $(if ($m.Groups[5].Success) { SBV-Num $m.Groups[5].Value }); unit = "tỷ đồng" }
+    }
+    $macro.src.sbvOmo = if ($sbv.omo) { "ok" } else { "lỗi: không đọc được bảng" }
+  } catch { $macro.src.sbvOmo = "lỗi: " + (Short $_.Exception.Message) + " · " + $macro.src.sbvOmo }
+}
+if ($sbv.credit) { $macro.credit = $sbv.credit }
+if ($sbv.rate) { $macro.interbank = $sbv.rate }
+# Lịch sử theo ngày (NHNN chỉ hiện số của ngày gần nhất): tích lũy qua các lần chạy, không tự điền ngày thiếu
+$hist = [ordered]@{ central = @(); centralPub = @(); omo = @() }
+if ($prev -and $prev.sbvHist) { foreach ($k in @("central", "centralPub", "omo")) { if ($prev.sbvHist.$k) { $hist[$k] = @($prev.sbvHist.$k | % { ,@($_) }) } } }
+function Hist-Put($arr, $row) {   # [[ngày, ...], ...]: thay dòng cùng ngày, sắp theo ngày, giữ 400 dòng (không cho mảng đi qua Sort-Object để JSON không bị bọc)
+  $m = @{}; foreach ($x in @($arr)) { if ($null -ne $x -and @($x).Count) { $m[[string]$x[0]] = [object[]]@(foreach ($y in $x) { $y }) } }
+  $m[[string]$row[0]] = [object[]]@(foreach ($y in $row) { $y })
+  $l = New-Object System.Collections.ArrayList
+  foreach ($k in @($m.Keys | Sort-Object | Select-Object -Last 400)) { [void]$l.Add($m[$k]) }
+  , $l.ToArray()
+}
+if ($sbv.central -and $sbv.central.d) { $hist.central = Hist-Put $hist.central @($sbv.central.d, [double]$sbv.central.v); if ($sbv.central.pub) { $hist.centralPub = Hist-Put $hist.centralPub @($sbv.central.d, $sbv.central.pub) } }
+if ($sbv.omo -and $sbv.omo.d) { $r7 = @($sbv.omo.rows | ? { $_.tenor -eq 7 -and $_.type -eq "Mua kỳ hạn" } | Select-Object -First 1)
+  $hist.omo = Hist-Put $hist.omo @($sbv.omo.d, $(if ($null -ne $sbv.omo.total) { [double]$sbv.omo.total } else { 0.0 }), $(if ($r7.Count) { [double]$r7[0].rate } else { $null })) }
+$macro.sbvHist = $hist
+$sb = [ordered]@{}; foreach ($k in @("central", "omo", "bills", "policy", "m2")) { if ($sbv[$k]) { $sb[$k] = $sbv[$k] } elseif ($prev -and $prev.sbv -and $prev.sbv.$k) { $sb[$k] = $prev.sbv.$k; $sstale["sbv.$k"] = if ($prev.sstale -and $prev.sstale."sbv.$k") { [string]$prev.sstale."sbv.$k" } else { $prevDay } } }
+# kỳ đến hạn của nghiệp vụ thị trường mở chỉ tính được khi lịch sử đủ kỳ hạn dài nhất đang dùng (91 ngày); chưa đủ thì ghi rõ, không ước
+if ($sb.omo) { $span = if ($hist.omo.Count) { ([datetime]$hist.omo[-1][0] - [datetime]$hist.omo[0][0]).TotalDays } else { 0 }
+  $sb.omoNote = if ($span -ge 91) { "đủ lịch sử để tính lượng đến hạn" } else { "chưa đủ lịch sử để tính lượng đến hạn (có $([int]$span) ngày, cần 91)" } }
+$macro.sbv = $sb
+if ($sbv.central -and $sstale.Contains("sbv.central")) { $sstale.Remove("sbv.central") }
+
+# 9f. Vietcombank: tỷ giá USD/VND thương mại (một yêu cầu mỗi lần chạy, nguồn chỉ cho 1 yêu cầu mỗi 5 phút)
 try {
-  $h = Get-Src "https://sbv.gov.vn/vi/du-no-tin-dung-doi-voi-nen-kt-dttktt" -Fast
-  $lab = [regex]::Match($h, "const labels\s*=\s*\[([^\]]*)\]"); $tot = [regex]::Match($h, "const tongCong\s*=\s*\[([^\]]*)\]")
-  if ($lab.Success -and $tot.Success) {
-    $L = @($lab.Groups[1].Value -split ',' | % { $_.Trim().Trim('"') }); $V = @($tot.Groups[1].Value -split ',' | % { [double]::Parse($_.Trim(), [Globalization.CultureInfo]::InvariantCulture) })
-    $macro.credit = @(for ($i = 0; $i -lt [Math]::Min($L.Count, $V.Count); $i++) { ,@($L[$i], $V[$i]) })
-  }
-  $macro.src.sbvCredit = if ($macro.credit) { "ok" } else { "lỗi: không đọc được bảng" }
-} catch { $macro.src.sbvCredit = "lỗi: " + (Short $_.Exception.Message) }
-try {
-  $t = Plain (Get-Src "https://dttktt.sbv.gov.vn/webcenter/portal/vi/menu/rm/ls/lsttlnh" -Fast)
-  $ib = [ordered]@{}
-  foreach ($k in @("Qua đêm","1 Tuần","1 Tháng","3 Tháng")) { $m = [regex]::Match($t, [regex]::Escape($k) + "\s+([0-9]+,[0-9]+)"); if ($m.Success) { $ib[$k] = [double]$m.Groups[1].Value.Replace(",", ".") } }
-  $m = [regex]::Match($t, "Ngày áp dụng:?\s*([0-9]{2}/[0-9]{2}/[0-9]{4})"); if ($m.Success) { $ib.d = $m.Groups[1].Value }
-  if ($ib.Count) { $macro.interbank = $ib }
-  $macro.src.sbvRate = if ($ib.Count) { "ok" } else { "lỗi: không đọc được bảng" }
-} catch { $macro.src.sbvRate = "lỗi: " + (Short $_.Exception.Message) }
+  $x = Get-Src "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx"
+  $dt = [regex]::Match($x, "<DateTime>([^<]+)</DateTime>"); $u = [regex]::Match($x, '<Exrate CurrencyCode="USD"[^>]*Buy="([^"]*)"[^>]*Transfer="([^"]*)"[^>]*Sell="([^"]*)"')
+  if ($u.Success) {
+    $n = { param($s) if ($s -and $s -ne "-") { [double]::Parse($s.Replace(",", ""), [Globalization.CultureInfo]::InvariantCulture) } else { $null } }
+    $at = $null; if ($dt.Success) { try { $at = [datetime]::Parse($dt.Groups[1].Value, [Globalization.CultureInfo]::GetCultureInfo("en-US")) } catch {} }
+    $vd = if ($at) { $at.ToString("yyyy-MM-dd") } else { [DateTime]::UtcNow.AddHours(7).ToString("yyyy-MM-dd") }
+    $macro.vcb = [ordered]@{ at = $(if ($at) { $at.ToString("yyyy-MM-ddTHH:mm:ss") + "+07:00" }); d = $vd; buy = & $n $u.Groups[1].Value; transfer = & $n $u.Groups[2].Value; sell = & $n $u.Groups[3].Value }
+    $vh = if ($prev -and $prev.vcbHist) { @($prev.vcbHist | % { ,@($_) }) } else { @() }
+    if ($null -ne $macro.vcb.sell) { $macro.vcbHist = Hist-Put $vh @($vd, $macro.vcb.sell) } else { $macro.vcbHist = $vh }
+    $macro.src.vcb = "ok"
+  } else { $macro.src.vcb = "lỗi: không đọc được tỷ giá USD" }
+} catch { $macro.src.vcb = "lỗi: " + (Short $_.Exception.Message) }
+if (-not $macro.vcb -and $prev -and $prev.vcb) { $macro.vcb = $prev.vcb; $macro.vcbHist = $prev.vcbHist; $sstale["vcb.usd"] = if ($prev.sstale -and $prev.sstale."vcb.usd") { [string]$prev.sstale."vcb.usd" } else { $prevDay } }
 
 # Nguồn trả cả khối số liệu (NSO, NHNN): lỗi thì giữ cả khối của lần trước
 if ($prev) {
@@ -588,17 +772,22 @@ if ($prev) {
     if (-not $macro.stale) { $macro.stale = [ordered]@{} }
     $macro.stale[$k] = if ($prev.stale -and $prev.stale.$k) { [string]$prev.stale.$k } else { $prevDay }
   }
+  # Fed (quyết định FOMC), NY Fed (biên mục tiêu), IMF: lỗi thì giữ bản trước, ghi ngày bắt đầu dùng số cũ
+  if (-not $macro.nyTarget -and $prev.nyTarget) { $macro.nyTarget = $prev.nyTarget }
+  if ($macro.src.imf -notmatch '^ok' -and $prev.imfPub -and -not $macro.imfPub) { $macro.imfPub = [string]$prev.imfPub }
+  if ($prev.h10 -and -not $macro.h10) { $macro.h10 = $prev.h10 }
 }
 if ($sstale.Count) { $macro.sstale = $sstale }
 # Tình trạng từng máy chủ nguồn: số lần chạy liên tiếp hỏng hoàn toàn, tạm dừng tới khi nào, lần thành công gần nhất
-foreach ($h in @($runTried.Keys)) { $health[$h] = CB-Update $health[$h] ([bool]$runOk[$h]) ([string]$runErr[$h]) $nowU }
-$hOut = [ordered]@{}; foreach ($h in ($health.Keys | Sort-Object)) { $hOut[$h] = [ordered]@{ fail = $health[$h].fail; kind = $health[$h].kind; until = $health[$h].until; ok = $health[$h].ok; err = $health[$h].err } }
+# chỉ cập nhật máy chủ đã thực sự được hỏi ở lần chạy này (máy chủ đang tạm dừng không bị tăng mức dừng vì các lần chạy liền nhau)
+foreach ($h in @($runTried.Keys)) { $health[$h] = CB-Update $health[$h] ([bool]$runOk[$h]) ([string]$runErr[$h]) $nowU $runRA[$h] }
+$hOut = [ordered]@{}; foreach ($h in ($health.Keys | Sort-Object)) { $hOut[$h] = [ordered]@{ fail = $health[$h].fail; cls = $health[$h].cls; kind = $health[$h].kind; nextTry = $health[$h].nextTry; until = $health[$h].until; ok = $health[$h].ok; err = $health[$h].err } }
 $macro.health = $hOut
 Save "macro.json" $macro 6
 "Vĩ mô: " + (($macro.src.GetEnumerator() | % { "$($_.Key)=$($_.Value)" }) -join "; ")
-$KN = @{ net = "lỗi mạng/máy chủ"; auth = "bị chặn (401/403)"; cfg = "sai đường dẫn (404)" }
-$ps = @($hOut.Keys | ? { $hOut[$_].until }); if ($ps.Count) { "Nguồn đang tạm dừng: " + (($ps | % { "$_ tới $($hOut[$_].until) ($($KN[$hOut[$_].kind]), hỏng $($hOut[$_].fail) lần liên tiếp)" }) -join "; ") }
-$pc = @($hOut.Keys | ? { $hOut[$_].kind -eq "cfg" }); if ($pc.Count) { "Lỗi cấu hình nguồn (không tạm dừng, cần sửa đường dẫn): " + ($pc -join ", ") }
+$KN = @{ "401" = "cần xác thực (401)"; "403" = "bị chặn (403)"; "404" = "sai đường dẫn (404)"; "429" = "quá giới hạn truy cập (429)"; "5xx" = "lỗi máy chủ nguồn (5xx)"; timeout = "hết giờ chờ"; net = "lỗi mạng" }
+$ps = @($hOut.Keys | ? { $hOut[$_].nextTry }); if ($ps.Count) { "Nguồn đang tạm dừng (chỉ thử lại từ thời điểm này): " + (($ps | % { "$_ tới $($hOut[$_].nextTry) ($($KN[[string]$hOut[$_].cls]), đợt hỏng thứ $($hOut[$_].fail))" }) -join "; ") }
+$pc = @($hOut.Keys | ? { $hOut[$_].cls -eq "404" }); if ($pc.Count) { "Đường dẫn nguồn không còn (404, cần sửa): " + ($pc -join ", ") }
 if ($sstale.Count -or $macro.stale) { "Đang dùng số cũ: " + ((@($sstale.Keys | % { "$_ từ $($sstale[$_])" }) + @($(if ($macro.stale) { $macro.stale.Keys | % { "$_ từ $($macro.stale[$_])" } }))) -join ", ") }
 }
 $tot = (Get-ChildItem $outDir | Measure-Object Length -Sum).Sum
