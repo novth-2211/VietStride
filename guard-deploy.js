@@ -129,10 +129,18 @@ async function post(){
     const lu=await getJ("data/universe.json"), nu=rd(path.join(SITE_DIR,"data","universe.json"));
     const ld=lu&&lu.dates&&lu.dates.length?isoU(lu.dates[lu.dates.length-1]):null, nd=nu&&nu.dates&&nu.dates.length?isoU(nu.dates[nu.dates.length-1]):null;
     if(!lu) E.push("không đọc được data/universe.json trên trang"); else if(ld!==nd) E.push(`bảng giá trên trang đến ${ld}, bản vừa xuất bản đến ${nd}`);
-    for(const f of ["index.html","app.js","model.js","signals.js","quarantine.js"]){
-      const r=await get(f); if(!r){ E.push("không tải được "+f); continue; }
-      if(f!=="index.html"){ const a=await r.text(), b=fs.readFileSync(path.join(SITE_DIR,f),"utf8"); if(a.length!==b.length) E.push(`${f} trên trang (${a.length} ký tự) khác bản vừa gom (${b.length})`); }
+    /* tên miền chính có thể phục vụ tệp tĩnh mới chậm hơn manifest vài chục giây: so lại tối đa 180 giây rồi mới kết luận */
+    let FE=[];
+    for(let t=0;t<=180;t+=15){
+      FE=[];
+      for(const f of ["index.html","app.js","model.js","signals.js","quarantine.js"]){
+        const r=await get(f); if(!r){ FE.push("không tải được "+f); continue; }
+        if(f!=="index.html"){ const a=await r.text(), b=fs.readFileSync(path.join(SITE_DIR,f),"utf8"); if(a.length!==b.length) FE.push(`${f} trên trang (${a.length} ký tự) khác bản vừa gom (${b.length})`); }
+      }
+      if(!FE.length){ if(t) console.log(`Mã nguồn trên trang khớp bản vừa gom sau ${t} giây`); break; }
+      if(t<180){ console.log(`Chờ tên miền chính phục vụ mã nguồn mới (${FE.join("; ")})…`); await sleep(15000); }
     }
+    E.push(...FE);
   }
   if(process.env.FORCE_ROLLBACK==="1") E.push("FORCE_ROLLBACK=1: giả lập kiểm tra sau xuất bản không đạt (kiểm thử khôi phục)");
   if(!E.length){ console.log(`Kiểm tra sau xuất bản đạt: trang phục vụ phiên bản ${P.id}, bảng giá và mã nguồn khớp bản vừa gom`); return; }

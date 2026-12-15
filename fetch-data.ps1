@@ -410,8 +410,11 @@ $runFail = @{}; $runOk = @{}; $runTried = @{}; $runErr = @{}; $runRA = @{}; $run
 # Giãn cách tối thiểu giữa 2 yêu cầu tới cùng máy chủ (mili giây), theo giới hạn truy cập của nguồn
 $hostGap = @{ "www.federalreserve.gov" = 1000; "home.treasury.gov" = 1000; "api.imf.org" = 1000; "www.nso.gov.vn" = 1000; "portal.vietcombank.com.vn" = 300000; "vietstride.pages.dev" = 0 }
 # Bộ ngắt theo máy chủ: xem cb.ps1 (chỉ thử lại theo nextTry, không thăm dò khi đang tạm dừng, xử lý riêng từng loại lỗi)
-function Get-Src($url, [switch]$Fast, [switch]$Json, $Headers = $null) {
-  $h = ([uri]$url).Host; $hs = $health[$h]
+# -Own: máy chủ của chính trang (không áp bộ ngắt: lỗi 401 thường do bản triển khai cũ chưa nhận khóa, ghi rõ trong src và thử lại ở lần sau)
+function Get-Src($url, [switch]$Fast, [switch]$Json, $Headers = $null, [switch]$Own) {
+  $h = ([uri]$url).Host
+  if ($Own) { $t = Get-Text $url -Fast:$Fast -Headers $Headers; if ($Json) { return , ($t | ConvertFrom-Json) }; return $t }
+  $hs = $health[$h]
   $g = CB-Gate $hs $nowU
   if ($g -eq "closed") { throw "nguồn $h tạm dừng tới $($hs.nextTry) ($($hs.cls), đợt hỏng thứ $($hs.fail))" }
   if ($runTrialFail[$h]) { throw "nguồn $($h): lần thử lại đầu tiên đã hỏng, ngừng trong lần chạy này" }
@@ -672,7 +675,7 @@ $sbv = [ordered]@{}
 $site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietstride.pages.dev" }
 if ($env:ALERT_TOKEN -and $site -match '^https://([a-z0-9-]+\.)*vietstride\.pages\.dev$') {
   try {
-    $j = Get-Src "$site/api/sbv?parts=$($SBVP.Keys -join ',')" -Json -Headers @{ Authorization = "Bearer $($env:ALERT_TOKEN)" }
+    $j = Get-Src "$site/api/sbv?parts=$($SBVP.Keys -join ',')" -Json -Own -Headers @{ Authorization = "Bearer $($env:ALERT_TOKEN)" }
     foreach ($k in $SBVP.Keys) { $st = [string]$j.status.$k; if ($j.$k -and $st -eq "ok") { $sbv[$k] = $j.$k; $macro.src[$SBVP[$k]] = "ok (qua máy chủ trang, $($j.colo))" } elseif ($st) { $macro.src[$SBVP[$k]] = "lỗi qua máy chủ trang: " + (Short $st) } }
   } catch { foreach ($k in $SBVP.Keys) { $macro.src[$SBVP[$k]] = "lỗi qua máy chủ trang: " + (Short $_.Exception.Message) } }
 } else { foreach ($k in $SBVP.Keys) { $macro.src[$SBVP[$k]] = "chưa hỏi qua máy chủ trang (thiếu ALERT_TOKEN)" } }
@@ -781,6 +784,7 @@ if ($sstale.Count) { $macro.sstale = $sstale }
 # Tình trạng từng máy chủ nguồn: số lần chạy liên tiếp hỏng hoàn toàn, tạm dừng tới khi nào, lần thành công gần nhất
 # chỉ cập nhật máy chủ đã thực sự được hỏi ở lần chạy này (máy chủ đang tạm dừng không bị tăng mức dừng vì các lần chạy liền nhau)
 foreach ($h in @($runTried.Keys)) { $health[$h] = CB-Update $health[$h] ([bool]$runOk[$h]) ([string]$runErr[$h]) $nowU $runRA[$h] }
+$health.Remove("vietstride.pages.dev")
 $hOut = [ordered]@{}; foreach ($h in ($health.Keys | Sort-Object)) { $hOut[$h] = [ordered]@{ fail = $health[$h].fail; cls = $health[$h].cls; kind = $health[$h].kind; nextTry = $health[$h].nextTry; until = $health[$h].until; ok = $health[$h].ok; err = $health[$h].err } }
 $macro.health = $hOut
 Save "macro.json" $macro 6
