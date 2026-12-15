@@ -55,7 +55,7 @@ jobs:
         run: ./archive.ps1 -CopyOnly
       - name: Kiểm tra cú pháp và kiểm thử
         run: |
-          for f in fc-run.js fc-parse.js fc-src.js fc-verify.js check-data.js guard-deploy.js; do node --check "$f"; done
+          for f in fc-run.js fc-parse.js fc-src.js fc-verify.js check-data.js guard-deploy.js dq.js; do node --check "$f"; done
           node --test tests/*.test.js
       # Quá thời hạn thì bước này bị dừng: fc-run.js bắt tín hiệu dừng và lưu tiến độ; continue-on-error để các bước sau vẫn chạy.
       - name: Đọc báo cáo tồn đọng

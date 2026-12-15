@@ -20,9 +20,12 @@ jobs:
         with:
           node-version: 22
       - name: Kiểm tra cú pháp
-        run: for f in fc-run.js fc-parse.js fc-src.js fc-verify.js check-data.js guard-deploy.js signals.js model.js app.js run-signals.js; do node --check "$f"; done
-      - name: Kiểm thử cổng dữ liệu, chống ghi đè, nhãn PDF
+        run: for f in fc-run.js fc-parse.js fc-src.js fc-verify.js check-data.js guard-deploy.js dq.js signals.js model.js app.js run-signals.js; do node --check "$f"; done
+      - name: Kiểm thử cổng dữ liệu, chống ghi đè, nhãn PDF, chất lượng dữ liệu (2A)
         run: node --test tests/*.test.js
       - name: Kiểm thử ghép lịch sử giá
         shell: pwsh
         run: ./tests/price-merge.tests.ps1
+      - name: Kiểm thử bộ ngắt nguồn
+        shell: pwsh
+        run: ./tests/cb.tests.ps1

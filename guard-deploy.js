@@ -33,7 +33,7 @@ function fcOf(stat){
 function snap(man,uni,stat){
   if(!man) return null;
   return {id:idOf(man),n:man.pub&&man.pub.n||0,updated:man.updated||null,lastDate:man.lastDate||null,firstDate:man.firstDate||null,eod:man.eod||null,
-    files:man.files?Object.keys(man.files).length:0,uLast:uni&&uni.dates&&uni.dates.length?isoU(uni.dates[uni.dates.length-1]):null,fc:fcOf(stat)};
+    files:man.files?Object.keys(man.files).length:0,pit:man.pit&&typeof man.pit.points==="number"?man.pit.points:null,uLast:uni&&uni.dates&&uni.dates.length?isoU(uni.dates[uni.dates.length-1]):null,fc:fcOf(stat)};
 }
 /* so sánh: base = lúc bắt đầu, live = trên trang lúc sắp xuất bản, next = bản sắp xuất bản. Trả danh sách lỗi. */
 function compare(base,live,next){
@@ -49,6 +49,7 @@ function compare(base,live,next){
     if(next.fc.done<live.fc.done) E.push(`tiến độ xử lý PDF lùi: ${next.fc.done} < ${live.fc.done} báo cáo đã xử lý`);
     if(next.fc.records<live.fc.records) E.push(`số bản ghi báo cáo giảm: ${next.fc.records} < ${live.fc.records}`);
   }
+  if(live.pit!=null&&(next.pit==null||next.pit<live.pit)) E.push(`kho theo thời điểm vĩ mô (a/pit) giảm: ${next.pit==null?"không có":next.pit} < ${live.pit} phiên bản`);
   if(live.eod&&next.lastDate===live.lastDate&&next.eod!==live.eod) E.push(`mất dấu đủ dữ liệu cuối ngày ${live.eod} của bản đang xuất bản`);
   return E;
 }

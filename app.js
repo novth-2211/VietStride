@@ -134,7 +134,7 @@ function analyse(code, full){
 }
 
 /* ---------- dữ liệu mở rộng: 20 quý chỉ số, giá tuần 5 năm, khuyến nghị CTCK, vĩ mô và biến dẫn dắt ngành ---------- */
-let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null, FCR=null; const EXT={};
+let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null, FCR=null, DQ; const EXT={};
 async function loadExtras(){
   const get=n=>fetch("data/"+n+".json").then(r=>r.ok?r.json():null).catch(()=>null);
   let RA; [FQ,W5,RECS,MACRO,RA,SIGL,FCR]=await Promise.all(["fq","w5","recs","macro","a/recs","a/sig/latest","a/fc/rev"].map(get));
@@ -1036,6 +1036,15 @@ function renderMacro(){
   $("macNote").textContent="Điểm vĩ mô dùng trong mô hình chấm điểm: 50% số liệu kinh tế, 50% chế độ thị trường. Xanh là thuận lợi, đỏ là bất lợi cho thị trường chứng khoán. Cập nhật "+dmy(String(MACRO.updated).slice(0,10))+"."+
     (old.length?" Nguồn lỗi, đang dùng số hợp lệ gần nhất: "+old.join(", ")+".":"")+(bad.length?" Lần cập nhật này không đọc được: "+bad.join(", ")+".":"")+
     (paused.length?" Tạm dừng gọi nguồn hỏng liên tục: "+paused.join(", ")+".":"");
+  /* Chất lượng dữ liệu (Giai đoạn 2A, data/a/dq/report.json): chỉ hiển thị, không dùng trong chấm điểm. Quá hạn tính theo giờ hiện tại từ staleAt. */
+  if(DQ===undefined){ DQ=null; fetch("data/a/dq/report.json").then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{ DQ=j||false; if(j) safe(renderMacro); }); }
+  if(DQ&&DQ.overall){
+    const now=Date.now(), S=Object.values(DQ.series||{});
+    const late=S.filter(s=>s.fresh&&s.fresh.st!=="thieu"&&(s.fresh.st==="cu"||(s.fresh.staleAt&&Date.parse(s.fresh.staleAt)<=now))).map(s=>s.name);
+    const miss=S.filter(s=>s.fresh&&s.fresh.st==="thieu").map(s=>s.name), lech=Object.values(DQ.xs||{}).filter(x=>x.st==="lech").map(x=>x.name);
+    $("macNote").textContent+=" Chất lượng dữ liệu: "+DQ.overall.score+"/100 trên "+DQ.overall.n+" chuỗi (độ mới theo lịch công bố của từng chỉ tiêu"+
+      (late.length?"; quá hạn: "+late.join(", "):"")+(miss.length?"; chưa có số: "+miss.length+" chuỗi":"")+(lech.length?"; lệch giữa hai nguồn: "+lech.join(", "):"")+").";
+  }
 }
 function renderOverview(){
   safe(renderIdxCards); safe(renderBreadth); safe(()=>fillIdxChart(false));

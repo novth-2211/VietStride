@@ -379,19 +379,25 @@ if (-not $Only -or $Only -eq "macro") {
 #   - Chuỗi lỗi thì giữ số liệu hợp lệ gần nhất của lần trước và ghi thời điểm bắt đầu dùng số cũ (sstale, stale) để trang hiển thị.
 $macro = [ordered]@{ updated = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ssK"); src = [ordered]@{} }
 $since = (Get-Date).AddYears(-3).ToString("yyyy-MM-dd")
-try { $prev = Get-SiteJson "macro.json" } catch { $prev = $null }
+. (Join-Path $PSScriptRoot "cb.ps1")
+# Norm-Dates: ConvertFrom-Json tự đổi chuỗi ngày thành DateTime; đưa về chuỗi như lúc ghi để không ra định dạng Mỹ
+try { $prev = Norm-Dates (Get-SiteJson "macro.json") } catch { $prev = $null }
 $nowU = [DateTime]::UtcNow
 $prevDay = if ($prev -and $prev.updated) { ([string]$prev.updated).Substring(0, 10) } else { $nowU.ToString("yyyy-MM-dd") }
 $health = @{}
-if ($prev -and $prev.health) { foreach ($p in $prev.health.PSObject.Properties) { $health[$p.Name] = @{ fail = [int]$p.Value.fail; until = [string]$p.Value.until; ok = [string]$p.Value.ok; err = [string]$p.Value.err } } }
-$runFail = @{}; $runOk = @{}; $runTried = @{}; $runErr = @{}
+if ($prev -and $prev.health) { foreach ($p in $prev.health.PSObject.Properties) { $health[$p.Name] = CB-Load $p.Value } }
+$runFail = @{}; $runOk = @{}; $runTried = @{}; $runErr = @{}; $runProbe = @{}
+# Bộ ngắt theo máy chủ: xem cb.ps1 (lùi dần theo loại lỗi, thăm dò 1 yêu cầu mỗi lần chạy khi đang tạm dừng)
 function Get-Src($url, [switch]$Fast, [switch]$Json) {
   $h = ([uri]$url).Host; $hs = $health[$h]
-  if ($hs -and $hs.until -and [DateTimeOffset]::Parse($hs.until).UtcDateTime -gt $nowU) { throw "nguồn $h tạm dừng tới $($hs.until)" }
+  $g = CB-Gate $hs $nowU ([bool]$runProbe[$h])
+  if ($g -eq "closed") { throw "nguồn $h tạm dừng tới $($hs.until)" }
+  if ($g -eq "probe") { $runProbe[$h] = 1 }
   if ([int]$runFail[$h] -ge 2 -and -not $runOk[$h]) { throw "nguồn $h lỗi liên tiếp trong lần chạy này, bỏ qua" }
   $runTried[$h] = 1
   try { $t = Get-Text $url -Fast:$Fast } catch { $runFail[$h] = [int]$runFail[$h] + 1; $runErr[$h] = $_.Exception.Message; throw }
   $runFail[$h] = 0; $runOk[$h] = 1
+  if ($g -eq "probe") { $hs.until = ""; Write-Host "Thăm dò $($h): nguồn đã hồi phục, mở lại" }
   if ($Json) { return , ($t | ConvertFrom-Json) }
   $t
 }
@@ -499,17 +505,19 @@ foreach ($id in $imfIds) {
 $macro.src.imf = Status $imf $imfIds $iErr ""
 Keep-Series "imf" $imf $(if ($prev) { $prev.imf })
 $macro.imf = $imf
-$wb = [ordered]@{}; $wErr = @(); $wbIds = @("FR.INR.LEND","FS.AST.PRVT.GD.ZS","NY.GDP.MKTP.KD.ZG")
+$wb = [ordered]@{}; $wbPub = [ordered]@{}; $wErr = @(); $wbIds = @("FR.INR.LEND","FS.AST.PRVT.GD.ZS","NY.GDP.MKTP.KD.ZG")
 foreach ($id in $wbIds) {
   try {
     $j = Get-Src "https://api.worldbank.org/v2/country/VN/indicator/$($id)?format=json&mrv=6" -Json
     $o = [ordered]@{}; foreach ($r in $j[1]) { if ($null -ne $r.value) { $o[$r.date] = G4 $r.value } }
+    if ($j[0].lastupdated) { $wbPub[$id] = [string](Norm-Dates $j[0].lastupdated) }   # ngày World Bank cập nhật chuỗi (do nguồn cung cấp)
     if ($o.Count) { $wb[$id] = $o } else { $wErr += "$($id): rỗng" }
   } catch { $wErr += "$($id): $($_.Exception.Message)" }
 }
 $macro.src.wb = Status $wb $wbIds $wErr ""
 Keep-Series "wb" $wb $(if ($prev) { $prev.wb })
 $macro.wb = $wb
+if ($wbPub.Count) { $macro.wbPub = $wbPub } elseif ($prev -and $prev.wbPub) { $macro.wbPub = $prev.wbPub }
 
 # 9d. Cục Thống kê (NSO): báo cáo kinh tế - xã hội hằng tháng và chỉ số sản xuất công nghiệp (qua WordPress API của trang)
 function Plain($html) { $t = [regex]::Replace($html, "<[^>]+>", " "); $t = [Net.WebUtility]::HtmlDecode($t); [regex]::Replace($t, "\s+", " ") }
@@ -524,12 +532,12 @@ function YoY($text, $anchor) {
 try {
   $nso = @()
   # thẻ 727 = "báo cáo tình hình kinh tế - xã hội"; nếu trang đổi thẻ thì tìm theo tiêu đề
-  $posts = @((Get-Src "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=13&tags=727&_fields=date,link,title,content" -Json) | % { $_ })
-  if ($posts.Count -lt 3) { $posts = @((Get-Src "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=100&search=$([uri]::EscapeDataString('Báo cáo tình hình kinh tế'))&_fields=date,link,title,content" -Json) | % { $_ }) }
+  $posts = @((Get-Src "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=13&tags=727&_fields=date,date_gmt,link,title,content" -Json) | % { $_ })
+  if ($posts.Count -lt 3) { $posts = @((Get-Src "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=100&search=$([uri]::EscapeDataString('Báo cáo tình hình kinh tế'))&_fields=date,date_gmt,link,title,content" -Json) | % { $_ }) }
   $posts = @($posts | ? { (Plain $_.title.rendered) -match "^Báo cáo tình hình kinh tế" } | Sort-Object { $_.date } -Descending | Select-Object -First 13)
   foreach ($p in $posts) {
     $t = Plain $p.content.rendered
-    $r = [ordered]@{ d = ([string]$p.date).Substring(0, 10); title = (Plain $p.title.rendered).Trim(); url = $p.link
+    $r = [ordered]@{ d = ([string](Norm-Dates $p.date)).Substring(0, 10); pub = CB-Iso $p.date_gmt; title = (Plain $p.title.rendered).Trim(); url = $p.link
       cpi = YoY $t "Chỉ số giá tiêu dùng (CPI)"; iip = YoY $t "Chỉ số sản xuất công nghiệp (IIP)"; retail = YoY $t "Tổng mức bán lẻ hàng hóa và doanh thu dịch vụ tiêu dùng"
       exp = YoY $t "Kim ngạch xuất khẩu hàng hóa"; imp = YoY $t "Kim ngạch nhập khẩu hàng hóa"; pubinv = YoY $t "Vốn đầu tư thực hiện từ nguồn ngân sách nhà nước"
       fdi = YoY $t "Vốn đầu tư trực tiếp nước ngoài thực hiện tại Việt Nam"; fish = YoY $t "Sản lượng thủy sản"; freight = YoY $t "Vận tải hàng hóa"
@@ -540,11 +548,11 @@ try {
   if ($nso.Count) { $macro.nso = $nso; $macro.src.nso = "ok " + $nso.Count } else { $macro.src.nso = "lỗi: không có báo cáo" }
 } catch { $macro.src.nso = "lỗi: " + (Short $_.Exception.Message) }
 try {   # chỉ số sản xuất công nghiệp theo ngành: tải riêng, lỗi không ảnh hưởng báo cáo tháng ở trên
-  $iipPosts = @((Get-Src "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=13&search=$([uri]::EscapeDataString('Chỉ số sản xuất công nghiệp tháng'))&_fields=date,link,title,content" -Json) | % { $_ } | ? { (Plain $_.title.rendered) -match "^Chỉ số sản xuất công nghiệp" })
+  $iipPosts = @((Get-Src "https://www.nso.gov.vn/wp-json/wp/v2/posts?per_page=13&search=$([uri]::EscapeDataString('Chỉ số sản xuất công nghiệp tháng'))&_fields=date,date_gmt,link,title,content" -Json) | % { $_ } | ? { (Plain $_.title.rendered) -match "^Chỉ số sản xuất công nghiệp" })
   $iip = @()
   foreach ($p in ($iipPosts | Sort-Object { $_.date } -Descending)) {
     $t = Plain $p.content.rendered
-    $iip += ,([ordered]@{ d = ([string]$p.date).Substring(0, 10); url = $p.link; mfg = YoY $t "ngành chế biến, chế tạo"; power = YoY $t "ngành sản xuất và phân phối điện"; mining = YoY $t "ngành khai khoáng" })
+    $iip += ,([ordered]@{ d = ([string](Norm-Dates $p.date)).Substring(0, 10); pub = CB-Iso $p.date_gmt; url = $p.link; mfg = YoY $t "ngành chế biến, chế tạo"; power = YoY $t "ngành sản xuất và phân phối điện"; mining = YoY $t "ngành khai khoáng" })
   }
   if ($iip.Count) { $macro.nsoIip = $iip; $macro.src.nsoIip = "ok " + $iip.Count } else { $macro.src.nsoIip = "lỗi: không có báo cáo" }
 } catch { $macro.src.nsoIip = "lỗi: " + (Short $_.Exception.Message) }
@@ -581,20 +589,14 @@ if ($prev) {
 }
 if ($sstale.Count) { $macro.sstale = $sstale }
 # Tình trạng từng máy chủ nguồn: số lần chạy liên tiếp hỏng hoàn toàn, tạm dừng tới khi nào, lần thành công gần nhất
-foreach ($h in @($runTried.Keys)) {
-  if ($runOk[$h]) { $health[$h] = @{ fail = 0; until = ""; ok = $nowU.ToString("yyyy-MM-ddTHH:mm:ssZ"); err = "" } }
-  else {
-    $hs = $health[$h]; if (-not $hs) { $hs = @{ fail = 0; until = ""; ok = ""; err = "" } }
-    $hs.fail = [int]$hs.fail + 1; $hs.err = Short $runErr[$h]
-    $hs.until = if ($hs.fail -ge 3) { $nowU.AddHours(24).ToString("yyyy-MM-ddTHH:mm:ssZ") } else { "" }
-    $health[$h] = $hs
-  }
-}
-$hOut = [ordered]@{}; foreach ($h in ($health.Keys | Sort-Object)) { $hOut[$h] = [ordered]@{ fail = $health[$h].fail; until = $health[$h].until; ok = $health[$h].ok; err = $health[$h].err } }
+foreach ($h in @($runTried.Keys)) { $health[$h] = CB-Update $health[$h] ([bool]$runOk[$h]) ([string]$runErr[$h]) $nowU }
+$hOut = [ordered]@{}; foreach ($h in ($health.Keys | Sort-Object)) { $hOut[$h] = [ordered]@{ fail = $health[$h].fail; kind = $health[$h].kind; until = $health[$h].until; ok = $health[$h].ok; err = $health[$h].err } }
 $macro.health = $hOut
 Save "macro.json" $macro 6
 "Vĩ mô: " + (($macro.src.GetEnumerator() | % { "$($_.Key)=$($_.Value)" }) -join "; ")
-$ps = @($hOut.Keys | ? { $hOut[$_].until }); if ($ps.Count) { "Nguồn đang tạm dừng: " + (($ps | % { "$_ tới $($hOut[$_].until) (hỏng $($hOut[$_].fail) lần liên tiếp)" }) -join "; ") }
+$KN = @{ net = "lỗi mạng/máy chủ"; auth = "bị chặn (401/403)"; cfg = "sai đường dẫn (404)" }
+$ps = @($hOut.Keys | ? { $hOut[$_].until }); if ($ps.Count) { "Nguồn đang tạm dừng: " + (($ps | % { "$_ tới $($hOut[$_].until) ($($KN[$hOut[$_].kind]), hỏng $($hOut[$_].fail) lần liên tiếp)" }) -join "; ") }
+$pc = @($hOut.Keys | ? { $hOut[$_].kind -eq "cfg" }); if ($pc.Count) { "Lỗi cấu hình nguồn (không tạm dừng, cần sửa đường dẫn): " + ($pc -join ", ") }
 if ($sstale.Count -or $macro.stale) { "Đang dùng số cũ: " + ((@($sstale.Keys | % { "$_ từ $($sstale[$_])" }) + @($(if ($macro.stale) { $macro.stale.Keys | % { "$_ từ $($macro.stale[$_])" } }))) -join ", ") }
 }
 $tot = (Get-ChildItem $outDir | Measure-Object Length -Sum).Sum

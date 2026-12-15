@@ -515,15 +515,29 @@ try {
 Log "Chỉ số quý: $($status.q)"
 
 # ---------- 7. vĩ mô theo ngày ----------
+#   mk.json: chuỗi dùng cho tín hiệu (signals.js đọc mọi chuỗi trong s). seen = lần đầu hệ thống thấy từng ngày (Giai đoạn 2A,
+#            dữ liệu theo thời điểm khả dụng); ngày đã có từ trước khi ghi seen thì để trống, không tự điền.
+#   xc.json: chuỗi chỉ dùng để đối chiếu nguồn (Yahoo: USD/VND, Brent, vàng), tách riêng để không lọt vào tín hiệu.
 try {
-  $old = ReadA "mk.json"; $MK = @{}; $MS = [ordered]@{}
-  if ($old) { foreach ($k in $old.s.Keys) { $MK[[string]$k] = [ordered]@{}; foreach ($p in $old.s[$k]) { $MK[[string]$k][(Str $p[0])] = Num $p[1] } }; foreach ($k in $old.src.Keys) { $MS[[string]$k] = [string]$old.src[$k] } }
-  $lastOf = { param($k) if ($MK[$k] -and $MK[$k].Count) { $m = $null; foreach ($d in $MK[$k].Keys) { if (-not $m -or $d -gt $m) { $m = $d } }; $m } else { $null } }
-  $put = { param($k, $src, $pairs)
-    if (-not $MK[$k]) { $MK[$k] = [ordered]@{} }; $MS[$k] = $src
+  $STO = @{}
+  foreach ($f in @("mk", "xc")) {
+    $o = ReadA "$f.json"; $M = @{}; $S = [ordered]@{}; $Z = @{}
+    if ($o) {
+      foreach ($k in $o.s.Keys) { $M[[string]$k] = [ordered]@{}; foreach ($p in $o.s[$k]) { $M[[string]$k][(Str $p[0])] = Num $p[1] } }
+      foreach ($k in $o.src.Keys) { $S[[string]$k] = [string]$o.src[$k] }
+      if ($o.seen) { foreach ($k in $o.seen.Keys) { $Z[[string]$k] = @{}; foreach ($d in $o.seen[$k].Keys) { $Z[[string]$k][[string]$d] = Str $o.seen[$k][$d] } } }
+    }
+    $STO[$f] = @{ M = $M; S = $S; Z = $Z }
+  }
+  $MK = $STO.mk.M
+  $lastOf = { param($k, $f = "mk") $X = $STO[$f].M; if ($X[$k] -and $X[$k].Count) { $m = $null; foreach ($d in $X[$k].Keys) { if (-not $m -or $d -gt $m) { $m = $d } }; $m } else { $null } }
+  $put = { param($k, $src, $pairs, $f = "mk")
+    $X = $STO[$f]; if (-not $X.M[$k]) { $X.M[$k] = [ordered]@{} }; if (-not $X.Z[$k]) { $X.Z[$k] = @{} }; $X.S[$k] = $src
+    $hadAny = $X.M[$k].Count -gt 0
     foreach ($p in $pairs) { $d = $p[0]; $v = $p[1]; if ($null -eq $v) { continue }
-      if ($MK[$k].Contains($d)) { $ov = $MK[$k][$d]; if ($null -ne $ov -and [Math]::Abs($ov - $v) -gt 1e-6 * [Math]::Max(1.0, [Math]::Abs($ov))) { Rev "vi-mo" $k "close" $d $ov $v } }
-      $MK[$k][$d] = $v } }
+      if ($X.M[$k].Contains($d)) { $ov = $X.M[$k][$d]; if ($f -eq "mk" -and $null -ne $ov -and [Math]::Abs($ov - $v) -gt 1e-6 * [Math]::Max(1.0, [Math]::Abs($ov))) { Rev "vi-mo" $k "close" $d $ov $v } }
+      elseif ($hadAny) { $X.Z[$k][$d] = $runAt }   # lần nạp lùi đầu tiên không ghi seen: không biết lúc đó số đã khả dụng từ khi nào
+      $X.M[$k][$d] = $v } }
   $cl = @("GEN1ST_BRENT_OIL", "GEN1ST_WTI_OIL", "GEN1ST_N_GAS", "HRC_3MM_EXPORT", "GEN1ST_TIO", "SPOT_IRON_QINGDAO", "SPOT_GOLDS", "GEN1ST_RUB_TCM", "GEN1ST_RUB_SHAI", "GEN1ST_SUGAR11", "GEN1ST_COTTON2", "GEN1ST_COFF_C", "GEN1ST_COPPER", "GEN1ST_ALUMI", "GEN1ST_SOY_MEAL", "GEN1ST_CORN")
   $since = { param($k, $def) $l = & $lastOf $k; if ($l) { Iso (DateOf $l).AddDays(-10) } else { $def } }
   $u = [ordered]@{}
@@ -535,15 +549,15 @@ try {
     $seen = @{}; $pairs = @(); foreach ($r in (FromJson $res[$u[$k]]).data) { $d = Str $r.tradingDate; $v = Num $r.closePrice; if ($seen[$d] -or -not ($v -gt 0)) { continue }; $seen[$d] = 1; $pairs += , @($d, (Sg $v 6)) }
     & $put $k "VNDirect" $pairs; $ok++
   }
-  foreach ($kv in @(@("DXY", "DX-Y.NYB"), @("UST10Y", "%5ETNX"))) {
+  foreach ($kv in @(@("DXY", "DX-Y.NYB", "mk"), @("UST10Y", "%5ETNX", "mk"), @("USDVND", "VND%3DX", "xc"), @("BRENT", "BZ%3DF", "xc"), @("GOLD", "GC%3DF", "xc"))) {
     try {
-      $rg = if (& $lastOf $kv[0]) { "1mo" } else { "5y" }
+      $rg = if (& $lastOf $kv[0] $kv[2]) { "1mo" } elseif ($kv[2] -eq "xc") { "1y" } else { "5y" }
       $r = (Get-One "https://query1.finance.yahoo.com/v8/finance/chart/$($kv[1])?range=$rg&interval=1d").chart.result[0]
       $cq = $r.indicators.quote[0].close; $pairs = @()
       for ($i = 0; $i -lt $r.timestamp.Count; $i++) { if ($null -ne $cq[$i]) { $pairs += , @((Iso ([DateTimeOffset]::FromUnixTimeSeconds([long]$r.timestamp[$i]).UtcDateTime)), (Sg $cq[$i] 6)) } }
       # phiên hôm nay của Yahoo chưa chốt: bỏ điểm cuối nếu là hôm nay theo giờ Mỹ
       if ($pairs.Count -and $pairs[-1][0] -ge (Iso ([DateTime]::UtcNow.AddHours(-5)))) { $pl = New-Object System.Collections.Generic.List[object]; for ($i = 0; $i -lt $pairs.Count - 1; $i++) { $pl.Add($pairs[$i]) }; $pairs = $pl }
-      & $put $kv[0] "Yahoo Finance" $pairs; $ok++
+      & $put $kv[0] "Yahoo Finance" $pairs $kv[2]; $ok++
     } catch { $bad += $kv[0] }
   }
   try {
@@ -551,8 +565,15 @@ try {
     $j = Get-One "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=$st&endDate=$today"
     $pairs = @(); foreach ($x in $j.refRates) { $pairs += , @((Str $x.effectiveDate), (Sg $x.percentRate 4)) }; & $put "EFFR" "NY Fed" $pairs; $ok++
   } catch { $bad += "EFFR" }
-  $so = [ordered]@{}; foreach ($k in ($MK.Keys | Sort-Object)) { $ks = [string[]]@($MK[$k].Keys); [Array]::Sort($ks, [StringComparer]::Ordinal); $pl = New-Object System.Collections.Generic.List[object]; foreach ($d in $ks) { $pl.Add(@($d, $MK[$k][$d])) }; $so[$k] = $pl }
-  SaveA "mk.json" ([ordered]@{ s = $so; src = $MS })
+  foreach ($f in @("mk", "xc")) {
+    $X = $STO[$f]; if (-not $X.M.Count) { continue }
+    $so = [ordered]@{}; $zo = [ordered]@{}
+    foreach ($k in ($X.M.Keys | Sort-Object)) {
+      $ks = [string[]]@($X.M[$k].Keys); [Array]::Sort($ks, [StringComparer]::Ordinal); $pl = New-Object System.Collections.Generic.List[object]; foreach ($d in $ks) { $pl.Add(@($d, $X.M[$k][$d])) }; $so[$k] = $pl
+      if ($X.Z[$k] -and $X.Z[$k].Count) { $zs = [string[]]@($X.Z[$k].Keys); [Array]::Sort($zs, [StringComparer]::Ordinal); $zd = [ordered]@{}; foreach ($d in $zs) { $zd[$d] = $X.Z[$k][$d] }; $zo[$k] = $zd }
+    }
+    SaveA "$f.json" ([ordered]@{ s = $so; src = $X.S; seen = $zo })
+  }
   if (-not $bf.mk) { $bf.mk = $runAt }
   $status.mk = "ok: $ok chuỗi" + $(if ($bad.Count) { ", lỗi: $($bad -join ',')" })
 } catch { $status.mk = "lỗi: " + $_.Exception.Message }
