@@ -54,6 +54,12 @@ Check "câu có cả so với tháng trước và so với cùng kỳ: lấy so 
 Check "câu bình quân có 'so với cùng kỳ': 3,2" ($c.avg -eq 3.2) "$($c.avg)"
 $c = NSO-Core "CPI tăng 0,2%."; Check "không có câu lạm phát cơ bản thì để trống" ($null -eq $c.avg -and $null -eq $c.month)
 
+# Nguyên văn bài của Cục Thống kê, giữ nguyên dấu dạng tổ hợp ("Bì" = i + dấu huyền rời): phải chuẩn hóa trước khi tìm "bình quân"
+$c07 = 'vàng và chỉ số giá đô la Mỹ – Chỉ số giá tiêu dùng (CPI) tháng 7/2023 tăng 0,45% so với tháng trước. So với tháng 12/2022, CPI tháng Bảy tăng 1,13% và so với cùng kỳ năm trước tăng 2,06%. Bình quân 7 tháng năm 2023, CPI tăng 3,12% so với cùng kỳ năm trước; lạm phát cơ bản tăng 4,65%. – Chỉ số giá vàng tháng 7/2023 giảm 0,03% so với tháng trước; tăng 3,27% so với tháng 12/2022; tăng 3,39% so với cùng kỳ năm tr'
+Check "07/2023: văn bản dấu tổ hợp vẫn đọc được lạm phát cơ bản bình quân 4,65 (bản 2B đầu bỏ sót)" ((NSO-Core (NSO-Plain $c07)).avg -eq 4.65) "0"
+$c12 = 'ỉ số giá vàng và chỉ số giá đô la Mỹ – Chỉ số giá tiêu dùng (CPI) tháng Mười Một tăng 0,45% so với tháng trước; tăng 3,28% so với tháng 12/2024; tăng 3,58% so với cùng kỳ năm trước. Bình quân mười một tháng năm 2025, CPI tăng 3,29% so với cùng kỳ năm trước; lạm phát cơ bản tăng 3,21%. – Chỉ số giá vàng tháng Mười Một tăng 1,9% so với tháng trước; tăng 64,44% so với cùng kỳ năm trước; tăng 66,74% so với tháng 1'
+Check "11/2025: 'Bình quân mười một tháng năm 2025' → lạm phát cơ bản 3,21" ((NSO-Core (NSO-Plain $c12)).avg -eq 3.21)
+Check "chuẩn hóa NFC: văn bản gốc chưa ở dạng dựng sẵn, sau NSO-Plain thì đã chuẩn" ((-not $c07.IsNormalized([Text.NormalizationForm]::FormC)) -and (NSO-Plain $c07).IsNormalized([Text.NormalizationForm]::FormC))
 ""
 "Kết quả: $script:pass ca đạt, $script:fail ca sai"
 if ($script:fail) { exit 1 }

@@ -18,6 +18,11 @@
       "ev": { "src": "Cục Thống kê, Chỉ số sản xuất công nghiệp tháng Mười năm 2026 (đăng 03/11/2026)", "text": "ngành sản xuất và phân phối điện tăng 15,7%; ngành khai khoáng tăng 4,9%", "checked": "2026-12-15" }
     },
     {
+      "id": "nso.retail", "k": "2025-12", "st": "CORRECTED", "rule": "loi-bo-doc", "old": 21.5, "v": 9.8,
+      "why": "Bài viết dấu tiếng Việt dạng tổ hợp nên bộ đọc cũ không thấy đúng câu tổng mức bán lẻ của tháng, lấy nhầm 21,5%; sau khi chuẩn hóa văn bản (NFC) đọc đúng 9,8% (tháng 12/2025 so với cùng kỳ, cùng định nghĩa với các tháng khác)",
+      "ev": { "src": "Cục Thống kê, Báo cáo tình hình kinh tế – xã hội quý IV và năm 2025 (đăng 05/01/2026)", "text": "Tổng mức bán lẻ hàng hóa và doanh thu dịch vụ tiêu dùng theo giá hiện hành tháng Mười Hai năm 2025 ước đạt 627,8 nghìn tỷ đồng, tăng 3,9% so với tháng trước và tăng 9,8% so với cùng kỳ năm trước; quý IV/2025 ... tăng 8,4% so với cùng kỳ năm trước", "checked": "2026-12-15" }
+    },
+    {
       "id": "nsoIip.mining", "k": "2026-10", "st": "CORRECTED", "rule": "loi-bo-doc", "old": 15, "v": 4.9,
       "why": "Bộ đọc cũ lấy nhầm IIP chung 15,0% cho ngành khai khoáng",
       "ev": { "src": "Cục Thống kê, Chỉ số sản xuất công nghiệp tháng Mười năm 2026 (đăng 03/11/2026)", "text": "ngành sản xuất và phân phối điện tăng 15,7%; ngành khai khoáng tăng 4,9%", "checked": "2026-12-15" }

@@ -111,7 +111,7 @@ export const onRequestGet = handle(async (ctx) => {
   let n = 0;
   for (const p of want) {
     try {
-      if (n) await sleep(1500);            // đã gửi yêu cầu tới NHNN trước đó: giãn cách
+      if (n) await sleep(3000);            // đã gửi yêu cầu tới NHNN trước đó: giãn cách (tường lửa NHNN chặn khi nhiều yêu cầu liền nhau)
       const r = await get(PAGES[p], ctx); if (!r.cached) n++;
       const v = PARSE[p](r.text);
       out[p] = v; out.status[p] = v ? "ok" : "không đọc được bảng";

@@ -11,10 +11,10 @@
 #     bản cũ lấy nhầm IIP chung hoặc bỏ trống; nay đọc số ngay sau tên ngành (cho phép "tháng Tám", "ước" chen giữa) trong câu so với cùng kỳ.
 #   - Lạm phát cơ bản: NSO thường chỉ công bố số BÌNH QUÂN từ đầu năm so với cùng kỳ (core, như bản cũ và như trang hiển thị);
 #     số của riêng tháng ("lạm phát cơ bản tháng 01/2026 tăng 3,19%") ghi riêng vào coreM. Tháng 1: bình quân 1 tháng = số của tháng.
-$NSO_PARSER = "2B-2026-12-15"
+$NSO_PARSER = "2B-2026-12-15b"
 $NSO_IC = [Globalization.CultureInfo]::InvariantCulture
 function NSO-Plain([string]$html) {
-  $t = [regex]::Replace($html, "<[^>]+>", " "); $t = [Net.WebUtility]::HtmlDecode($t); $t = [regex]::Replace($t, "\s+", " ")
+  $t = [regex]::Replace($html, "<[^>]+>", " "); $t = [Net.WebUtility]::HtmlDecode($t); $t = [regex]::Replace($t, "\s+", " ").Normalize([Text.NormalizationForm]::FormC)   # một số bài viết dấu dạng tổ hợp (i + dấu huyền): chuẩn hóa về dạng dựng sẵn
   [regex]::Replace([regex]::Replace($t, "\(\s+", "("), "\s+\)", ")")
 }
 function NSO-Num([string]$s) { [double]::Parse($s.Replace(".", "").Replace(",", "."), $NSO_IC) }
