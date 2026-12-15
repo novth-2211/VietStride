@@ -470,6 +470,8 @@ foreach ($kv in @(@("DGS10", "%5ETNX"), @("DXY", "DX-Y.NYB"))) {
     $r = (Get-Src "https://query1.finance.yahoo.com/v8/finance/chart/$($kv[1])?range=3y&interval=1d" -Fast -Json).chart.result[0]
     $q = $r.indicators.quote[0].close; $pairs = @()
     for ($i = 0; $i -lt $r.timestamp.Count; $i++) { if ($null -ne $q[$i]) { $pairs += ,@((IsoOf $r.timestamp[$i]), (G4 $q[$i])) } }
+    # phiên hôm nay của Yahoo chưa chốt (giá trong phiên): bỏ điểm cuối nếu là hôm nay theo giờ Mỹ, như archive.ps1
+    if ($pairs.Count -and $pairs[-1][0] -ge [DateTime]::UtcNow.AddHours(-5).ToString("yyyy-MM-dd")) { $pairs = if ($pairs.Count -gt 1) { @($pairs[0..($pairs.Count - 2)]) } else { @() } }
     if ($pairs.Count) { $fred[$kv[0]] = Weekly $pairs; $fsrc[$kv[0]] = "Yahoo Finance" }
   } catch { $fErr += "Yahoo $($kv[0]): $($_.Exception.Message)" }
 }
