@@ -229,8 +229,8 @@ function morning(d){
   if(cm.length){ const s=cm.join("; ")+"."; I.push([esc(s),s]); }
   const fin=[dxy?one(dxy,"","Chỉ số USD (DXY)"):null,tnx?`lợi suất TPCP Mỹ 10 năm ${nf(tnx.v,2)}% (${tnx.bp>0?"+":""}${nf(tnx.bp,0)} điểm cơ bản)`:null,nk?one(nk,"","Nikkei 225"):null].filter(Boolean);
   if(fin.length){ const s=fin.join("; ").replace(/^./,x=>x.toUpperCase())+"."; I.push([esc(s),s]); }
-  const dff=M&&M.fred&&M.fred.DFF, fo=M&&Array.isArray(M.fomc)&&M.fomc[0];
-  if(fo&&num(fo[1])&&num(fo[2])){ const s=`Biên lãi suất mục tiêu của Fed: ${nf(fo[1],2)}–${nf(fo[2],2)}% (quyết định FOMC ngày ${dm(fo[0])}/${fo[0].slice(0,4)}).`; I.push([esc(s),s]); }
+  const dff=M&&M.fred&&M.fred.DFF, fr=M&&Array.isArray(M.fomc)&&M.fomc[0];
+  if(fr&&num(fr[1])&&num(fr[2])){ const s=`Biên lãi suất mục tiêu của Fed: ${nf(fr[1],2)}–${nf(fr[2],2)}% (quyết định FOMC ngày ${dm(fr[0])}/${fr[0].slice(0,4)}).`; I.push([esc(s),s]); }
   if(Array.isArray(dff)&&dff.length){ const s=`Lãi suất quỹ liên bang hiệu dụng (EFFR, bình quân tuần): ${nf(dff[dff.length-1][1],2)}% (${(M.fsrc&&M.fsrc.DFF)||"FRED"}, tuần kết thúc ${dm(dff[dff.length-1][0])}).`; I.push([esc(s),s]); }
   ul(I);
   if(news&&news.intl&&news.intl.length){ H.push(`<div style="color:#555;margin:2px 0">Tin quốc tế qua đêm:</div>`); T.push("Tin quốc tế qua đêm:"); ul(news.intl.map(lk)); }
