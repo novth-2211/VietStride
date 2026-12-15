@@ -289,6 +289,7 @@ function latency(inp,now){
   const dl=[], pl=[], pit=inp.pitNew||{};
   for(const [id,P] of Object.entries(pit.s||{})){ const since=parseAt((pit.since||{})[id]);
     for(const [per,V] of Object.entries(P)){ const s=parseAt(V[0][1]); if(s==null||since==null||s<=since+HOUR) continue;
+      const w=(((pit.m||{})[id]||{})[per]||[])[0]; if(w&&w[1]!=="moi") continue;     // kỳ điền lại do sửa bộ đọc, nạp lùi: không phải độ trễ công bố
       const e=perEnd(per); if(e!=null) dl.push((s-e)/DAY); const pb=parseAt(((pit.pub||{})[id]||{})[per]); if(pb!=null&&s>=pb) pl.push((s-pb)/HOUR); } }
   L.macroData=Object.assign(stat(dl,"ngày"),{what:"vĩ mô: thời điểm hệ thống thấy kỳ mới − cuối kỳ (không tính lần nạp đầu)"});
   L.macroPub=Object.assign(stat(pl,"giờ"),{what:"vĩ mô: thời điểm hệ thống thấy − thời điểm nguồn công bố (chỉ chuỗi nguồn có giờ công bố)"});
@@ -357,7 +358,8 @@ function build(inp,now){
   state.hosts=state.hosts||{}; state.series=state.series||{};
   const S=extract(macro,inp.mk), mAt=parseAt(macro.updated);
   /* độ tin cậy máy chủ: ghi 1 kết quả mỗi lần macro.json được tải mới */
-  if(inp.macro&&macro.updated&&state.lastMacro!==macro.updated){
+  const newRun=!!(inp.macro&&macro.updated&&state.lastMacro!==macro.updated);
+  if(newRun){
     const H=macro.health||{};
     for(const h of Object.keys(H)){ const o=H[h], ok=o.fail===0&&parseAt(o.ok)!=null&&parseAt(o.ok)>=mAt-120000;
       state.hosts[h]=((state.hosts[h]||"")+(ok?"1":"0")).slice(-30); }
@@ -391,6 +393,8 @@ function build(inp,now){
       const fresh_=!has?false:(e.id==="px.eod"||e.id==="disc"?true:!x.stale);
       const st0=state.series[e.id]||{}; if(fresh_&&mAt!=null&&e.id!=="px.eod"&&e.id!=="disc") st0.okAt=atStr(mAt);
       if(e.id==="px.eod"||e.id==="disc") st0.okAt=inp.man&&inp.man.updated?String(inp.man.updated):st0.okAt;
+      // ổn định của chính chuỗi: mỗi lần tải mới ghi 1 nếu có số dùng được (từ nguồn chính hay nguồn thay thế cùng định nghĩa), 0 nếu không
+      if(newRun) st0.runs=((st0.runs||"")+(fresh_?"1":"0")).slice(-30);
       state.series[e.id]=st0;
       const lastP=cp.length?cp[cp.length-1][0]:null;
       const per=lastP&&/^\d{4}-\d\d$/.test(lastP)?lastP:null;
@@ -414,8 +418,12 @@ function build(inp,now){
       if(xsSame) acc*=xsSame.st==="khop"?1:0.3; else acc*=0.85;     // chưa đối chiếu được với nguồn cùng định nghĩa: chưa xác minh
       const usable=win.length?(win.length-blockedWin)/win.length:null;
       const cov=e.id==="px.eod"||e.id==="disc"?{v:has?1:0,n:1,have:has?1:0}:coverage(e,cd&&cd.length?cd:cp,now);
-      const rs=runs(e.host), stab={v:(okN(e.host)+1)/(rs.length+2),n:rs.length,ok:okN(e.host)};
+      const sr=st0.runs||"", sok=[...sr].filter(c=>c==="1").length;
+      const stab={v:(sok+1)/(sr.length+2),n:sr.length,ok:sok,hostUp:up(e.host)};
+      // tốc độ: chỉ kỳ mới thật (lý do "moi"), không tính kỳ nạp lùi hay kỳ điền lại do sửa bộ đọc
+      const pitM=(P.pit.m||{})[e.id]||{};
       const lat=[]; if(pitS) for(const [pp,V] of Object.entries(pitS)){ const pb=parseAt(((P.pit.pub||{})[e.id]||{})[pp]), s=parseAt(V[0][1]), since=parseAt((P.pit.since||{})[e.id]);
+        if(pitM[pp]&&pitM[pp][0]&&pitM[pp][0][1]!=="moi") continue;
         if(pb!=null&&s!=null&&since!=null&&s>since+HOUR&&s>=pb) lat.push((s-pb)/HOUR); }
       const lm=lat.length?med(lat):null;
       const speed={v:lm==null?null:lm<=24?1:lm<=72?.6:lm<=168?.3:.1,n:lat.length,medH:lm==null?null:r2(lm)};

@@ -185,3 +185,18 @@ test("Chống ghi đè khi xuất bản (guard-deploy.js): kho theo thời đi�
   assert.match(G.pitDiff(live,{s:{"nso.cpi":{"2025-12":[[3.48,"2026-12-16 02:00Z"]]}}}).join(),/bị sửa/,"ghi đè số cũ bằng số đã sửa: chặn");
   assert.match(G.pitDiff(live,{s:{"nso.cpi":{"2025-11":[[3.58,"t"]],"2026-01":[[2.53,"t"]]}}}).join(),/mất kỳ/,"tổng số điểm tăng nhưng mất kỳ: chặn");
 });
+test("Ổn định tính theo chính chuỗi (đi đường nào cũng được nếu cùng định nghĩa); tốc độ chỉ tính kỳ mới thật", ()=>{
+  const st={v:1,hosts:{"fred.stlouisfed.org":"000000"},series:{}};
+  const m1=inp().macro; m1.fred={DFF:[["2026-12-10",4.14],["2026-12-11",4.14]]}; m1.fsrc={DFF:"NY Fed"};
+  let B=D.build(inp({macro:m1,state:st}),NOW);
+  const m2=JSON.parse(JSON.stringify(m1)); m2.updated="2026-12-15T10:30:00Z";
+  B=D.build(inp({macro:m2,state:B.state}),NOW+3600e3);
+  const s=B.report.series["fred.DFF"].dim.stab;
+  assert.equal(B.state.series["fred.DFF"].runs,"11"); assert.equal(s.n,2); assert.ok(Math.abs(s.v-3/4)<1e-9,"(2+1)/(2+2): FRED lỗi nhưng số NY Fed cùng định nghĩa vẫn có");
+  assert.equal(s.hostUp,0,"tình trạng máy chủ FRED vẫn ghi riêng");
+  assert.equal(B.report.hosts["fred.stlouisfed.org"].ok,0);
+  const pit={since:{a:"2026-01-01 00:00Z"},s:{a:{"2026-10":[[1,"2026-11-05 00:00Z"]],"2026-06":[[1,"2026-12-15 00:00Z"]]}},pub:{a:{"2026-10":"2026-11-04 00:00Z","2026-06":"2026-07-05 00:00Z"}},
+    m:{a:{"2026-10":[["x","moi"]],"2026-06":[["x","loi-bo-doc"]]}}};
+  const L=D.latency({man:{},disc:[],mk:null,pshard:null,pitNew:pit},NOW);
+  assert.equal(L.macroPub.n,1,"kỳ điền lại do sửa bộ đọc không tính là chậm công bố"); assert.equal(L.macroPub.med,24);
+});
