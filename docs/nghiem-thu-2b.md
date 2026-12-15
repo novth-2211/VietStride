@@ -128,13 +128,34 @@ Truy vấn theo thời điểm không coi số nạp lùi là đã biết từ t
 
 **Độ trễ ghi nhận công bố thông tin doanh nghiệp:** trung vị 1.062 phút (khoảng 17,7 giờ).
 
-## 5. Còn lại
+## 5. Kiểm tra hiển thị trên trang (sau đăng nhập, 15/12/2026)
 
-1. **Kiểm tra giao diện sau đăng nhập.** Cần người dùng đăng nhập trong khung trình duyệt. Dữ liệu và mã trên trang đã được kiểm qua tệp công khai.
+Mục "Kinh tế vĩ mô & hàng hóa" (điểm 71/100) hiển thị đủ 14 chỉ tiêu tính điểm và 6 dòng mới của 2B. Mỗi dòng mới có dấu "·" và chú thích khi rê chuột "Chỉ hiển thị, không dùng trong điểm vĩ mô":
+
+- biên lãi suất mục tiêu của Fed (FOMC): 4,00–4,25%;
+- DXY (ICE, 6 đồng tiền): 105,9, ghi rõ khác chỉ số USD rộng (124,8);
+- tỷ giá trung tâm: 25.701, văn bản 518/TB-NHNN;
+- tỷ giá Vietcombank: bán ra 26.200, mua chuyển khoản 25.820;
+- thị trường mở: 15.542 tỷ đồng, ghi rõ "chưa đủ lịch sử để tính lượng đến hạn";
+- tín phiếu NHNN: không có khối lượng ("—").
+
+Ghi chú cuối mục hiển thị:
+
+- **Cách ly:** 5 điểm ngày 22/09/2026, ghi "không dùng trong điểm vĩ mô và tín hiệu, không thay bằng số khác".
+- **Chất lượng dữ liệu:** 84/100, đúng hạn 56/61, mục tiêu 95%.
+- **Nguồn tạm dừng:** kèm loại lỗi và thời điểm thử lại.
+
+Thép HRC 3 tháng hiển thị −1,0%. Không có lỗi JavaScript.
+
+Sửa sau khi xem: dòng "Lãi suất Fed hiệu dụng" là **bình quân tuần**, gồm cả những ngày trước quyết định 10/12, nên 3,99% thấp hơn biên dưới mới. Nhãn nay ghi "bình quân tuần" và kèm EFFR của ngày gần nhất theo NY Fed (11/12: 4,14%). Chỉ đổi phần hiển thị.
+
+## 6. Còn lại
+
+1. Kiểm tra giao diện: đã xong (mục 5).
 2. **NHNN:** liên ngân hàng, lãi suất điều hành, lãi suất huy động; tỷ lệ đúng hạn 92% so với mục tiêu 95%.
 3. **FRED:** chờ nguồn hồi phục để đối chiếu hai nguồn cho EFFR (hiện ghi "một nguồn").
 
-## 6. Kế hoạch 2C (chưa triển khai)
+## 7. Kế hoạch 2C (chưa triển khai)
 
 Mục tiêu: giảm độ trễ ghi nhận công bố thông tin doanh nghiệp từ khoảng 18 giờ xuống vài phút.
 

@@ -234,7 +234,7 @@ function buildMacro(){
   if(fx) add("fx","Tỷ giá USD/VND",f0.format(lastPt(fx)[1]),"3 tháng "+pct(fxc,1),lin(fxc,.03,-.01),"VNDirect",lastPt(fx)[0]);
   const F=M.fred||{}, fs=k=>(M.fsrc&&M.fsrc[k])||"FRED";
   const fo=Array.isArray(M.fomc)&&M.fomc[0];
-  if(F.DFF) add("fed","Lãi suất Fed (hiệu dụng, EFFR)",P(lastPt(F.DFF)[1],2),"6 tháng "+(wkDiff(F.DFF,26)>=0?"+":"")+f2.format(wkDiff(F.DFF,26))+" điểm %",lin(wkDiff(F.DFF,26),.5,-.5),fs("DFF"),lastPt(F.DFF)[0]);
+  if(F.DFF) add("fed","Lãi suất Fed (hiệu dụng EFFR, bình quân tuần)",P(lastPt(F.DFF)[1],2),(M.nyTarget&&num(M.nyTarget.effr)?"ngày "+dmy(M.nyTarget.d)+": "+P(M.nyTarget.effr,2)+"; ":"")+"6 tháng "+(wkDiff(F.DFF,26)>=0?"+":"")+f2.format(wkDiff(F.DFF,26))+" điểm %",lin(wkDiff(F.DFF,26),.5,-.5),fs("DFF"),lastPt(F.DFF)[0]);
   if(F.DGS10) add("us10","Lợi suất TPCP Mỹ 10 năm",P(lastPt(F.DGS10)[1],2),"3 tháng "+(wkDiff(F.DGS10)>=0?"+":"")+f2.format(wkDiff(F.DGS10))+" điểm %",lin(wkDiff(F.DGS10),.4,-.4),fs("DGS10"),lastPt(F.DGS10)[0]);
   const DX=F.DTWEXBGS||F.DXY, dxK=F.DTWEXBGS?"DTWEXBGS":"DXY";
   if(DX) add("dxy",F.DTWEXBGS?"Chỉ số USD (rộng)":"Chỉ số USD (DXY)",f1.format(lastPt(DX)[1]),"3 tháng "+pct(wkChg(DX),1),lin(wkChg(DX),.04,-.04),fs(dxK),lastPt(DX)[0]);
