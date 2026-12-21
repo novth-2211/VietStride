@@ -1,0 +1,41 @@
+# Đọc tài nguyên Cloudflare thật đã dùng (Worker bộ hẹn giờ, Durable Object, KV, Pages Functions) mỗi ngày lúc 00:30 giờ VN, hoặc bấm tay.
+# Dùng lại secret CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID; token cần quyền Account → Account Analytics: Read.
+# Kết quả: bảng tóm tắt của lượt chạy và tệp cf-usage.json (giữ 30 ngày). Không ghi vào kho, không in khóa.
+name: Tài nguyên Cloudflare
+
+on:
+  schedule:
+    - cron: "30 17 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Số ngày cần đọc"
+        default: "7"
+
+permissions:
+  contents: read
+
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Đọc GraphQL Analytics
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DAYS: ${{ inputs.days || '2' }}
+        run: node tools/cf-usage.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cf-usage
+          path: cf-usage.json
+          retention-days: 30
+          if-no-files-found: ignore

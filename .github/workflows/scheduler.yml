@@ -44,3 +44,12 @@ jobs:
         run: |
           if [ -z "$ALERT_TOKEN" ]; then echo "Repo chưa có secret ALERT_TOKEN: bỏ qua"; exit 0; fi
           printf '%s' "$ALERT_TOKEN" | npx --yes wrangler@3.114.0 secret put ALERT_TOKEN >/dev/null && echo "Đã đặt ALERT_TOKEN cho Worker"
+      - name: Đặt khóa BEA_KEY cho Worker (nếu repo có secret BEA_KEY; khóa miễn phí đăng ký tại apps.bea.gov/API/signup)
+        working-directory: scheduler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BEA_KEY: ${{ secrets.BEA_KEY }}
+        run: |
+          if [ -z "$BEA_KEY" ]; then echo "Repo chưa có secret BEA_KEY: bỏ qua (số thực tế GDP, PCE chưa đọc)"; exit 0; fi
+          printf '%s' "$BEA_KEY" | npx --yes wrangler@3.114.0 secret put BEA_KEY >/dev/null && echo "Đã đặt BEA_KEY cho Worker"
