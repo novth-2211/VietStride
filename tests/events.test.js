@@ -337,16 +337,18 @@ test("Đo theo nguồn × mức: công bố → tiếp nhận → lên trang →
   assert.ok(s.alerts.by["sp:hose|P1"].alerts === 1);
 });
 
-test("Bảng theo ngày: chốt lúc 23:55 giờ VN, có số đo và tài nguyên đã dùng (số lần chạy, dòng SQLite, lượt gọi ra ngoài)", async () => {
+test("Bảng theo ngày: chốt ngày hôm trước lúc 00:05 giờ VN, có số đo và tài nguyên đã dùng (số lần chạy, dòng SQLite, lượt gọi ra ngoài)", async () => {
   const { st } = await mk({ hose: () => hoseJson([hoseItem(1, "TCB: Nghị quyết HĐQT", T0 - 3600e3)]) });
   await st.tick(T0);
   await st.tick(T0 + 60e3);
   assert.equal(st.q("SELECT COUNT(*) n FROM daily")[0].n, 0);
   const t = st.q("SELECT sub FROM tick ORDER BY at DESC LIMIT 1")[0]; assert.ok(t.sub >= 2, "đếm lượt gọi ra ngoài");
-  await st.tick(Date.parse("2026-12-21T16:55:00Z"));     // 23:55 giờ VN
+  await st.tick(Date.parse("2026-12-21T17:04:00Z"));     // 00:04 ngày 22 giờ VN: chưa chốt
+  assert.equal(st.q("SELECT COUNT(*) n FROM daily")[0].n, 0);
+  await st.tick(Date.parse("2026-12-21T17:05:00Z"));     // 00:05: chốt ngày 21
   const d = st.q("SELECT day, data FROM daily")[0]; assert.equal(d.day, "2026-12-21");
-  const j = JSON.parse(d.data); assert.equal(j.resources.ticks, 3); assert.ok(j.resources.subrequests >= 6); assert.equal(j.events, 1);
-  await st.tick(Date.parse("2026-12-21T16:56:00Z")); assert.equal(st.q("SELECT COUNT(*) n FROM daily")[0].n, 1, "không chốt lại");
+  const j = JSON.parse(d.data); assert.equal(j.resources.ticks, 2); assert.ok(j.resources.subrequests >= 4); assert.equal(j.events, 1);
+  await st.tick(Date.parse("2026-12-21T17:06:00Z")); assert.equal(st.q("SELECT COUNT(*) n FROM daily")[0].n, 1, "không chốt lại");
 });
 
 test("Lịch: số công bố lần đầu, số điều chỉnh, số hệ thống lần đầu tiếp nhận được lưu riêng", async () => {

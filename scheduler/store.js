@@ -354,10 +354,11 @@ export class EventStore {
       pubToEmail: { n: sentSec.length, med: q(sentSec, .5), p95: q(sentSec, .95) }, coverage: cs, missBySourcePrio: miss, alerts: { created: A.length, sent: sentAlerts, suspectedDuplicates: dupA, dupRate: A.length ? Math.round(dupA / A.length * 10000) / 10000 : null, by: dupBy },
       uptime: this.health() };
   }
-  /* bảng theo ngày (giờ VN): số liệu đo của ngày và tài nguyên thật đã dùng (từ nhật ký lần chạy); chốt lúc 23:55, hoặc lần chạy đầu của ngày sau nếu lỡ */
+  /* bảng theo ngày (giờ VN): số liệu đo của ngày và tài nguyên thật đã dùng (từ nhật ký lần chạy); chốt ngày hôm trước từ 00:05 (đủ 1.440 phút) */
   daily(now, cp) {
     const vn = new Date(now + VN), hm = vn.getUTCHours() * 60 + vn.getUTCMinutes();
-    const day = hm >= 23 * 60 + 55 ? vnDay(now) : vnDay(now - 86400e3);
+    if (hm < 5) return;
+    const day = vnDay(now - 86400e3);
     if (cp.daily === day) return;
     const from = Date.parse(day + "T00:00:00+07:00"), to = from + 86400e3 - 1;
     if ((cp.started || now) > to) { cp.daily = day; return; }
