@@ -11,6 +11,9 @@ on:
       days:
         description: "Số ngày cần đọc"
         default: "7"
+      hourly:
+        description: "Chia theo giờ (để trống: theo ngày)"
+        default: ""
 
 permissions:
   contents: read
@@ -31,6 +34,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DAYS: ${{ inputs.days || '2' }}
+          HOURLY: ${{ inputs.hourly }}
         run: node tools/cf-usage.js
       - uses: actions/upload-artifact@v4
         if: always()

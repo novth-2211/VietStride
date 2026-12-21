@@ -47,7 +47,7 @@ async function typeOf(name) { const j = await gql(TYPE_Q, { n: name }); return j
       if (nums.length) parts.push(`${g}{${nums.join(" ")}}`);
     }
     const dimT = F.dimensions ? await typeOf(F.dimensions) : null, dims = dimT ? dimT.fields.map(f => f.name) : [];
-    const dimSel = ["date", "scriptName", "actionType"].filter(d => dims.includes(d));
+    const dimSel = [process.env.HOURLY ? "datetimeHour" : "date", "scriptName", "actionType"].filter(d => dims.includes(d));
     const q = `query($a:String!,$f:${filterType}){viewer{accounts(filter:{accountTag:$a}){${ds}(limit:2000,filter:$f){${dimSel.length ? "dimensions{" + dimSel.join(" ") + "}" : ""} ${parts.join(" ")}}}}}`;
     const j = await gql(q, { a: ACC, f: filter });
     if (j.errors) { out.datasets[ds] = { error: j.errors.map(e => e.message).join("; ").slice(0, 300) }; continue; }
@@ -61,7 +61,7 @@ async function typeOf(name) { const j = await gql(TYPE_Q, { n: name }); return j
     if (v.error) { lines.push("lỗi: " + v.error, ""); continue; }
     const byDay = {};
     for (const r of v.rows) {
-      const d = (r.dimensions && r.dimensions.date) || "tất cả", k = d + (r.dimensions && r.dimensions.actionType ? " " + r.dimensions.actionType : "") + (r.dimensions && r.dimensions.scriptName ? " " + r.dimensions.scriptName : "");
+      const d = (r.dimensions && (r.dimensions.date || r.dimensions.datetimeHour)) || "tất cả", k = d + (r.dimensions && r.dimensions.actionType ? " " + r.dimensions.actionType : "") + (r.dimensions && r.dimensions.scriptName ? " " + r.dimensions.scriptName : "");
       const x = byDay[k] = byDay[k] || {};
       for (const g of ["sum", "max", "avg", "quantiles"]) if (r[g]) for (const [f, val] of Object.entries(r[g])) { const key = g + "." + f; x[key] = g === "sum" ? (x[key] || 0) + (+val || 0) : Math.max(x[key] || 0, +val || 0); }
     }
