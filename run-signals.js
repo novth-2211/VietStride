@@ -24,7 +24,7 @@ let t0=Date.now();
 /* cách ly: dữ liệu sai đã biết không vào tín hiệu, kiểm định */
 const QF=rd("quarantine.json"), mkRaw=rd("mk.json");
 // có chuỗi hàng hóa mà không có danh sách cách ly hợp lệ: dừng, không chạy tín hiệu trên dữ liệu chưa kiểm
-if(mkRaw&&mkRaw.s&&!(QF&&Array.isArray(QF.pts))) throw new Error("Thiếu data/a/quarantine.json hợp lệ (bước dq.js chưa chạy hoặc lỗi): không dò tín hiệu trên dữ liệu chưa cách ly");
+if(mkRaw&&mkRaw.s&&!(QF&&Array.isArray(QF.pts))) throw new Error("Thiếu data/a/quarantine.json hợp lệ (bước lập danh sách cách ly chưa chạy hoặc lỗi): không dò tín hiệu trên dữ liệu chưa cách ly");
 const mkClean=Q.cleanMk(mkRaw,QF);
 const nQ=mkRaw&&mkRaw.s?Object.keys(mkRaw.s).reduce((n,k)=>n+mkRaw.s[k].length-mkClean.s[k].length,0):0;
 console.log(QF?`Cách ly: bỏ ${nQ} điểm hàng hóa, tỷ giá (INVALID, SUSPECT) khỏi dữ liệu tín hiệu; danh sách lập lúc ${QF.at}`:"Cách ly: chưa có a/quarantine.json, dùng dữ liệu gốc");
