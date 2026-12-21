@@ -58,7 +58,7 @@ export default {
   },
   async fetch(req, env) {
     const u = new URL(req.url);
-    if (req.method !== "GET" || !/^\/(health|stats|cal)$/.test(u.pathname)) return new Response(JSON.stringify({ error: "không có" }), { status: 404, headers: { "Content-Type": "application/json" } });
+    if (req.method !== "GET" || !/^\/(health|stats|cal|daily)$/.test(u.pathname)) return new Response(JSON.stringify({ error: "không có" }), { status: 404, headers: { "Content-Type": "application/json" } });
     const r = await store(env).fetch("https://events" + u.pathname);     // bỏ tham số: đường công khai chỉ trả bản mặc định, có đệm 60 giây
     return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60" } });
   },
