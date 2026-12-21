@@ -57,12 +57,14 @@ export class EventStore {
     try {
       if (p === "/tick") return J(await this.tick(+u.searchParams.get("now") || Date.now()));
       if (p === "/push") return J(await this.push(Date.now(), this.get("cp", {}), true));
-      if (p === "/health") return J(this.health());
+      // đường công khai: giữ kết quả 60 giây trong bộ nhớ để lượt gọi dồn dập không tốn lượt đọc SQLite (hạn mức miễn phí 5 triệu dòng/ngày)
+      const memo = (k, f) => { this.mc = this.mc || {}; const c = this.mc[k]; if (c && Date.now() - c.at < 60e3) return c.v; const v = f(); this.mc[k] = { at: Date.now(), v }; return v; };
+      if (p === "/health") return J(memo("health", () => this.health()));
       if (p === "/events") return J(this.events(u.searchParams));
       if (p === "/alerts/pending") return J(this.pending());
       if (p === "/alerts/ack" && req.method === "POST") return J(this.ack(await req.json()));
       if (p === "/stats") { const k = u.search; if (!this.sc || this.sc.k !== k || Date.now() - this.sc.at > 60e3) this.sc = { k, at: Date.now(), v: this.stats(u.searchParams) }; return J(this.sc.v); }
-      if (p === "/cal") return J({ ind: IND, items: this.q("SELECT data FROM cal").map(r => JSON.parse(r.data)).sort((a, b) => String(a.sched || a.actualAt || "").localeCompare(String(b.sched || b.actualAt || ""))) });
+      if (p === "/cal") return J(memo("cal", () => ({ ind: IND, items: this.q("SELECT data FROM cal").map(r => JSON.parse(r.data)).sort((a, b) => String(a.sched || a.actualAt || "").localeCompare(String(b.sched || b.actualAt || ""))) })));
       if (p === "/cal/cons" && req.method === "POST") return J(this.cons(await req.json(), Date.now()));
       return J({ error: "không có đường dẫn này" }, 404);
     } catch (e) { return J({ error: String(e && e.message || e) }, 500); }
