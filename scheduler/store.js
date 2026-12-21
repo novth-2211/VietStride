@@ -259,9 +259,9 @@ export class EventStore {
     const last = cp.lastPush || 0;
     const changed = this.q("SELECT * FROM ev WHERE upd > ? AND t_ingest > ? ORDER BY upd LIMIT 800", last, now - 3 * 86400e3);
     const hasPending = this.q("SELECT COUNT(*) n FROM alert WHERE sent IS NULL")[0].n > 0;
-    // đẩy khi: có cảnh báo gửi ngay; hoặc có thay đổi / còn cảnh báo chờ (để nhận xác nhận đã gửi) và đã quá 3 phút; hoặc quá 60 phút
-    // (KV miễn phí 1.000 lượt ghi/ngày: 17 giờ ban ngày × 20 lượt/giờ = 340 lượt khi ngày nào cũng có tin mới)
-    if (!force && now - last < 60 * MIN && (now - last < 3 * MIN || (!changed.length && !hasPending))) return null;
+    // đẩy khi: có cảnh báo gửi ngay; hoặc có thay đổi / còn cảnh báo chờ (để nhận xác nhận đã gửi) và đã quá 5 phút; hoặc quá 60 phút.
+    // KV miễn phí 1.000 lượt ghi/ngày dùng chung cả trang; đo thật 21/12: tới 45 lượt ghi/giờ lúc cao điểm, nên giữ 5 phút (tối đa 12 lượt/giờ cho sổ sự kiện)
+    if (!force && now - last < 60 * MIN && (now - last < 5 * MIN || (!changed.length && !hasPending))) return null;
     const statsDue = !cp.lastStats || now - cp.lastStats > 30 * MIN;
     const body = { items: changed.map(e => this.view(e)), pending: this.pending().items.map(x => ({ id: x.id, ver: x.ver, why: x.why, alertAt: x.alertAt })), health: this.health() };
     if (statsDue) { body.stats = this.stats(new URLSearchParams()); body.cal = this.q("SELECT data FROM cal").map(r => JSON.parse(r.data)).filter(e => !e.bf && Math.abs(Date.parse(e.sched || e.actualAt || 0) - now) < 45 * 86400e3); }

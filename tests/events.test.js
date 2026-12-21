@@ -322,7 +322,7 @@ test("Đo theo nguồn × mức: công bố → tiếp nhận → lên trang →
   const e = ev(st, "WHERE eid='hose:11'")[0];
   assert.ok(e.t_push >= e.t_ingest, "có thời điểm lên trang");
   acks = [{ eid: "hose:11", ver: 1, sentAt: new Date(T0 + 130e3).toISOString() }];
-  await st.tick(T0 + 4 * 60e3);
+  await st.tick(T0 + 7 * 60e3);
   // đối chiếu lúc 10:50: một tin P1 của HOSE bị sót
   const at = Date.parse("2026-12-21T03:50:00Z");
   full = [hoseItem(12, "MWG: Nghị quyết HĐQT thông qua phương án chào bán cổ phiếu riêng lẻ", T0 + 90e3), ...hs];
