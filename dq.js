@@ -260,6 +260,27 @@ function pitAsOf(pit,id,asOf){
   for(const [per,V] of Object.entries(P)){ let v; for(const [x,at] of V){ const a=parseAt(at); if(a!=null&&a<=t) v=x; } if(v!==undefined) out[per]=v; }
   return out;
 }
+/* Ba cách xem kho theo thời điểm, không lẫn nhau:
+   - pitAsOf(pit,id,t): KHẢ DỤNG THẬT tại t. Đúng số hệ thống đã có lúc đó, kể cả số sau này mới biết là sai (vd CPI 12/2025 = 70,37 trước ngày
+     sửa bộ đọc). Đây là cách duy nhất được dùng khi dựng lại quá khứ để kiểm định.
+   - pitClean(pit,id,QF): ĐÃ LÀM SẠCH HỒI TỐ. Phiên bản mới nhất của từng kỳ, bỏ kỳ đang bị cách ly (INVALID, SUSPECT). Có thông tin của
+     tương lai (bản sửa về sau), chỉ dùng để xem lịch sử đúng, không dùng cho kiểm định.
+   - pitVersions(pit,id,kỳ,QF): từng phiên bản kèm thời điểm thấy, nguồn, lý do, và đánh giá hiện nay (hop-le, so-cu-da-sua, cach-ly-INVALID,
+     cach-ly-SUSPECT), để biết tại một thời điểm hệ thống đã dùng số mà nay biết là sai hay không. */
+function pitClean(pit,id,QF){
+  const P=(pit&&pit.s&&pit.s[id])||{}, blk=Q.index(QF)[id], out={};
+  for(const [per,V] of Object.entries(P)){ if(blk&&blk.has(String(per))) continue; if(V.length) out[per]=V[V.length-1][0]; }
+  return out;
+}
+function pitVersions(pit,id,per,QF,manual){
+  const V=(pit&&pit.s&&pit.s[id]&&pit.s[id][per])||[], M=(pit&&pit.m&&pit.m[id]&&pit.m[id][per])||[];
+  const qs=((QF&&QF.pts)||[]).concat((manual&&manual.pts)||[]).filter(p=>p.id===id&&String(p.k)===String(per));
+  return V.map(([v,at],i)=>{ let now="hop-le";
+    for(const q of qs){
+      if(q.st==="CORRECTED"&&num(q.old)&&same(q.old,v)) now="so-cu-da-sua";
+      else if(Q.BLOCK.includes(q.st)&&(q.v==null||same(q.v,v))) now="cach-ly-"+q.st; }
+    return {v,at,src:(M[i]||[])[0]||null,why:(M[i]||[])[1]||null,latest:i===V.length-1,now}; });
+}
 /* chống ghi đè theo định danh bản ghi (chuỗi, kỳ, phiên bản), không chỉ theo tổng số điểm */
 function pitCompare(oldPit,newPit){
   const E=[]; if(!oldPit||!oldPit.s) return E;
@@ -479,7 +500,7 @@ function main(){
   if(pit&&pitStats(B.pit).points<before.points) throw new Error("kho theo thời điểm bị giảm số điểm, dừng");
   const lost=pitCompare(pit,B.pit); if(lost.length) throw new Error("kho theo thời điểm mất hoặc bị sửa bản ghi cũ ("+lost.slice(0,3).join("; ")+"), dừng");
   const wr=(rel,obj)=>{ const p=path.join(A,rel); fs.mkdirSync(path.dirname(p),{recursive:true}); const s=JSON.stringify(obj); fs.writeFileSync(p,s); files[rel]=Buffer.byteLength(s); };
-  wr("pit/macro.json",Object.assign({v:2,note:"Kho theo thời điểm của chuỗi vĩ mô: s[chuỗi][kỳ] = [[giá trị, thời điểm hệ thống thấy (cũng là thời điểm sẵn có để dùng)], ...]; m[chuỗi][kỳ] = [[nguồn, lý do], ...] song song (nap-lui, moi, nguon-sua, doi-nguon, chua-chot, loi-bo-doc); since = lần đầu ghi chuỗi; pub = thời điểm nguồn công bố (chỉ khi nguồn cung cấp; nguồn chỉ có ngày thì chỉ ghi ngày); parser = phiên bản bộ đọc"},B.pit));
+  wr("pit/macro.json",Object.assign({v:2,note:"Kho theo thời điểm của chuỗi vĩ mô: s[chuỗi][kỳ] = [[giá trị, thời điểm hệ thống thấy (cũng là thời điểm sẵn có để dùng)], ...]; m[chuỗi][kỳ] = [[nguồn, lý do], ...] song song (nap-lui, moi, nguon-sua, doi-nguon, chua-chot, loi-bo-doc); since = lần đầu ghi chuỗi; pub = thời điểm nguồn công bố (chỉ khi nguồn cung cấp; nguồn chỉ có ngày thì chỉ ghi ngày); parser = phiên bản bộ đọc; views: ba cách xem (dq.js: pitAsOf khả dụng thật tại thời điểm, pitClean làm sạch hồi tố chỉ để xem, pitVersions)",views:{asOf:"khả dụng thật tại thời điểm: dùng cho kiểm định",clean:"đã làm sạch hồi tố theo a/quarantine.json: chỉ để xem, có thông tin tương lai"}},B.pit));
   wr("quarantine.json",B.quarantine);
   wr("dq/state.json",B.state);
   wr("dq/report.json",B.report);
@@ -502,4 +523,4 @@ function main(){
   return 0;
 }
 if(require.main===module){ try{ process.exitCode=main(); }catch(e){ console.error("::error::Chất lượng dữ liệu: "+e.message); process.exitCode=1; } }
-module.exports={parseAt,periodNso,periodIip,periodCredit,freshness,validate,xcheck,extract,quarantine,coverage,pitUpdate,pitMeta,pitStats,pitAsOf,pitCompare,latency,score,build,bdaysBetween,addBdays};
+module.exports={parseAt,periodNso,periodIip,periodCredit,freshness,validate,xcheck,extract,quarantine,coverage,pitUpdate,pitMeta,pitStats,pitAsOf,pitClean,pitVersions,pitCompare,latency,score,build,bdaysBetween,addBdays};

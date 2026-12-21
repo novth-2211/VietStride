@@ -410,10 +410,11 @@ $runFail = @{}; $runOk = @{}; $runTried = @{}; $runErr = @{}; $runRA = @{}; $run
 # Giãn cách tối thiểu giữa 2 yêu cầu tới cùng máy chủ (mili giây), theo giới hạn truy cập của nguồn
 $hostGap = @{ "www.federalreserve.gov" = 1000; "home.treasury.gov" = 1000; "api.imf.org" = 1000; "www.nso.gov.vn" = 1000; "portal.vietcombank.com.vn" = 300000; "vietstride.pages.dev" = 0 }
 # Bộ ngắt theo máy chủ: xem cb.ps1 (chỉ thử lại theo nextTry, không thăm dò khi đang tạm dừng, xử lý riêng từng loại lỗi)
-# -Own: máy chủ của chính trang (không áp bộ ngắt: lỗi 401 thường do bản triển khai cũ chưa nhận khóa, ghi rõ trong src và thử lại ở lần sau)
+# -Own: máy chủ của chính trang (/api/sbv). Vẫn qua bộ ngắt như mọi nguồn (lỗi mạng, 5xx, 429, hết giờ chờ của trang).
+#   Riêng 401 của chính trang không làm tạm dừng: đó là bản triển khai đang chạy chưa nhận khóa máy chạy (vd ngay sau khi đổi mã), không phải nguồn từ chối;
+#   ghi rõ trong src. Bộ ngắt cho từng trang NHNN nằm trong functions/api/sbv.js (ghi lỗi vào bộ đệm Cloudflare theo loại lỗi).
 function Get-Src($url, [switch]$Fast, [switch]$Json, $Headers = $null, [switch]$Own) {
   $h = ([uri]$url).Host
-  if ($Own) { $t = Get-Text $url -Fast:$Fast -Headers $Headers; if ($Json) { return , ($t | ConvertFrom-Json) }; return $t }
   $hs = $health[$h]
   $g = CB-Gate $hs $nowU
   if ($g -eq "closed") { throw "nguồn $h tạm dừng tới $($hs.nextTry) ($($hs.cls), đợt hỏng thứ $($hs.fail))" }
@@ -423,6 +424,7 @@ function Get-Src($url, [switch]$Fast, [switch]$Json, $Headers = $null, [switch]$
   if ($runLast[$h]) { $w = $gap - ([DateTime]::UtcNow - $runLast[$h]).TotalMilliseconds; if ($w -gt 0) { if ($w -gt 60000) { throw "nguồn $h chỉ cho 1 yêu cầu mỗi $([int]($gap/60000)) phút" }; Start-Sleep -Milliseconds ([int]$w) } }
   $runTried[$h] = 1; $runLast[$h] = [DateTime]::UtcNow
   try { $t = Get-Text $url -Fast:$Fast -Headers $Headers } catch {
+    if ($Own -and $_.Exception.Message -match "\b401\b") { $runTried.Remove($h); throw }
     $runFail[$h] = [int]$runFail[$h] + 1; $runErr[$h] = $_.Exception.Message; $runRA[$h] = $script:lastRetryAfter
     if ($g -eq "trial" -and -not $runOk[$h]) { $runTrialFail[$h] = 1 }
     throw }
@@ -745,7 +747,7 @@ $macro.sbvHist = $hist
 $sb = [ordered]@{}; foreach ($k in @("central", "omo", "bills", "policy", "m2")) { if ($sbv[$k]) { $sb[$k] = $sbv[$k] } elseif ($prev -and $prev.sbv -and $prev.sbv.$k) { $sb[$k] = $prev.sbv.$k; $sstale["sbv.$k"] = if ($prev.sstale -and $prev.sstale."sbv.$k") { [string]$prev.sstale."sbv.$k" } else { $prevDay } } }
 # kỳ đến hạn của nghiệp vụ thị trường mở chỉ tính được khi lịch sử đủ kỳ hạn dài nhất đang dùng (91 ngày); chưa đủ thì ghi rõ, không ước
 if ($sb.omo) { $span = if ($hist.omo.Count) { ([datetime]$hist.omo[-1][0] - [datetime]$hist.omo[0][0]).TotalDays } else { 0 }
-  $sb.omoNote = if ($span -ge 91) { "đủ lịch sử để tính lượng đến hạn" } else { "chưa đủ lịch sử để tính lượng đến hạn (có $([int]$span) ngày, cần 91)" } }
+  $sb.omoNote = if ($span -ge 91) { "đủ lịch sử nhưng chưa tính bơm/hút ròng (chờ đối chiếu số đáo hạn)" } else { "chưa đủ lịch sử để tính lượng đến hạn (có $([int]$span) ngày, cần 91)" } }
 $macro.sbv = $sb
 if ($sbv.central -and $sstale.Contains("sbv.central")) { $sstale.Remove("sbv.central") }
 
@@ -784,7 +786,6 @@ if ($sstale.Count) { $macro.sstale = $sstale }
 # Tình trạng từng máy chủ nguồn: số lần chạy liên tiếp hỏng hoàn toàn, tạm dừng tới khi nào, lần thành công gần nhất
 # chỉ cập nhật máy chủ đã thực sự được hỏi ở lần chạy này (máy chủ đang tạm dừng không bị tăng mức dừng vì các lần chạy liền nhau)
 foreach ($h in @($runTried.Keys)) { $health[$h] = CB-Update $health[$h] ([bool]$runOk[$h]) ([string]$runErr[$h]) $nowU $runRA[$h] }
-$health.Remove("vietstride.pages.dev")
 $hOut = [ordered]@{}; foreach ($h in ($health.Keys | Sort-Object)) { $hOut[$h] = [ordered]@{ fail = $health[$h].fail; cls = $health[$h].cls; kind = $health[$h].kind; nextTry = $health[$h].nextTry; until = $health[$h].until; ok = $health[$h].ok; err = $health[$h].err } }
 $macro.health = $hOut
 Save "macro.json" $macro 6

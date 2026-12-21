@@ -200,3 +200,35 @@ test("Ổn định tính theo chính chuỗi (đi đường nào cũng được 
   const L=D.latency({man:{},disc:[],mk:null,pshard:null,pitNew:pit},NOW);
   assert.equal(L.macroPub.n,1,"kỳ điền lại do sửa bộ đọc không tính là chậm công bố"); assert.equal(L.macroPub.med,24);
 });
+
+test("Không có đường đọc dữ liệu vĩ mô, hàng hóa bỏ qua cách ly: mọi nơi đọc macro.json, a/mk.json đều qua quarantine.js và dừng khi thiếu danh sách", ()=>{
+  const ROOT=path.join(__dirname,".."), skip=new Set(["dq.js","quarantine.js","guard-deploy.js","check-data.js"]);   // dq.js lập danh sách; guard, check-data chỉ kiểm tệp
+  const files=fs.readdirSync(ROOT).filter(f=>/\.js$/.test(f)&&!skip.has(f)).concat(fs.readdirSync(path.join(ROOT,"functions","api")).filter(f=>/\.js$/.test(f)).map(f=>"functions/api/"+f));
+  const RD=/["'](?:\/?data\/)?(?:a\/)?(?:macro|mk)(?:\.json)?["']|"macro",|rd\("mk\.json"\)|\/data\/macro\.json/;
+  const readers=files.filter(f=>RD.test(fs.readFileSync(path.join(ROOT,f),"utf8").replace(/\{k:"macro"/g,"")));
+  assert.deepEqual(readers.sort(),["app.js","market-brief.js","run-signals.js"],"có nơi mới đọc dữ liệu vĩ mô: phải qua quarantine.js");
+  const src=f=>fs.readFileSync(path.join(ROOT,f),"utf8");
+  assert.match(src("app.js"),/QMISS=!!\(MACRO&&!\(QF&&Array\.isArray\(QF\.pts\)/); assert.match(src("app.js"),/VSQuarantine\.cleanMacro\(MACRO,QF\)/);
+  assert.match(src("market-brief.js"),/throw new Error\("không đọc được danh sách cách ly/); assert.match(src("market-brief.js"),/QZ\.cleanMacro\(/);
+  assert.match(src("run-signals.js"),/Thiếu data\/a\/quarantine\.json hợp lệ/); assert.match(src("run-signals.js"),/mk:mkClean/);
+  // backtest.js, scorebt.js, signals.js không tự đọc tệp: chỉ nhận dữ liệu đã làm sạch qua run-signals.js
+  for(const f of ["backtest.js","scorebt.js","signals.js","model.js","fc-run.js"]) assert.doesNotMatch(src(f),/readFileSync\([^)]*(macro|mk)\.json/,f);
+});
+
+test("Kho theo thời điểm: tách số khả dụng thật tại từng thời điểm với số đã làm sạch hồi tố", ()=>{
+  const pit={s:{"nso.cpi":{"2025-11":[[3.58,"2025-12-06 03:00Z"]],"2025-12":[[70.37,"2026-01-05 03:00Z"],[3.48,"2026-12-15 08:00Z"]]},
+                 "com.HRC_3MM_EXPORT":{"2026-09-22":[[6.7004,"2026-09-23 10:00Z"]],"2026-09-18":[[500,"2026-09-19 10:00Z"]]}},
+             m:{"nso.cpi":{"2025-11":[["NSO","moi"]],"2025-12":[["NSO","moi"],["NSO","loi-bo-doc"]]}}};
+  const QF={pts:[{id:"nso.cpi",k:"2025-12",st:"CORRECTED",old:70.37,v:3.48},{id:"com.HRC_3MM_EXPORT",k:"2026-09-22",st:"INVALID",v:6.7004}]};
+  // khả dụng thật: giữa ngày 05/01 và 15/12/2026 hệ thống chỉ có 70,37
+  assert.equal(D.pitAsOf(pit,"nso.cpi","2026-06-01 00:00Z")["2025-12"],70.37);
+  assert.equal(D.pitAsOf(pit,"nso.cpi","2026-12-16 00:00Z")["2025-12"],3.48);
+  assert.equal(D.pitAsOf(pit,"nso.cpi","2026-01-01 00:00Z")["2025-12"],undefined,"chưa công bố thì chưa có");
+  // làm sạch hồi tố: luôn là số đúng, bỏ điểm INVALID, không điền số khác
+  assert.equal(D.pitClean(pit,"nso.cpi",QF)["2025-12"],3.48);
+  const h=D.pitClean(pit,"com.HRC_3MM_EXPORT",QF); assert.equal(h["2026-09-22"],undefined); assert.equal(h["2026-09-18"],500);
+  assert.equal(D.pitAsOf(pit,"com.HRC_3MM_EXPORT","2026-10-01 00:00Z")["2026-09-22"],6.7004,"khả dụng thật vẫn ghi số sai đã có");
+  const v=D.pitVersions(pit,"nso.cpi","2025-12",QF);
+  assert.deepEqual(v.map(x=>[x.v,x.why,x.now,x.latest]),[[70.37,"moi","so-cu-da-sua",false],[3.48,"loi-bo-doc","hop-le",true]]);
+  assert.equal(D.pitVersions(pit,"com.HRC_3MM_EXPORT","2026-09-22",QF)[0].now,"cach-ly-INVALID");
+});

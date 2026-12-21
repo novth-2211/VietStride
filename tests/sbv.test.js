@@ -34,3 +34,22 @@ test("Tín dụng, liên ngân hàng: giữ cách đọc của 2A", async ()=>{
   const r=S.parseRate(`<p>Ngày áp dụng: 11/12/2026</p><table><tr><td>Qua đêm</td><td>4,50</td></tr><tr><td>1 Tuần</td><td>4,70</td></tr></table>`);
   assert.equal(r["Qua đêm"],4.5); assert.equal(r["1 Tuần"],4.7); assert.equal(r.d,"11/12/2026");
 });
+
+test("Bộ ngắt từng trang NHNN trong máy chủ trang: phân loại lỗi, thời hạn không gọi lại theo loại lỗi", async ()=>{
+  const S=await load();
+  assert.equal(S.errClass("HTTP 403 (tường lửa NHNN)"),"403"); assert.equal(S.errClass("HTTP 401"),"403");
+  assert.equal(S.errClass("HTTP 404 (Not Found)"),"404"); assert.equal(S.errClass("HTTP 429"),"429");
+  assert.equal(S.errClass("HTTP 503"),"5xx"); assert.equal(S.errClass("The operation was aborted due to timeout"),"timeout");
+  assert.equal(S.errClass("fetch failed"),"net"); assert.equal(S.errClass("không đọc được bảng (trang lạ: 512 ký tự)"),"layout"); assert.equal(S.pauseSec("layout"),3*3600);
+  assert.equal(S.pageSig("<html><title>Request Rejected</title>x</html>"),"trang lạ: tiêu đề \"Request Rejected\", 45 ký tự");
+  assert.equal(S.pauseSec("403"),6*3600); assert.equal(S.pauseSec("404"),24*3600); assert.equal(S.pauseSec("timeout"),1800);
+  assert.equal(S.pauseSec("429","7200"),7200); assert.equal(S.pauseSec("429","10"),3600,"429 tối thiểu 1 giờ");
+});
+
+test("Thị trường mở chỉ hiển thị: không tính bơm/hút ròng, không đưa vào điểm vĩ mô hay tín hiệu", ()=>{
+  const fs=require("fs"), R=f=>fs.readFileSync(path.join(__dirname,"..",f),"utf8");
+  const app=R("app.js");
+  assert.match(app,/inf\("Thị trường mở \(ngày gần nhất\)"/,"chỉ là dòng thông tin (inf)");
+  assert.doesNotMatch(app,/add\("[^"]*",\s*"Thị trường mở/,"không là chỉ tiêu tính điểm");
+  for(const f of ["app.js","signals.js","model.js","market-brief.js","fetch-data.ps1"]) assert.doesNotMatch(R(f),/omo\w*\.(net|inject|drain|mature|due)\b|omoNet|netInject/i,f);
+});

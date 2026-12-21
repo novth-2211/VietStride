@@ -18,16 +18,53 @@ const PAGES = {
 const DEFAULT = ["credit", "rate"];   // trang web (khi bản dữ liệu hằng ngày thiếu) chỉ cần 2 phần này
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function get(p, ctx) {
+/* Bộ ngắt theo từng trang NHNN (Giai đoạn 2B, bổ sung): lỗi được ghi vào bộ đệm của Cloudflare với thời hạn theo loại lỗi;
+   trong thời hạn đó mọi yêu cầu (máy chạy dữ liệu hay trình duyệt người dùng) đều trả lỗi đã ghi, không gửi thêm yêu cầu tới NHNN.
+   Thời hạn: 401/403 (tường lửa) 6 giờ, 404 24 giờ, trang lạ không đọc được 3 giờ, 429 theo Retry-After (tối thiểu 1 giờ), 5xx và hết giờ chờ 30 phút.
+   Chỉ lưu đệm trang đã đọc được bảng. */
+export function errClass(msg) {
+  const m = String(msg || "");
+  if (/\b40[13]\b|tường lửa/.test(m)) return "403";
+  if (/không đọc được bảng/.test(m)) return "layout";
+  if (/\b404\b/.test(m)) return "404";
+  if (/\b429\b/.test(m)) return "429";
+  if (/\b5\d\d\b/.test(m)) return "5xx";
+  if (/timeout|timed out|aborted/i.test(m)) return "timeout";
+  return "net";
+}
+export function pauseSec(cls, retryAfter) {
+  if (cls === "429") return Math.max(3600, +retryAfter || 0);
+  return { "403": 6 * 3600, "404": 24 * 3600, layout: 3 * 3600, "5xx": 1800, timeout: 1800, net: 1800 }[cls] || 1800;
+}
+/* trang trả về 200 nhưng bộ đọc không nhận ra (trang chặn, trang thử thách, đổi giao diện): không lưu đệm, ghi dấu hiệu để chẩn đoán */
+export function pageSig(text) {
+  const s = String(text || ""), ti = (s.match(/<title[^>]*>([^<]{0,80})/i) || [])[1];
+  return "trang lạ: " + (ti ? "tiêu đề \"" + ti.trim() + "\", " : "") + s.length + " ký tự";
+}
+async function get(p, ctx, parse) {
   const cache = typeof caches !== "undefined" && caches.default, key = new Request("https://sbv-cache.local/" + encodeURIComponent(p.url));
+  const ekey = new Request("https://sbv-cache.local/err/" + encodeURIComponent(p.url));
   const hit = cache && await cache.match(key);
-  if (hit) return { text: await hit.text(), cached: true };
-  const r = await fetch(p.url, { headers: { "User-Agent": UA, Accept: "text/html,*/*", "Accept-Language": "vi-VN,vi;q=0.9" }, signal: AbortSignal.timeout(12000) });
-  if (!r.ok) throw new Error("HTTP " + r.status + (r.statusText ? " (" + r.statusText + ")" : ""));
-  const text = await r.text();
-  if (/This page can't be displayed/.test(text)) throw new Error("HTTP 403 (tường lửa NHNN)");
-  if (cache) ctx.waitUntil(cache.put(key, new Response(text, { headers: { "Cache-Control": "max-age=" + p.ttl } })));
-  return { text, cached: false };
+  if (hit) { const tx = await hit.text(), v = parse(tx); if (v) return { v, cached: true }; }   // bản đệm cũ không đọc được thì bỏ qua, tải lại
+  const eh = cache && await cache.match(ekey);
+  if (eh) { const o = await eh.json(); throw new Error(o.msg + " (bộ ngắt: không gọi lại NHNN tới " + o.until + ")"); }
+  let msg = null, ra = null;
+  try {
+    const r = await fetch(p.url, { headers: { "User-Agent": UA, Accept: "text/html,*/*", "Accept-Language": "vi-VN,vi;q=0.9" }, signal: AbortSignal.timeout(12000) });
+    if (!r.ok) { msg = "HTTP " + r.status + (r.statusText ? " (" + r.statusText + ")" : ""); ra = r.headers.get("Retry-After"); }
+    else {
+      const text = await r.text();
+      if (/This page can't be displayed/.test(text)) msg = "HTTP 403 (tường lửa NHNN)";
+      else {
+        const v = parse(text);
+        if (v) { if (cache) ctx.waitUntil(cache.put(key, new Response(text, { headers: { "Cache-Control": "max-age=" + p.ttl } }))); return { v, cached: false }; }
+        msg = "không đọc được bảng (" + pageSig(text) + ")";
+      }
+    }
+  } catch (e) { msg = e.message || String(e); }
+  const sec = pauseSec(errClass(msg), ra), until = new Date(Date.now() + sec * 1000).toISOString().slice(0, 16) + "Z";
+  if (cache) ctx.waitUntil(cache.put(ekey, new Response(JSON.stringify({ msg, until }), { headers: { "Cache-Control": "max-age=" + sec, "Content-Type": "application/json" } })));
+  throw new Error(msg);
 }
 export const plain = h => h.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ")
   .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -112,10 +149,9 @@ export const onRequestGet = handle(async (ctx) => {
   for (const p of want) {
     try {
       if (n) await sleep(3000);            // đã gửi yêu cầu tới NHNN trước đó: giãn cách (tường lửa NHNN chặn khi nhiều yêu cầu liền nhau)
-      const r = await get(PAGES[p], ctx); if (!r.cached) n++;
-      const v = PARSE[p](r.text);
-      out[p] = v; out.status[p] = v ? "ok" : "không đọc được bảng";
-    } catch (e) { out[p] = null; out.status[p] = "lỗi: " + e.message; }
+      const r = await get(PAGES[p], ctx, PARSE[p]); if (!r.cached) n++;
+      out[p] = r.v; out.status[p] = "ok";
+    } catch (e) { out[p] = null; out.status[p] = "lỗi: " + e.message; if (!/bộ ngắt/.test(e.message)) n++; }   // đã gửi yêu cầu (dù lỗi): lần sau vẫn giãn cách
   }
   // tương thích trang cũ (app.js đọc credit, interbank, status.sbvCredit/sbvRate)
   if (want.includes("rate")) out.interbank = out.rate;

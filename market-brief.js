@@ -15,8 +15,10 @@ const WORLD=[["^GSPC","S&P 500"],["^IXIC","Nasdaq"],["^DJI","Dow Jones"],["^N225
   ["CL=F","Dầu WTI"],["BZ=F","Dầu Brent"],["GC=F","Vàng"]];
 
 const num=x=>x!=null&&isFinite(x);
-/* macro.json của trang đã bỏ điểm bị cách ly; không đọc được danh sách cách ly thì dùng nguyên bản (danh sách chỉ bỏ điểm, không thêm số) */
-async function macroClean(get,SITE){ const M=await get(SITE+"/data/macro.json"); let QF=null; try{ QF=await get(SITE+"/data/a/quarantine.json"); }catch(e){} return QZ.cleanMacro(M,QF); }
+/* macro.json của trang đã bỏ điểm bị cách ly; không đọc được danh sách cách ly thì không dùng số vĩ mô (bản tin bỏ mục đó) */
+async function macroClean(get,SITE){ const M=await get(SITE+"/data/macro.json"); let QF=null; try{ QF=await get(SITE+"/data/a/quarantine.json"); }catch(e){}
+  if(M&&!(QF&&Array.isArray(QF.pts))) throw new Error("không đọc được danh sách cách ly dữ liệu, bỏ mục vĩ mô");   // không dùng số chưa kiểm
+  return QZ.cleanMacro(M,QF); }
 const isoU=t=>new Date((+t+7*3600)*1000).toISOString().slice(0,10);
 const dm=iso=>iso.slice(8,10)+"/"+iso.slice(5,7);
 const pct=(x,d=1)=>!num(x)?"—":(x>0?"+":"")+(x*100).toFixed(d).replace(".",",")+"%";

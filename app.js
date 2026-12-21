@@ -134,7 +134,7 @@ function analyse(code, full){
 }
 
 /* ---------- dữ liệu mở rộng: 20 quý chỉ số, giá tuần 5 năm, khuyến nghị CTCK, vĩ mô và biến dẫn dắt ngành ---------- */
-let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null, FCR=null, DQ, QF=null; const EXT={};
+let FQ=null, W5=null, RECS=null, MACRO=null, MCTX=null, RVROWS=null, SIGL=null, FCR=null, DQ, QF=null, QMISS=false; const EXT={};
 async function loadExtras(){
   const get=n=>fetch("data/"+n+".json").then(r=>r.ok?r.json():null).catch(()=>null);
   let RA; [FQ,W5,RECS,MACRO,RA,SIGL,FCR,QF]=await Promise.all(["fq","w5","recs","macro","a/recs","a/sig/latest","a/fc/rev","a/quarantine"].map(get));
@@ -151,7 +151,9 @@ async function loadExtras(){
       if(s.interbank){ MACRO.interbank=s.interbank; MACRO.src.sbvRate="ok"; } }
   }
   // Giai đoạn 2B: bỏ điểm INVALID, SUSPECT (data/a/quarantine.json) khỏi số vĩ mô trước khi tính điểm và hiển thị; không điền số thay thế
-  if(MACRO&&QF&&window.VSQuarantine) MACRO=VSQuarantine.cleanMacro(MACRO,QF);
+  // không đọc được danh sách cách ly thì không dùng số vĩ mô (không quay về dữ liệu gốc chưa kiểm)
+  QMISS=!!(MACRO&&!(QF&&Array.isArray(QF.pts)&&window.VSQuarantine));
+  MACRO=QMISS?null:MACRO?VSQuarantine.cleanMacro(MACRO,QF):MACRO;
   for(const k in EXT) delete EXT[k];
   MCTX=MACRO?buildMacro():null;
 }
@@ -1028,7 +1030,7 @@ function renderRevisions(){
 }
 function renderMacro(){
   const box=$("macro"); if(!box) return;
-  if(!MACRO||!MCTX){ box.replaceChildren(el("div",{class:"empty",text:"Chưa có số liệu vĩ mô (đang tải hoặc nguồn lỗi)."})); return; }
+  if(!MACRO||!MCTX){ box.replaceChildren(el("div",{class:"empty",text:QMISS?"Chưa đọc được danh sách cách ly dữ liệu (data/a/quarantine.json) nên tạm không dùng số vĩ mô; điểm cổ phiếu dùng chế độ thị trường như khi thiếu số vĩ mô.":"Chưa có số liệu vĩ mô (đang tải hoặc nguồn lỗi)."})); return; }
   const tone=s=>s>=.6?"up":s<.45?"down":"";
   $("macSub").textContent="điểm "+Math.round(MCTX.score*100)+"/100";
   const tb=(head,rows)=>el("div",{class:"tbl-wrap"},el("table",{class:"rtbl"},el("thead",null,el("tr",null,...head.map((t,k)=>el("th",{class:k===0||k===head.length-1?"l":"",text:t})))),el("tbody",null,...rows)));
