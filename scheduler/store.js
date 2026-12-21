@@ -21,7 +21,9 @@ export const SOURCES = {
   hnx: { day: 1, night: 5, post: "/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY_CBTCPH", parse: t => parseHnx(t, "hnx"), pages: 5 },
   hnxs: { day: 5, night: 15, post: "/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY", parse: t => parseHnx(t, "hnxs"), pages: 2 },
   upcom: { day: 5, night: 15, post: "/ModuleArticles/ArticlesCPEtfs/NextPageTCPHUpCoM", parse: t => parseHnx(t, "upcom"), pages: 2 },
-  vnd: { day: 5, night: 15, url: (now, from) => `https://api-finfo.vndirect.com.vn/v4/news?q=newsGroup:disclosure,rights_disclosure~newsDate:gte:${vnDay(from)}&size=200&page=%P&sort=newsDate:desc,newsTime:desc`, parse: t => parseVnd(JSON.parse(t)), pages: 3 },
+  // VNDirect: nguồn bổ sung, giữ mã tin và giờ đăng gốc của HNX, HOSE. Đọc mỗi phút ban ngày vì máy chủ HNX thiếu chứng chỉ trung gian
+  // (Cloudflare báo lỗi 526, không đọc trực tiếp được); khi HNX đọc được trở lại, tin VNDirect tự gắn vào tin gốc theo mã tin.
+  vnd: { day: 1, night: 5, url: (now, from) => `https://api-finfo.vndirect.com.vn/v4/news?q=newsGroup:disclosure,rights_disclosure~newsDate:gte:${vnDay(from)}&size=200&page=%P&sort=newsDate:desc,newsTime:desc`, parse: t => parseVnd(JSON.parse(t)), pages: 3 },
   fed: { day: 5, night: 5, url: () => "https://www.federalreserve.gov/feeds/press_all.xml", parse: t => parseRss(t, "fed"), pages: 1 },
   gov: { day: 10, night: 30, url: () => "https://baochinhphu.vn/chinh-sach-moi.rss", parse: t => parseRss(t, "gov"), pages: 1 },
 };
@@ -68,6 +70,14 @@ export class EventStore {
 
   /* ---------- một lần chạy ---------- */
   async tick(now) {
+    try { return await this.tick0(now); }
+    catch (e) {                                                            // lỗi làm hỏng cả lần chạy: ghi lại để xem qua /health
+      const cp = this.get("cp", {}); cp.lastErr = { at: isoS(now), msg: String((e && e.stack) || e).slice(0, 600) }; this.put("cp", cp);
+      this.q("INSERT OR REPLACE INTO tick(at,ms,n,err) VALUES(?,?,?,?)", now, 0, 0, JSON.stringify({ fatal: cp.lastErr.msg.slice(0, 200) }));
+      throw e;
+    }
+  }
+  async tick0(now) {
     const t0 = Date.now(); this.clockFn = () => now + (Date.now() - t0);
     const cp = this.get("cp", { started: now, last: {}, err: {}, lastTick: null, n: 0 });
     const first = !cp.lastTick, hourVN = new Date(now + VN).getUTCHours(), dow = new Date(now + VN).getUTCDay();
@@ -99,7 +109,7 @@ export class EventStore {
     }));
     for (const r of res) {
       if (r.err && !r.got.length) {
-        const e = cp.err[r.s] || { n: 0 }; e.n++; e.msg = r.err; e.until = now + [1, 2, 5, 15, 60][Math.min(e.n - 1, 4)] * MIN; cp.err[r.s] = e; out.err[r.s] = r.err; continue;
+        const e = cp.err[r.s] || { n: 0 }; e.n++; e.msg = r.err; e.until = now + [1, 2, 5, 15, 60][Math.min(e.n - 1, 4)] * MIN; e.since = e.since || now; cp.err[r.s] = e; out.err[r.s] = r.err; continue;
       }
       const gapFrom = cp.last[r.s] || null, gap = gapFrom && now - gapFrom > 3 * (dayMode ? SOURCES[r.s].day : SOURCES[r.s].night) * MIN;
       delete cp.err[r.s]; cp.last[r.s] = now;
@@ -284,8 +294,8 @@ export class EventStore {
   health() {
     const cp = this.get("cp", {}), T = this.q("SELECT at, ms, n, err FROM tick ORDER BY at DESC LIMIT 1440");
     const day = T.filter(t => t.at > Date.now() - 86400e3);
-    return { lastTick: cp.lastTick ? isoS(cp.lastTick) : null, ticks24h: day.length, errTicks24h: day.filter(t => t.err).length, msMedian24h: day.length ? day.map(t => t.ms).sort((a, b) => a - b)[Math.floor(day.length / 2)] : null,
-      sources: Object.fromEntries(Object.keys(SOURCES).map(s => [s, { last: cp.last && cp.last[s] ? isoS(cp.last[s]) : null, err: cp.err && cp.err[s] ? { n: cp.err[s].n, msg: cp.err[s].msg, until: isoS(cp.err[s].until) } : null }])),
+    return { lastTick: cp.lastTick ? isoS(cp.lastTick) : null, lastErr: cp.lastErr || null, ticks24h: day.length, errTicks24h: day.filter(t => t.err).length, msMedian24h: day.length ? day.map(t => t.ms).sort((a, b) => a - b)[Math.floor(day.length / 2)] : null,
+      sources: Object.fromEntries(Object.keys(SOURCES).map(s => [s, { last: cp.last && cp.last[s] ? isoS(cp.last[s]) : null, err: cp.err && cp.err[s] ? { n: cp.err[s].n, msg: cp.err[s].msg, since: cp.err[s].since ? isoS(cp.err[s].since) : null, until: isoS(cp.err[s].until) } : null }])),
       universe: (this.get("uni", {}).at) || null, events: this.q("SELECT COUNT(*) n FROM ev")[0].n, pendingAlerts: this.q("SELECT COUNT(*) n FROM alert WHERE sent IS NULL")[0].n };
   }
   stats(sp) {
