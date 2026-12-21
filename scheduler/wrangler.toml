@@ -1,18 +1,25 @@
-# Bộ hẹn giờ của VietStride (xem worker.js). Xuất bản bằng .github/workflows/scheduler.yml.
-# Biến bí mật GH_TOKEN đặt trong Cloudflare: Workers & Pages → vietstride-scheduler → Settings → Variables and Secrets.
+# Bộ hẹn giờ và bộ thu thập sự kiện của VietStride (xem worker.js, store.js). Xuất bản bằng .github/workflows/scheduler.yml.
+# Biến bí mật: GH_TOKEN (đặt trong Cloudflare: Workers & Pages → vietstride-scheduler → Settings → Variables and Secrets);
+# ALERT_TOKEN (scheduler.yml đặt từ secret cùng tên của repo, không ai phải dán tay).
 name = "vietstride-scheduler"
 main = "worker.js"
 compatibility_date = "2025-01-01"
-# Worker chỉ chạy theo giờ, không nhận yêu cầu từ ngoài
-workers_dev = false
+# workers.dev chỉ mở /health, /stats, /cal (số liệu tổng hợp, chỉ đọc); sự kiện được đẩy lên trang qua /api/events
+workers_dev = true
 
 [triggers]
-# Giờ UTC. Thứ trong tuần dùng tên (trên Cloudflare số 1 là Chủ nhật).
-crons = [
-  "*/15 0-16 * * mon-fri",
-  "0 2,10 * * sat,sun"
-]
+# 1 cron mỗi phút (gói miễn phí: 5 cron cho cả tài khoản). Phần hẹn giờ GitHub lọc theo giờ trong worker.js (jobsAt).
+crons = ["* * * * *"]
 
-# Lưu log mỗi lần chạy (Cloudflare → vietstride-scheduler → Observability / Logs) để xem lệnh gửi GitHub có thành công không
+# Kho sự kiện: Durable Object dùng SQLite (có trong gói miễn phí)
+[[durable_objects.bindings]]
+name = "EVENTS"
+class_name = "EventStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["EventStore"]
+
+# Lưu log mỗi lần chạy (Cloudflare → vietstride-scheduler → Observability / Logs)
 [observability]
 enabled = true

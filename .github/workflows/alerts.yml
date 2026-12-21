@@ -17,6 +17,10 @@ on:
         type: choice
         options: ["", "morning", "post"]
         default: ""
+      su_kien:
+        description: "Bộ thu thập sự kiện (Cloudflare Worker) gọi chạy ngay khi có tin P1 hoặc tin của mã theo dõi"
+        required: false
+        default: ""
 
 permissions:
   contents: read

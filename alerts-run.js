@@ -4,6 +4,8 @@
    - Trong phiên (9:00–14:59): VN-Index biến động mạnh; mã trong danh sách theo dõi, mã đang nắm giữ tăng/giảm mạnh, chạm trần/sàn,
      khối lượng bất thường, vào vùng mua tích lũy, vùng chốt lời, thủng ngưỡng cắt lỗ.
    - Mọi lần chạy: công bố thông tin mới (ưu tiên rủi ro, mã đang theo dõi), báo cáo phân tích mới của CTCK.
+     Giai đoạn 2C: công bố thông tin lấy từ sổ sự kiện (/api/events, do bộ thu thập trên Cloudflare đọc HOSE, HNX mỗi phút và đẩy lên);
+     bộ thu thập gọi chạy ngay khi có tin P1 hoặc tin của mã theo dõi. Sổ sự kiện không cập nhật quá 10 phút thì quay về cách cũ (VNDirect).
    - Bản tin đầu ngày và bản tổng kết mở đầu bằng phần tổng hợp thị trường (market-brief.js).
    - Sau phiên, khi trang đã cập nhật dữ liệu ngày: bản tổng kết gồm tín hiệu sớm mới và các mục mức "Theo dõi" dồn trong ngày.
    Phân cấp: 1 Khẩn (gửi ngay), 2 Quan trọng (gửi trong đợt chạy, gộp một email), 3 Theo dõi (chỉ vào bản tổng kết).
@@ -117,9 +119,32 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
     }
   }
 
-  /* ---------- 2. công bố thông tin mới và báo cáo phân tích mới ---------- */
+  /* ---------- 2. công bố thông tin mới (sổ sự kiện 2C, dự phòng VNDirect) và báo cáo phân tích mới ---------- */
+  const EVF=token?await get(SITE+"/api/events",{headers:{Authorization:"Bearer "+token}}).catch(e=>{ console.log("Không đọc được sổ sự kiện: "+e.message); return null; }):null;
+  const tNow=AT?Date.parse(AT+"Z")-7*3600e3:Date.now();
+  const evLive=!!(EVF&&EVF.health&&EVF.health.lastTick&&tNow-Date.parse(EVF.health.lastTick)<10*60e3&&EVF.at&&tNow-Date.parse(EVF.at)<65*60e3);
+  const vnT=iso=>{ if(!iso) return "không rõ"; const d=new Date(Date.parse(iso)+7*3600e3).toISOString(); return d.slice(11,19)+" "+d.slice(8,10)+"/"+d.slice(5,7); };
+  const EVT={"phap-ly":"Pháp lý, rủi ro","bctc":"Báo cáo tài chính","ke-hoach":"Kế hoạch kinh doanh","pha-loang":"Phát hành, pha loãng","phat-hanh":"Phát hành","co-tuc":"Cổ tức",
+    "gd-co-dong":"Giao dịch cổ đông lớn, nội bộ","lanh-dao":"Thay đổi lãnh đạo","hop-dong":"Hợp đồng","backlog":"Giá trị hợp đồng tồn","quan-tri":"Quản trị","chinh-sach":"Chính sách","khac":"Tin công bố"};
+  if(evLive){
+    const byId=new Map((EVF.items||[]).map(e=>[e.id,e]));
+    for(const p of EVF.pending||[]){
+      const e=byId.get(p.id); if(!e||(e.code&&!INFO[e.code])) continue;
+      const inW=!!(e.code&&W.has(e.code)), liq=!!(e.code&&(INFO[e.code].fu&&INFO[e.code].fu.mcap||0)>=1e12);
+      // mức gửi: P1 của mã theo dõi gửi khẩn; P1 của mã vốn hóa lớn, chính sách P1, P2 của mã theo dõi gửi trong đợt; còn lại vào bản tổng kết
+      const tier=e.prio==="P1"?(inW?1:(liq||!e.code)?2:3):(e.prio==="P2"&&inW)?2:3;
+      const s0=(e.sources||[]).find(s=>s.src!=="vnd")||(e.sources||[])[0]||{};
+      add({key:"ev|"+e.id+"|"+p.ver,tier,code:e.code||"Vĩ mô",kind:(EVT[e.type]||"Tin công bố")+" · "+e.prio+(p.ver>1?" · bản sửa đổi":""),title:(e.code?e.code+": ":"")+e.title,
+        reason:"Mức quan trọng "+e.prio+"; chiều tác động: "+(e.dirText||"chưa rõ")+". "+(inW?"Mã trong danh sách theo dõi. ":"")+"Công bố "+vnT(e.t&&e.t.pub)+(e.t&&e.t.pubPrecision==="min"?" (nguồn ghi đến phút)":"")+", hệ thống nhận "+vnT(e.t&&e.t.ingest)+".",
+        source:(s0.name||"Nguồn gốc")+((e.sources||[]).length>1?" (đối chiếu "+e.sources.length+" nguồn)":""),url:s0.url||null,site:e.code?link(e.code):SITE+"/#tong-quan",
+        conf:e.verify==="chua-xac-minh"?"Chỉ có ở nguồn bổ sung, chưa thấy trên trang của sở.":"Nguồn chính thức"+(e.verify==="doi-chieu"?", đã đối chiếu nhiều nguồn":"")+"; phân loại bằng quy tắc, không phải khuyến nghị.",
+        risk:e.dir==="tich-cuc"?"Tin nghiêng tích cực không phải tín hiệu mua; mức phản ánh vào giá chưa được đánh giá.":null,
+        ev:{eid:e.id,ver:p.ver},vnd:(e.sources||[]).filter(s=>s.src==="vnd").map(s=>s.id)});
+    }
+    st.news=new Date(tNow+7*3600e3).toISOString().slice(0,19).replace("T"," ");   // giữ mốc của đường dự phòng, tránh gửi lại tin cũ khi phải quay về
+  }
   const since=st.news||minus(today,1);
-  try{
+  if(!evLive) try{
     const j=await get(VND+"/news?q=newsGroup:disclosure,rights_disclosure~newsDate:gte:"+since.slice(0,10)+"&size=1000&sort=newsDate:desc,newsTime:desc");
     let mx=since;
     for(const x of (j&&j.data)||[]){
@@ -212,20 +237,23 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
       <p style="font-size:12px;color:#777">Điểm tín hiệu là độ mạnh theo quy tắc, không phải xác suất. Đây là thông tin tham khảo, không phải khuyến nghị đầu tư. Email do VietStride gửi tự động.</p></div>`; };
   const text=m=>(m.mk?m.mk.text+"\n== Tín hiệu và tin đáng chú ý ("+m.items.length+" mục) ==\n":"")+(m.items.map(a=>`[${TIER[a.tier]}] ${a.code} · ${a.title}\nPhát hiện: ${a.at}\nLý do: ${a.reason}\nĐộ tin cậy: ${a.conf}\n${a.risk?"Rủi ro: "+a.risk+"\n":""}Nguồn: ${a.source}${a.url?" "+a.url:""}\nChi tiết: ${a.site||link(a.code)}\n`).join("\n")||"Không có mục nào.");
 
-  console.log(`${stamp}: ${out.length} cảnh báo, ${fresh.length} mới, gửi ngay ${now.length}, dồn vào tổng kết ${later.length}; ${mails.length} email`);
+  console.log(`${stamp}: sổ sự kiện ${evLive?"đang chạy":"không dùng (dự phòng VNDirect)"}; ${out.length} cảnh báo, ${fresh.length} mới, gửi ngay ${now.length}, dồn vào tổng kết ${later.length}; ${mails.length} email`);
   if(DRY){ for(const m of mails){ console.log("=== "+m.subject+"\n"+text(m)); } return; }
+  const evAck=[];
   if(mails.length){
     if(!process.env.SMTP_USER||!process.env.SMTP_PASS) throw new Error("Chưa đặt secret SMTP_USER, SMTP_PASS");
     const tx=require("nodemailer").createTransport({host:"smtp.gmail.com",port:465,secure:true,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});
     for(const m of mails){
       await tx.sendMail({from:'"VietStride" <'+process.env.SMTP_USER+">",to:process.env.ALERT_TO||process.env.SMTP_USER,subject:m.subject,text:text(m),html:html(m)});
       if(m.test){ console.log("Đã gửi thử: "+(m.morning?"bản tin sáng":m.digest?"tổng kết":"cảnh báo")+", "+m.items.length+" mục"); continue; }
-      for(const a of m.items) if(a.key) st.sent[a.key]=today;
+      for(const a of m.items) if(a.key){ st.sent[a.key]=today; if(a.ev){ evAck.push(a.ev); for(const id of a.vnd||[]) st.sent["news|"+id+"|"+a.code]=today; } }
       if(m.count) day.n++;  if(m.morning){ day.morning=1; st.queue=st.queue.filter(q=>!m.items.some(a=>a.key===q.key)); } if(m.digest){ day.digest=1; st.queue=[]; }
       console.log("Đã gửi: "+(m.morning?"bản tin sáng":m.digest?"tổng kết":"cảnh báo")+", "+m.items.length+" mục"); // không in tiêu đề: log của repo công khai
     }
   }
   if(TEST){ console.log("Gửi thử: không lưu trạng thái."); return; }
+  if(evAck.length){ const r=await fetch(SITE+"/api/events?ack=1",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({items:evAck,sentAt:new Date().toISOString()})}).catch(e=>({ok:false,status:e.message}));
+    console.log(r.ok?"Đã báo sổ sự kiện: "+evAck.length+" cảnh báo đã gửi":"Không báo được sổ sự kiện: "+r.status); }
   const r=await fetch(SITE+"/api/alert",{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({state:st})});
   if(!r.ok) throw new Error("Không lưu được trạng thái cảnh báo: "+r.status);
 })().catch(e=>{ console.error(e); process.exit(1); });

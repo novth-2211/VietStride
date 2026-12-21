@@ -1,6 +1,8 @@
 # Xuất bản bộ hẹn giờ scheduler/ (Cloudflare Worker "vietstride-scheduler") khi thư mục này thay đổi, hoặc bấm tay.
 # Dùng lại secret CLOUDFLARE_API_TOKEN và CLOUDFLARE_ACCOUNT_ID; token cần thêm quyền Account → Workers Scripts: Edit.
 # Biến bí mật GH_TOKEN của Worker đặt trong Cloudflare (không nằm trong repo); lần xuất bản sau vẫn giữ nguyên.
+# Biến bí mật ALERT_TOKEN của Worker (để đẩy sổ sự kiện lên trang, đọc danh mục mã) được đặt từ secret cùng tên của repo ở bước cuối:
+# giá trị đi thẳng từ GitHub sang Cloudflare, không in ra log, không ai phải dán tay.
 name: Xuất bản bộ hẹn giờ
 
 on:
@@ -33,3 +35,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@3.114.0 deploy
+      - name: Đặt khóa ALERT_TOKEN cho Worker (lấy từ secret của repo)
+        working-directory: scheduler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+        run: |
+          if [ -z "$ALERT_TOKEN" ]; then echo "Repo chưa có secret ALERT_TOKEN: bỏ qua"; exit 0; fi
+          printf '%s' "$ALERT_TOKEN" | npx --yes wrangler@3.114.0 secret put ALERT_TOKEN >/dev/null && echo "Đã đặt ALERT_TOKEN cho Worker"

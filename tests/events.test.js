@@ -1,0 +1,297 @@
+/* Kiểm thử Event Collector, Event Registry, Economic Calendar (scheduler/, Giai đoạn 2C). Không gọi mạng: fetch được giả lập theo
+   cấu trúc trang thật của HOSE, HNX, VNDirect, Fed, BEA (lấy mẫu ngày 21/12/2026). Kho SQLite của Durable Object chạy bằng node:sqlite.
+   Chạy: node --test tests/ */
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict"), path = require("path"), { pathToFileURL } = require("url");
+const imp = f => import(pathToFileURL(path.join(__dirname, "..", "scheduler", f)).href);
+const { DatabaseSync } = require("node:sqlite");
+
+/* ---------- giả lập ---------- */
+function fakeState() {
+  const db = new DatabaseSync(":memory:");
+  return { storage: { sql: { exec: (q, ...a) => { const st = db.prepare(q); const rows = st.all(...a); return { toArray: () => rows.map(r => ({ ...r })) }; } } } };
+}
+const T0 = Date.parse("2026-12-21T03:00:00Z");           // 10:00 giờ VN, thứ Hai
+const sec = s => Math.floor(s / 1000);
+const hoseItem = (id, title, at) => ({ id, catId: 21, code: null, title, publishFrom: sec(at) - 36000, publishTo: 0, postedDate: sec(at), summary: "", catName: "", relatedName: "" });
+const hoseJson = L => JSON.stringify({ data: { list: L, object: null, paging: { total: L.length } }, success: true });
+const vnHm = ms => { const d = new Date(ms + 7 * 3600e3); return [d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear()].map((x, i) => i < 2 ? String(x).padStart(2, "0") : x).join("/") + " " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); };
+const hnxRow = (id, code, title, at) => `<tr>
+<td class="tdCenterAlign STT">1</td>
+<td class="tdCenterAlign">
+${vnHm(at)}
+</td>
+<td class="tdCenterAlign SYMBOL">
+<a href="/cophieu-etfs/chi-tiet-chung-khoan-ny-${code.toLowerCase()}.html">
+${code}
+</a>
+</td>
+<td class="tdLeftAlign classbreakword" style="width: 200px ;"><a href="#">C&#244;ng ty cổ phần ${code}</a></td>
+<td class="tdLeftAlign classbreakword">
+<a href="javascript:;" onclick="return funcViewDetailArticlesByID(${id},0)" class="hrefViewDetail">
+${title.replace(/ô/g, "&#244;")}                            </a>
+</td>
+<td class="tdCenterAlign clssFileAttath"></td>
+</tr>`;
+const hnxHtml = rows => `<div>Hiển thị <table><thead><tr><th>STT</th></tr></thead><tbody>${rows.join("\n")}</tbody></table><td class="tdCenterAlign STT">Tổng số 140423 bản ghi</td></div>`;
+const vndJson = L => JSON.stringify({ data: L.map(x => Object.assign({ newsGroup: "disclosure", newsType: "other", attachments: [] }, x)), currentPage: 1, size: 200 });
+const rss = L => `<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>${L.map(x => `<item><title>${x.title}</title><link><![CDATA[${x.link}]]></link><pubDate><![CDATA[${x.pub}]]></pubDate></item>`).join("")}</channel></rss>`;
+const UNI = { stocks: [{ c: "MWG", n: "CTCP Đầu tư Thế Giới Di Động", i: "Bán lẻ", f: "HOSE", fu: { mcap: 9e13 } }, { c: "TCB", n: "Techcombank", i: "Ngân hàng", f: "HOSE", fu: { mcap: 2e14 } },
+  { c: "CAR", n: "CTCP Tập đoàn Giáo dục Trí Việt", i: "Giáo dục", f: "HNX", fu: { mcap: 5e10 } }, { c: "PRC", n: "CTCP Logistics Portserco", i: "Vận tải", f: "HNX", fu: { mcap: 3e10 } }] };
+
+/* nguồn giả: S[nguồn] = hàm(trang, url, body) → văn bản; ghi lại mọi lời gọi */
+function net(S) {
+  const calls = [];
+  const f = async (url, init) => {
+    url = String(url); const body = init && init.body ? String(init.body) : ""; calls.push({ url, method: (init && init.method) || "GET", body });
+    const page = +((url.match(/pageIndex=(\d+)/) || body.match(/pNumPage=(\d+)/) || url.match(/[?&]page=(\d+)/) || [])[1] || 1);
+    let k = null;
+    if (/api\.hsx\.vn/.test(url)) k = "hose"; else if (/NextPageTinCPNY_CBTCPH/.test(url)) k = "hnx"; else if (/NextPageTinCPNY$/.test(url)) k = "hnxs";
+    else if (/TCPHUpCoM/.test(url)) k = "upcom"; else if (/vndirect/.test(url)) k = "vnd"; else if (/press_all\.xml/.test(url)) k = "fed"; else if (/baochinhphu/.test(url)) k = "gov";
+    else if (/universe\.json/.test(url)) return new Response(JSON.stringify(UNI));
+    else if (/\/api\/alert$/.test(url)) return new Response(JSON.stringify({ watch: { stars: ["CAR"], hold: {} } }));
+    else if (/\/api\/events/.test(url)) return new Response(JSON.stringify({ ok: 1, acks: (S.acks && S.acks()) || [] }));
+    else if (/api\.github\.com/.test(url)) return new Response(null, { status: 204 });
+    else if (/fomccalendars/.test(url)) return new Response(S.fomcPage || "<html>2026 FOMC Meetings</html>");
+    else if (/bea\.gov/.test(url)) return new Response(S.beaPage || "<html></html>");
+    else if (/bls\.gov\/schedule/.test(url)) return new Response("Access Denied", { status: 403 });
+    else if (/api\.bls\.gov/.test(url)) return new Response(JSON.stringify(S.bls || { status: "REQUEST_SUCCEEDED", Results: { series: [] } }));
+    if (!k) return new Response("not found", { status: 404 });
+    const v = S[k] ? S[k](page, url, body) : null;
+    if (v instanceof Response) return v;
+    return new Response(v != null ? v : k === "hose" ? hoseJson([]) : k === "vnd" ? vndJson([]) : k === "fed" || k === "gov" ? rss([]) : hnxHtml([]));
+  };
+  return { f, calls };
+}
+async function mk(S) {
+  const { EventStore } = await imp("store.js");
+  const N = net(S); global.fetch = N.f;
+  const st = new EventStore(fakeState(), { ALERT_TOKEN: "khoa-thu", GH_TOKEN: "gh-thu" });
+  return { st, N };
+}
+const ev = (st, where, ...a) => st.q("SELECT * FROM ev " + (where || "") + " ORDER BY t_ingest, eid", ...a);
+
+/* ---------- bộ đọc nguồn ---------- */
+test("Bộ đọc HOSE, HNX, VNDirect, RSS: mã tin, mã cổ phiếu, giờ công bố của nguồn (không tự tạo)", async () => {
+  const E = await imp("events.js");
+  const h = E.parseHose(JSON.parse(hoseJson([hoseItem(2522861, "MWG: Nghị quyết HĐQT thông qua việc bảo lãnh khoản vay đối với các công ty con", Date.parse("2026-12-21T03:23:46Z"))])));
+  assert.deepEqual([h[0].id, h[0].code, h[0].title.slice(0, 13), h[0].pub, h[0].prec], ["2522861", "MWG", "Nghị quyết HĐ", "2026-12-21T03:23:46Z", "s"]);
+  const x = E.parseHnx(hnxHtml([hnxRow(645552, "CAR", "Trần Lê An không còn là cổ đông lớn", Date.parse("2026-12-21T03:07:00Z"))]), "hnx");
+  assert.deepEqual([x[0].id, x[0].code, x[0].title, x[0].pub, x[0].prec], ["645552", "CAR", "Trần Lê An không còn là cổ đông lớn", "2026-12-21T03:07:00Z", "min"]);
+  assert.equal(E.parseHnx("<html>trang chặn</html>", "hnx"), null, "trang lạ: báo lỗi, không coi là không có tin");
+  const v = E.parseVnd(JSON.parse(vndJson([{ newsId: "11012857", tagCodes: "MWG", newsTitle: "MWG: Nghị quyết HĐQT", newsDate: "2026-12-21", newsTime: "10:24:10", newsSource: "HOSE", newsUrl: "https://www.hsx.vn/vi/tin-tuc/mwg-nghi-quyet/2522861" },
+    { newsId: "11012858", tagCodes: "TDPC12601", newsTitle: "TDPC12601: Nghị quyết Hội đồng quản trị", newsDate: "2026-12-21", newsTime: "08:27:00", newsSource: "HNX", newsUrl: "https://hnx.vn/vi-vn/m-tin-tuc-hnx/tintuc-645517-1.html" }])));
+  assert.deepEqual(v.map(z => z.ref), ["hose:2522861", "hnx:645517"]);
+  assert.equal(v[0].pub, "2026-12-21T03:24:10Z");
+  const r = E.parseRss(rss([{ title: "Federal Reserve issues FOMC statement", link: "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261210a.htm", pub: "Wed, 10 Dec 2026 19:00:00 GMT" }]), "fed");
+  assert.deepEqual([r[0].pub, r[0].code], ["2026-12-10T19:00:00Z", null]);
+  assert.equal(E.vnTime("21/12/2026 10:07"), "2026-12-21T03:07:00Z");
+});
+
+test("Phân loại: loại sự kiện, P1/P2/P3, chiều tác động tách riêng; tin tích cực không mặc định là tín hiệu mua", async () => {
+  const { classify, DIR_TEXT } = await imp("events.js");
+  const c = t => { const k = classify({ s: "hnx", title: t }); return [k.type, k.prio, k.dir]; };
+  assert.deepEqual(c("Báo cáo tài chính quý 3 năm 2026"), ["bctc", "P1", "chua-ro"]);
+  assert.deepEqual(c("Về việc ký hợp đồng cung cấp dịch vụ kiểm toán báo cáo tài chính năm 2026"), ["khac", "P3", "trung-tinh"]);
+  assert.deepEqual(c("Quyết định đưa cổ phiếu vào diện cảnh báo"), ["phap-ly", "P1", "tieu-cuc"]);
+  assert.deepEqual(c("Quyết định đưa cổ phiếu ra khỏi diện cảnh báo"), ["phap-ly", "P2", "tich-cuc"]);
+  assert.deepEqual(c("ACBS Công bố thông tin nhận được Quyết định xử phạt vi phạm hành chính"), ["phap-ly", "P2", "tieu-cuc"]);
+  assert.deepEqual(c("Nghị quyết ĐHĐCĐ bất thường thông qua phương án chào bán cổ phiếu riêng lẻ"), ["pha-loang", "P1", "tieu-cuc"]);
+  assert.deepEqual(c("Nghị quyết HĐQT thông qua điều chỉnh kế hoạch kinh doanh năm 2026"), ["ke-hoach", "P1", "chua-ro"]);
+  assert.deepEqual(c("Thông báo chi trả cổ tức bằng tiền năm 2026"), ["co-tuc", "P2", "chua-ro"], "cổ tức không mặc định tích cực");
+  assert.deepEqual(c("Trần Lê An không còn là cổ đông lớn"), ["gd-co-dong", "P2", "tieu-cuc"]);
+  assert.deepEqual(c("Lê Minh Khuê - Ủy viên Hội đồng quản trị - đăng ký bán 48.600 CP"), ["gd-co-dong", "P2", "tieu-cuc"]);
+  assert.deepEqual(c("Nghị quyết HĐQT về việc tái bổ nhiệm chức danh Tổng giám đốc"), ["lanh-dao", "P2", "chua-ro"]);
+  assert.deepEqual(c("Đơn từ nhiệm chức danh Chủ tịch HĐQT"), ["lanh-dao", "P1", "chua-ro"]);
+  assert.deepEqual(c("Thông báo trúng thầu gói thầu xây lắp số 5"), ["hop-dong", "P2", "chua-ro"]);
+  assert.deepEqual(c("Nghị quyết HĐQT thông qua việc bảo lãnh khoản vay đối với các công ty con"), ["hop-dong", "P3", "trung-tinh"]);
+  assert.deepEqual(c("Thông báo về việc giao dịch chứng khoán thay đổi đăng ký niêm yết"), ["phat-hanh", "P3", "trung-tinh"]);
+  assert.deepEqual(c("Ngày đăng ký cuối cùng Đại hội đồng cổ đông bất thường năm 2027"), ["quan-tri", "P3", "trung-tinh"]);
+  assert.deepEqual(c("Khởi tố vụ án tại công ty"), ["phap-ly", "P1", "tieu-cuc"]);
+  const f = classify({ s: "fed", title: "Federal Reserve issues FOMC statement" }); assert.deepEqual([f.type, f.prio], ["chinh-sach", "P1"]);
+  const g = classify({ s: "gov", title: "Chính sách mới về lãi suất cho vay nhà ở xã hội" }); assert.deepEqual([g.prio, g.sectors.includes("Ngân hàng")], ["P2", true]);
+  assert.match(DIR_TEXT["tich-cuc"], /không phải khuyến nghị mua/);
+});
+
+/* ---------- kho sự kiện: thu thập tăng dần, chống trùng, sửa đổi, cảnh báo, độ trễ ---------- */
+test("Lần chạy đầu: nạp tin đã có, đánh dấu bổ sung (không cảnh báo, không vào phép đo độ trễ)", async () => {
+  const S = { hose: () => hoseJson([hoseItem(100, "TCB: Báo cáo tài chính quý 3/2026", T0 - 3600e3)]), hnx: () => hnxHtml([hnxRow(500, "CAR", "Báo cáo tài chính quý 3/2026", T0 - 7200e3)]) };
+  const { st } = await mk(S);
+  const o = await st.tick(T0);
+  assert.equal(o.new, 2); assert.equal(o.alerts, 0);
+  assert.ok(ev(st).every(e => e.bf === 1));
+  const s = st.stats(new URLSearchParams("from=2026-12-20T00:00:00Z&to=2026-12-22T00:00:00Z"));
+  assert.equal(s.latency["tat-ca"], undefined, "tin bổ sung không vào phép đo");
+});
+
+test("Tin mới: ghi thời điểm công bố của nguồn, tiếp nhận, phân loại, tạo cảnh báo; P1 của mã lớn thì đẩy lên trang và gọi gửi ngay", async () => {
+  let hose = [hoseItem(100, "TCB: Báo cáo tài chính quý 3/2026", T0 - 3600e3)];
+  const { st, N } = await mk({ hose: () => hoseJson(hose) });
+  await st.tick(T0);
+  hose = [hoseItem(101, "MWG: Báo cáo tài chính hợp nhất quý 4/2026", T0 + 30e3)].concat(hose);
+  const o = await st.tick(T0 + 60e3);
+  assert.equal(o.new, 1); assert.equal(o.alerts, 1);
+  const e = ev(st, "WHERE eid='hose:101'")[0];
+  assert.deepEqual([e.type, e.prio, e.t_pub, e.prec, e.bf], ["bctc", "P1", "2026-12-21T03:00:30Z", "s", 0]);
+  const lag = e.t_ingest - Date.parse(e.t_pub); assert.ok(lag >= 30000 && lag < 35000, "tiếp nhận = giờ thật trong lần chạy: " + lag);
+  assert.ok(e.t_class >= e.t_ingest && e.t_alert >= e.t_class);
+  assert.equal(JSON.parse(e.sectors)[0], "Bán lẻ");
+  const push = N.calls.filter(c => /\/api\/events/.test(c.url) && c.method === "POST"), gh = N.calls.filter(c => /api\.github\.com/.test(c.url));
+  assert.ok(push.length >= 1); assert.equal(gh.length, 1, "gọi GitHub gửi email một lần");
+  assert.match(gh[0].body, /"su_kien":"1"/);
+  const body = JSON.parse(push[push.length - 1].body);
+  assert.ok(body.pending.some(p => p.id === "hose:101"), "hàng chờ cảnh báo có trên trang trước khi gọi gửi");
+  assert.ok(N.calls.filter(c => /vietstride\.pages\.dev/.test(c.url)).length && N.calls.every(c => !/khoa-thu/.test(c.url)), "khóa không nằm trong đường dẫn");
+  // lần sau trong 2 phút: không gọi lại GitHub; cảnh báo không tạo lại
+  const o2 = await st.tick(T0 + 120e3);
+  assert.equal(o2.alerts, 0); assert.equal(N.calls.filter(c => /api\.github\.com/.test(c.url)).length, 1);
+  const L = st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z")).latency;
+  assert.ok(Math.abs(L["tat-ca"].pubToIngest.med - 30) < 5); assert.equal(L["tat-ca"].n, 1);
+  assert.ok(L["tat-ca"].ingestToClass.med >= 0 && L["tat-ca"].ingestToClass.med < 5);
+  assert.ok(L["s:hose"] && L["prio:P1"] && L["type:bctc"]);
+});
+
+test("Chống trùng: VNDirect đăng lại tin của sở chỉ thêm nguồn dẫn chứng; hai tin cùng tiêu đề của cùng công ty ở cùng sở là hai sự kiện", async () => {
+  let hnx = [], vnd = [];
+  const { st } = await mk({ hnx: () => hnxHtml(hnx), vnd: () => vndJson(vnd) });
+  await st.tick(T0);
+  hnx = [hnxRow(645552, "CAR", "Nghị quyết Hội đồng quản trị", T0 + 10e3), hnxRow(645553, "CAR", "Nghị quyết Hội đồng quản trị", T0 + 20e3)];
+  await st.tick(T0 + 60e3);
+  assert.equal(ev(st, "WHERE code='CAR'").length, 2, "không gộp nhầm hai nghị quyết khác nhau");
+  vnd = [{ newsId: "9001", tagCodes: "CAR", newsTitle: "CAR: Nghị quyết Hội đồng quản trị", newsDate: "2026-12-21", newsTime: "10:01:00", newsSource: "HNX", newsUrl: "https://hnx.vn/vi-vn/m-tin-tuc-hnx/tintuc-645553-1.html" },
+    { newsId: "9002", tagCodes: "PRC", newsTitle: "PRC: Nghị quyết Hội đồng quản trị", newsDate: "2026-12-21", newsTime: "10:02:00", newsSource: "HNX", newsUrl: "https://hnx.vn/vi-vn/m-tin-tuc-hnx/tintuc-645560-1.html" }];
+  const o = await st.tick(T0 + 5 * 60e3);
+  assert.equal(o.dup, 1); assert.equal(o.new, 1);
+  const s = st.q("SELECT eid, how FROM src WHERE skey='vnd:9001'")[0]; assert.deepEqual([s.eid, s.how], ["hnx:645553", "ma-goc"]);
+  assert.equal(ev(st, "WHERE eid='hnx:645553'")[0].verify, "doi-chieu");
+  // tin VNDirect báo trước, tin gốc của sở đến sau: gắn vào cùng sự kiện, giờ công bố lấy theo sở
+  const pre = ev(st, "WHERE eid='vnd:9002'")[0]; assert.equal(pre.verify, "chua-xac-minh");
+  hnx = [hnxRow(645560, "PRC", "Nghị quyết Hội đồng quản trị", T0 + 100e3)].concat(hnx);
+  const o2 = await st.tick(T0 + 6 * 60e3);
+  assert.equal(o2.new, 0); assert.equal(o2.dup, 1);
+  const e = ev(st, "WHERE eid='vnd:9002'")[0]; assert.deepEqual([e.t_pub, e.verify], ["2026-12-21T03:01:00Z", "doi-chieu"]);
+  assert.equal(st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z")).alerts.suspectedDuplicates, 0);
+});
+
+test("Bản sửa đổi: cùng sự kiện, tăng phiên bản, giữ tiêu đề cũ; chỉ báo lại khi là sự kiện P1", async () => {
+  let hnx = [];
+  const { st } = await mk({ hnx: () => hnxHtml(hnx) });
+  await st.tick(T0);
+  hnx = [hnxRow(700, "CAR", "Báo cáo tài chính quý 3 năm 2026", T0 + 5e3)];
+  const o1 = await st.tick(T0 + 60e3); assert.equal(o1.alerts, 1, "P1 của mã đang theo dõi");
+  hnx = [hnxRow(701, "CAR", "Báo cáo tài chính quý 3 năm 2026 (sửa đổi)", T0 + 65e3)].concat(hnx);
+  const o2 = await st.tick(T0 + 120e3);
+  assert.equal(o2.new, 0); assert.equal(o2.rev, 1);
+  const e = ev(st, "WHERE eid='hnx:700'")[0]; assert.equal(e.ver, 2); assert.match(JSON.parse(e.revs)[0].title, /sửa đổi/);
+  assert.equal(st.q("SELECT COUNT(*) n FROM alert WHERE eid='hnx:700'")[0].n, 2, "báo lại bản sửa đổi của tin quan trọng");
+  // nguồn đổi chữ trong tiêu đề của chính tin đó: tăng phiên bản, không báo lại
+  hnx = [hnxRow(701, "CAR", "Báo cáo tài chính quý 3 năm 2026 (sửa đổi lần 1)", T0 + 65e3), hnxRow(700, "CAR", "Báo cáo tài chính quý 3 năm 2026", T0 + 5e3)];
+  await st.tick(T0 + 180e3);
+  assert.equal(ev(st, "WHERE eid='hnx:700'")[0].ver, 3);
+  assert.equal(st.q("SELECT COUNT(*) n FROM alert WHERE eid='hnx:700'")[0].n, 2);
+});
+
+test("Không bỏ sót: phân trang tới khi gặp tin đã biết; sau gián đoạn đọc lại và đánh dấu tin đến trễ do gián đoạn", async () => {
+  let hose = [], pagesAsked = [];
+  const { st } = await mk({ hose: (p) => { pagesAsked.push(p); return hoseJson(hose.slice((p - 1) * 50, p * 50)); } });
+  hose = [hoseItem(1, "TCB: Nghị quyết HĐQT", T0 - 9e5)];
+  await st.tick(T0);
+  // 120 tin mới trong lúc gián đoạn 40 phút: cần 3 trang
+  hose = Array.from({ length: 120 }, (_, i) => hoseItem(1000 - i, "TCB: Thông báo số " + (1000 - i), T0 + 60e3 + (120 - i) * 1000)).concat(hose);
+  pagesAsked = [];
+  const o = await st.tick(T0 + 40 * 60e3);
+  assert.deepEqual(pagesAsked, [1, 2, 3]); assert.equal(o.new, 120);
+  assert.ok(ev(st, "WHERE eid LIKE 'hose:9%'").every(e => e.gap === 1 && e.bf === 0), "tin đến trễ do gián đoạn: vẫn là tin mới, có đánh dấu");
+  pagesAsked = []; await st.tick(T0 + 41 * 60e3); assert.deepEqual(pagesAsked, [1], "không tin mới: chỉ 1 trang");
+});
+
+test("Nguồn lỗi: lùi thời gian thử lại 1-2-5-15-60 phút, nguồn khác vẫn chạy; trang lạ không bị coi là không có tin", async () => {
+  const { st } = await mk({ hose: () => new Response("x", { status: 503 }), hnx: () => "<html>Request Rejected</html>" });
+  const o = await st.tick(T0);
+  assert.match(o.err.hose, /503/); assert.match(o.err.hnx, /không đọc được/);
+  const cp = st.get("cp");
+  assert.equal(cp.err.hose.until - T0, 60e3);
+  await st.tick(T0 + 61e3); assert.equal(st.get("cp").err.hose.until - (T0 + 61e3), 120e3);
+  assert.ok(st.health().sources.vnd.last, "nguồn khác vẫn đọc");
+});
+
+test("Đối chiếu cuối ngày: tin có trên sở mà kho chưa có được nạp bổ sung, tính độ phủ và tỷ lệ bỏ sót", async () => {
+  const day = Date.parse("2026-12-21T16:41:00Z");           // 23:41 giờ VN
+  let hose = [hoseItem(1, "TCB: Nghị quyết HĐQT", day - 3600e3)];
+  const { st } = await mk({ hose: (p, url) => /startDate=2026-12-21&endDate=2026-12-21/.test(url) && /pageSize=50/.test(url) && st.get("cp", {}).lastTick ? hoseJson(full) : hoseJson(hose) });
+  const full = [hoseItem(1, "TCB: Nghị quyết HĐQT", day - 3600e3), hoseItem(2, "MWG: Thông báo giao dịch cổ phiếu của người nội bộ", day - 7200e3)];
+  await st.tick(day - 10 * 60e3);
+  const o = await st.tick(day);
+  assert.deepEqual(o.recon.hose, { total: 2, found: 1, missed: 1 });
+  const e = ev(st, "WHERE eid='hose:2'")[0]; assert.equal(e.bf, 1, "tin nạp bổ sung không vào phép đo độ trễ");
+  const s = st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z"));
+  assert.deepEqual([s.coverage.hose.coverage, s.coverage.hose.missRate], [0.5, 0.5]);
+});
+
+test("Gửi email xong: trang báo lại, ghi thời điểm gửi một lần; độ trễ công bố → email", async () => {
+  let acks = [];
+  const { st } = await mk({ hose: () => hoseJson(hs), acks: () => acks });
+  let hs = [];
+  await st.tick(T0);
+  hs = [hoseItem(5, "TCB: Quyết định đưa cổ phiếu vào diện cảnh báo", T0 + 10e3)];
+  await st.tick(T0 + 60e3);
+  acks = [{ eid: "hose:5", ver: 1, sentAt: new Date(T0 + 150e3).toISOString() }];
+  await st.tick(T0 + 6 * 60e3);
+  await st.tick(T0 + 12 * 60e3);                                   // xác nhận lặp lại: không đổi
+  const e = ev(st, "WHERE eid='hose:5'")[0]; assert.equal(e.t_sent, T0 + 150e3);
+  assert.equal(st.q("SELECT sent FROM alert WHERE eid='hose:5'")[0].sent, T0 + 150e3);
+  const s = st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z"));
+  assert.deepEqual([s.pubToEmail.n, s.pubToEmail.med], [1, 140]);
+});
+
+/* ---------- lịch kinh tế ---------- */
+test("Lịch kinh tế: giờ công bố theo múi giờ New York (có giờ mùa hè), FOMC, BEA", async () => {
+  const C = await imp("calendar.js");
+  assert.equal(C.etToUtc(2026, 12, 10, 14, 0), "2026-12-10T19:00:00Z");
+  assert.equal(C.etToUtc(2026, 7, 29, 14, 0), "2026-07-29T18:00:00Z");
+  assert.equal(C.etToUtc(2026, 3, 8, 8, 30), "2026-03-08T12:30:00Z", "ngày đổi giờ mùa hè");
+  const f = C.parseFomcCalendar(`<div class="panel-heading"><h4><a id="42828">2026 FOMC Meetings</a></h4></div>
+    <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>January</strong></div><div class="fomc-meeting__date col-xs-4">27-28</div></div>
+    <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>Apr/May</strong></div><div class="fomc-meeting__date col-xs-4">30-1</div></div>
+    <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>December</strong></div><div class="fomc-meeting__date col-xs-4">9-10*</div></div>`);
+  assert.deepEqual(f.map(x => [x.cid, x.sched, x.sep]), [["us.fomc:2026-01-28", "2026-01-28T19:00:00Z", false], ["us.fomc:2026-05-01", "2026-05-01T18:00:00Z", false], ["us.fomc:2026-12-10", "2026-12-10T19:00:00Z", true]]);
+  const b = C.parseBeaSchedule(`<th>Year 2026</th><tbody><tr class="x"><td class="scheduled-date"><div class="release-date">December 23</div>
+    <small class="text-muted">8:30 AM</small></td><td></td><td class="release-title views-field">GDP (Third Estimate), Industries, Corporate Profits, 3rd Quarter 2026</td></tr>
+    <tr><td class="scheduled-date"><div class="release-date">December 23</div><small class="text-muted">10:00 AM</small></td><td></td><td class="release-title">Personal Income and Outlays, November 2026        </td></tr>
+    <tr><td class="scheduled-date"><div class="release-date">January 9</div><small class="text-muted">8:30 AM</small></td><td></td><td class="release-title">U.S. International Trade in Goods and Services, November 2026</td></tr></tbody>`);
+  assert.deepEqual(b.map(x => [x.ind, x.period, x.sched]), [["us.gdp", "2026-Q3", "2026-12-23T13:30:00Z"], ["us.pce", "2026-11", "2026-12-23T15:00:00Z"]]);
+  assert.deepEqual(C.parseFomcStatement("<p>the Committee decided to raise the target range for the federal funds rate to 4 to 4-1/4 percent.</p>"), { lo: 4, hi: 4.25 });
+});
+
+test("Expectation Gap: không tự tạo kỳ vọng; chỉ nhận kỳ vọng có nguồn trước giờ công bố; Surprise chỉ khi có kỳ vọng hợp lệ; lưu số điều chỉnh", async () => {
+  const C = await imp("calendar.js");
+  const e = { cid: "us.cpi.mom:2026-11", ind: "us.cpi.mom", period: "2026-11", sched: "2026-12-10T13:30:00Z", cons: [], vers: [] };
+  C.putActual(e, 0.3, "2026-12-10T13:35:00Z");
+  assert.deepEqual([e.actual, e.surprise], [0.3, null]); assert.match(e.surpriseNote, /chưa có nguồn kỳ vọng/);
+  const e2 = { cid: "x", sched: "2026-12-10T13:30:00Z", cons: [], vers: [] }, before = Date.parse("2026-12-09T00:00:00Z");
+  assert.match(C.addCons(e2, { v: 0.2, src: "CTCK X", url: "https://x" }, before), /CTCK chưa xác minh/);
+  assert.match(C.addCons(e2, { v: 0.2, src: "Khảo sát" }, before), /thiếu/);
+  assert.equal(C.addCons(e2, { v: 0.2, src: "Khảo sát chuyên gia công khai", url: "https://example.org/khao-sat" }, before), null);
+  assert.match(C.addCons(e2, { v: 0.25, src: "Khảo sát", url: "https://example.org" }, Date.parse("2026-12-10T13:31:00Z")), /đã qua giờ công bố/);
+  C.putActual(e2, 0.3, "2026-12-10T13:35:00Z");
+  assert.equal(e2.surprise, 0.1);
+  assert.equal(C.putActual(e2, 0.3, "2026-12-11T00:00:00Z"), false, "số không đổi: không tạo phiên bản");
+  C.putActual(e2, 0.2, "2027-01-14T13:35:00Z");
+  assert.deepEqual([e2.actual, e2.revised, e2.vers.length], [0.3, 0.2, 2], "số điều chỉnh lưu riêng, giữ số công bố lần đầu");
+  const V = C.blsValues(C.blsSeries({ Results: { series: [{ seriesID: "CUSR0000SA0", data: [{ year: "2026", period: "M11", value: "337.196" }, { year: "2026", period: "M10", value: "337.476" }] },
+    { seriesID: "CES0000000001", data: [{ year: "2026", period: "M11", value: "160200" }, { year: "2026", period: "M10", value: "160050" }] }] } }));
+  assert.deepEqual([V["us.cpi.mom"]["2026-11"], V["us.nfp"]["2026-11"]], [-0.1, 150]);
+});
+
+test("Hẹn giờ GitHub giữ đúng lịch cũ khi chuyển sang 1 cron mỗi phút", async () => {
+  const { jobsAt } = await imp("worker.js");
+  const j = s => jobsAt(new Date(s)).map(x => x.wf + (x.inputs ? ":" + x.inputs.mode : "")).join(",");
+  assert.equal(j("2026-12-21T03:15:00Z"), "alerts.yml");
+  assert.equal(j("2026-12-21T03:16:00Z"), "", "phút lẻ: không gọi");
+  assert.equal(j("2026-12-21T08:30:00Z"), "alerts.yml,pages.yml:full");
+  assert.equal(j("2026-12-21T09:30:00Z"), "alerts.yml,pages.yml:retry");
+  assert.equal(j("2026-12-21T10:15:00Z"), "");
+  assert.equal(j("2026-12-21T13:00:00Z"), "alerts.yml");
+  assert.equal(j("2026-12-21T17:00:00Z"), "");
+  assert.equal(j("2026-12-19T02:00:00Z"), "alerts.yml"); assert.equal(j("2026-12-19T02:15:00Z"), "");
+});
