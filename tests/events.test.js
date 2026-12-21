@@ -254,6 +254,7 @@ test("Lịch kinh tế: giờ công bố theo múi giờ New York (có giờ mù
   const f = C.parseFomcCalendar(`<div class="panel-heading"><h4><a id="42828">2026 FOMC Meetings</a></h4></div>
     <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>January</strong></div><div class="fomc-meeting__date col-xs-4">27-28</div></div>
     <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>Apr/May</strong></div><div class="fomc-meeting__date col-xs-4">30-1</div></div>
+    <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>August</strong></div><div class="fomc-meeting__date col-xs-4">22 (notation vote)</div></div>
     <div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>December</strong></div><div class="fomc-meeting__date col-xs-4">9-10*</div></div>`);
   assert.deepEqual(f.map(x => [x.cid, x.sched, x.sep]), [["us.fomc:2026-01-28", "2026-01-28T19:00:00Z", false], ["us.fomc:2026-05-01", "2026-05-01T18:00:00Z", false], ["us.fomc:2026-12-10", "2026-12-10T19:00:00Z", true]]);
   const b = C.parseBeaSchedule(`<th>Year 2026</th><tbody><tr class="x"><td class="scheduled-date"><div class="release-date">December 23</div>

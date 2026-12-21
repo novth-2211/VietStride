@@ -383,7 +383,10 @@ export class EventStore {
     const load = cid => { const r = this.q("SELECT data FROM cal WHERE cid=?", cid)[0]; return r ? JSON.parse(r.data) : null; };
     const merge = x => { const e = load(x.cid) || { cid: x.cid, ind: x.ind, period: x.period, cons: [], vers: [] }; if (e.sched && x.sched && e.sched !== x.sched) (e.schedHist = e.schedHist || []).push({ sched: e.sched, at: isoS(now) }); Object.assign(e, x, { cons: e.cons, vers: e.vers }); save(e); };
     const tryDo = async (k, h, f) => { if (!due(k, h)) return; try { await f(); C[k].ok = 1; } catch (e) { C[k].err = String(e.message || e); out.err["cal." + k] = C[k].err; } };
-    await tryDo("fomc", 24, async () => { const L = parseFomcCalendar(await (await get("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm")).text()); if (!L.length) throw new Error("không đọc được lịch FOMC"); L.forEach(merge); });
+    await tryDo("fomc", 24, async () => { const L = parseFomcCalendar(await (await get("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm")).text()); if (!L.length) throw new Error("không đọc được lịch FOMC"); L.forEach(merge);
+      // bỏ kỳ không còn trên lịch (ví dụ dòng biểu quyết bằng văn bản đọc nhầm trước đây) nếu chưa có số thực tế
+      const keep = new Set(L.map(x => x.cid)), y0 = Math.min(...L.map(x => +x.period.slice(0, 4)));
+      for (const r of this.q("SELECT cid, data FROM cal WHERE cid LIKE 'us.fomc:%'")) { const e = JSON.parse(r.data); if (!keep.has(r.cid) && +e.period.slice(0, 4) >= y0 && e.actual == null) this.q("DELETE FROM cal WHERE cid=?", r.cid); } });
     await tryDo("bea", 24, async () => { parseBeaSchedule(await (await get("https://www.bea.gov/news/schedule")).text()).forEach(merge); });
     await tryDo("blsics", 24, async () => { parseBlsIcs(await (await get("https://www.bls.gov/schedule/news_release/bls.ics")).text()).forEach(merge); });
     // số thực tế của BLS: gọi ít (API không khóa chỉ cho 25 lượt mỗi ngày): 13:35 và 21:00 UTC ngày thường

@@ -32,6 +32,7 @@ export function parseFomcCalendar(html) {
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const y = +parts[i], body = parts[i + 1];
     for (const m of body.matchAll(/fomc-meeting__month[^>]*>\s*<strong>([^<]+)<\/strong>[\s\S]*?fomc-meeting__date[^>]*>([^<]+)</g)) {
+      if (/notation|unscheduled|conference call/i.test(m[2])) continue;   // biểu quyết bằng văn bản, họp bất thường: không phải kỳ họp theo lịch
       const mons = m[1].trim().toLowerCase().split(/[/-]/).map(x => MON[x.trim()]).filter(Boolean);
       const days = strip(m[2]).replace(/[^\d-]/g, "").split("-").map(Number).filter(Boolean);
       if (!mons.length || !days.length) continue;
