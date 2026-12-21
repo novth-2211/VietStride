@@ -1,0 +1,18 @@
+# Khảo sát nguồn dữ liệu (chỉ chạy tay): mã trả về, robots.txt, câu điều khoản liên quan đến truy cập tự động.
+name: Khảo sát nguồn
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - run: bash tools/probe-sources.sh
