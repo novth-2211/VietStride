@@ -345,12 +345,15 @@ export class EventStore {
     const vn = new Date(now + VN), hm = vn.getUTCHours() * 60 + vn.getUTCMinutes(), day = vnDay(now);
     cp.recon = cp.recon || {};
     for (const [s, at] of [["hose", 23 * 60 + 40], ["hnx", 23 * 60 + 45]]) {
-      if (hm < at || cp.recon[s] === day) continue;
+      // đối chiếu chốt ngày lúc 23:40-23:45; thêm một lần mỗi giờ (phút 50) cho tin đăng trước đó 10 phút trở lên, để có độ phủ trong ngày
+      const hourly = vn.getUTCMinutes() === 50 && hm < at, hk = day + "T" + vn.getUTCHours();
+      cp.reconH = cp.reconH || {};
+      if (hourly ? cp.reconH[s] === hk : (hm < at || cp.recon[s] === day)) continue;
+      if (hourly) { if (!take(10)) return; cp.reconH[s] = hk; }
       cp.reconTry = cp.reconTry || {};
       const tr = cp.reconTry[s] && cp.reconTry[s].day === day ? cp.reconTry[s] : { day, n: 0 };
-      if (tr.n >= 3) continue;                                             // nguồn lỗi: thử tối đa 3 lần mỗi ngày, không làm hỏng nguồn khác
-      if (!take(20)) return;
-      tr.n++; cp.reconTry[s] = tr;
+      if (!hourly && tr.n >= 3) continue;                                  // nguồn lỗi: thử tối đa 3 lần mỗi ngày, không làm hỏng nguồn khác
+      if (!hourly) { if (!take(20)) return; tr.n++; cp.reconTry[s] = tr; }
       try {
       const all = [];
       for (let pg = 1; pg <= 20; pg++) {
@@ -358,7 +361,7 @@ export class EventStore {
         if (s === "hose") t = await (await fetch(`https://api.hsx.vn/n/api/v1/1/news/securitiesType/1?pageIndex=${pg}&pageSize=50&startDate=${day}&endDate=${day}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) })).text();
         else t = await (await fetch("https://www.hnx.vn/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY_CBTCPH", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: hnxBody(pg, ddmmyyyy(now), ddmmyyyy(now)), signal: AbortSignal.timeout(15000) })).text();
         const L = SOURCES[s].parse(t); if (!L) throw new Error(s + ": không đọc được danh sách đối chiếu");
-        all.push(...L.filter(x => x.pub && vnDay(Date.parse(x.pub)) === day));
+        all.push(...L.filter(x => x.pub && vnDay(Date.parse(x.pub)) === day && (!hourly || Date.parse(x.pub) < now - 10 * MIN)));
         if (L.length < 50) break;
       }
       const ids = [...new Set(all.map(x => s + ":" + x.id))];
@@ -366,7 +369,8 @@ export class EventStore {
       const miss = all.filter(x => !this.q("SELECT 1 FROM src WHERE skey=?", s + ":" + x.id).length);
       if (miss.length) this.ingest(miss, now, { bf: true });          // nạp tin bị sót, đánh dấu bổ sung (không vào phép đo độ trễ)
       this.q("INSERT OR REPLACE INTO cov(day,s,total,found,missed,at) VALUES(?,?,?,?,?,?)", day, s, ids.length, found, ids.length - found, now);
-      cp.recon[s] = day; out.recon = Object.assign(out.recon || {}, { [s]: { total: ids.length, found, missed: ids.length - found } });
+      if (!hourly) cp.recon[s] = day;
+      out.recon = Object.assign(out.recon || {}, { [s]: { total: ids.length, found, missed: ids.length - found } });
       } catch (e) { out.err["recon-" + s] = String(e.message || e); }
     }
   }

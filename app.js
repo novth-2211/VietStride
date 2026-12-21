@@ -1029,10 +1029,12 @@ function renderRevisions(){
   box.replaceChildren(head,tb);
 }
 /* Sổ sự kiện (Giai đoạn 2C): bộ thu thập trên Cloudflare đẩy về /api/events; trang chỉ đọc */
-let EVF;
+let EVF, EVT=0;
 function renderEvents(){
   const box=$("events"); if(!box) return;
-  if(EVF===undefined){ EVF=null; fetch("/api/events",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{ EVF=j||false; safe(renderEvents); }); return; }
+  // tải lại khi chưa có (kể cả lần trước bị từ chối do chưa đăng nhập) hoặc bản đang hiện đã quá 5 phút
+  if(EVF===undefined||(EVF!==null&&Date.now()-EVT>(EVF?300e3:20e3))){ const keep=EVF; EVF=null; EVT=Date.now();
+    fetch("/api/events",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{ EVF=j||(keep||false); EVT=Date.now(); safe(renderEvents); }); if(!keep) return; EVF=keep; }
   if(!EVF||!EVF.at){ box.replaceChildren(el("div",{class:"empty",text:EVF===null?"Đang tải sổ sự kiện…":"Chưa có dữ liệu từ bộ thu thập sự kiện."})); return; }
   const vt=s=>{ if(!s) return "—"; const d=new Date(Date.parse(s)+7*3600e3).toISOString(); return d.slice(11,16)+" "+d.slice(8,10)+"/"+d.slice(5,7); };
   const sec=x=>x==null?"—":x<120?Math.round(x)+" giây":Math.round(x/60)+" phút";
@@ -1102,6 +1104,7 @@ function renderOverview(){
   if(loading) return;
   safe(renderValuation); safe(renderLiq); safe(renderMovers); safe(renderNotable); safe(renderLeaders); safe(renderSectors);
   safe(renderForeign); safe(renderComment); safe(renderMacro); safe(renderEvents); safe(renderRevisions);
+  if(!window.__evTimer) window.__evTimer=setInterval(()=>{ if(!document.hidden) safe(renderEvents); },60e3);
   safe(eventsUI);
 }
 
