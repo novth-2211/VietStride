@@ -1028,6 +1028,38 @@ function renderRevisions(){
         el("td",{class:"num "+(x.target>0&&px?cls(x.target-px):""),text:x.target>0&&px?pct(x.target/px-1,0):"—"})); }))));
   box.replaceChildren(head,tb);
 }
+/* Sổ sự kiện (Giai đoạn 2C): bộ thu thập trên Cloudflare đẩy về /api/events; trang chỉ đọc */
+let EVF;
+function renderEvents(){
+  const box=$("events"); if(!box) return;
+  if(EVF===undefined){ EVF=null; fetch("/api/events",{credentials:"same-origin"}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{ EVF=j||false; safe(renderEvents); }); return; }
+  if(!EVF||!EVF.at){ box.replaceChildren(el("div",{class:"empty",text:EVF===null?"Đang tải sổ sự kiện…":"Chưa có dữ liệu từ bộ thu thập sự kiện."})); return; }
+  const vt=s=>{ if(!s) return "—"; const d=new Date(Date.parse(s)+7*3600e3).toISOString(); return d.slice(11,16)+" "+d.slice(8,10)+"/"+d.slice(5,7); };
+  const sec=x=>x==null?"—":x<120?Math.round(x)+" giây":Math.round(x/60)+" phút";
+  const DIR={"tich-cuc":["up","nghiêng tích cực"],"tieu-cuc":["down","nghiêng tiêu cực"],"trung-tinh":["","trung tính"],"chua-ro":["muted","chưa rõ"]};
+  const L=(EVF.items||[]).filter(e=>!e.bf&&e.prio!=="P3").slice(0,30);
+  const tb=(head,rows)=>el("div",{class:"tbl-wrap"},el("table",{class:"rtbl"},el("thead",null,el("tr",null,...head.map((t,k)=>el("th",{class:k===2||k===1?"l":"",text:t})))),el("tbody",null,...rows)));
+  const left=tb(["Công bố","Mã","Sự kiện","Mức","Chiều tác động","Trễ"],L.map(e=>{ const s0=(e.sources||[]).find(s=>s.src!=="vnd")||(e.sources||[])[0]||{}, d=DIR[e.dir]||["",e.dir];
+    return el("tr",{title:"Nguồn: "+(e.sources||[]).map(s=>s.name).join(", ")+" · xác minh: "+e.verify+(e.ver>1?" · phiên bản "+e.ver:"")},el("td",{text:vt(e.t&&e.t.pub)}),
+      el("td",{class:"l"},e.code?el("a",{href:"#phan-tich/"+encodeURIComponent(e.code),text:e.code}):el("span",{text:"Vĩ mô"})),
+      el("td",{class:"l"},s0.url?el("a",{href:s0.url,target:"_blank",rel:"noopener noreferrer",text:e.title}):el("span",{text:e.title})),
+      el("td",{class:e.prio==="P1"?"down":"",text:e.prio}),el("td",{class:d[0],text:d[1]}),el("td",{class:"num",text:sec(e.latencySec&&e.latencySec.pubToIngest)})); }));
+  const C=(EVF.cal||[]).filter(c=>c.sched||c.actualAt).sort((a,b)=>String(a.sched||a.actualAt).localeCompare(String(b.sched||b.actualAt)));
+  const now=Date.now(), up=C.filter(c=>Date.parse(c.sched||c.actualAt)>=now-3*864e5).slice(0,12);
+  const IND={"us.fomc":"FOMC (biên trên)","us.cpi.mom":"CPI Mỹ m/m","us.cpi.yoy":"CPI Mỹ y/y","us.core.mom":"CPI lõi Mỹ m/m","us.nfp":"Việc làm phi NN Mỹ","us.ur":"Thất nghiệp Mỹ","us.gdp":"GDP Mỹ (BEA)","us.pce":"Thu nhập, chi tiêu, PCE Mỹ (BEA)"};
+  const v=x=>x==null?"—":String(x).replace(".",",");
+  const right=tb(["Giờ công bố (VN)","Chỉ tiêu","Kỳ","Trước","Kỳ vọng","Thực tế","Chênh lệch"],up.map(c=>{ const cs=(c.cons||[]).slice(-1)[0];
+    return el("tr",null,el("td",{text:c.sched?vt(c.sched):"chưa có lịch"}),el("td",{class:"l",text:IND[c.ind]||c.ind}),el("td",{class:"l",text:c.period||""}),el("td",{class:"num",text:v(c.prev)}),
+      el("td",{class:"num",title:cs?cs.src:"Chưa có nguồn kỳ vọng hợp lệ; hệ thống không tự tạo",text:cs?v(cs.v):"—"}),el("td",{class:"num",text:v(c.revised!=null?c.revised:c.actual)+(c.revised!=null?" (đ/c)":"")}),
+      el("td",{class:"num",title:c.surpriseNote||"",text:v(c.surprise)})); }));
+  box.replaceChildren(el("div",null,L.length?left:el("div",{class:"empty",text:"Chưa có sự kiện P1, P2 mới."})),el("div",null,up.length?right:el("div",{class:"empty",text:"Chưa có lịch kinh tế."})));
+  const S=EVF.stats, H=EVF.health, lt=S&&S.latency&&S.latency["tat-ca"];
+  $("evSub").textContent=(EVF.items||[]).length+" sự kiện 3 ngày"+(H&&H.lastTick?" · cập nhật "+vt(H.lastTick):"");
+  const cov=S&&S.coverage?Object.entries(S.coverage).map(([k,x])=>k.toUpperCase()+" "+(x.coverage==null?"—":(x.coverage*100).toFixed(1).replace(".",",")+"%")).join(", "):"";
+  $("evNote").textContent="Bộ thu thập chạy mỗi phút trên Cloudflare, cả ngoài giờ giao dịch, không phụ thuộc việc mở trang. "+
+    (lt?"Độ trễ từ công bố đến tiếp nhận (7 ngày, "+lt.pubToIngest.n+" tin mới): trung vị "+sec(lt.pubToIngest.med)+", P95 "+sec(lt.pubToIngest.p95)+". ":"Chưa đủ tin mới để đo độ trễ. ")+
+    (cov?"Độ phủ so với danh sách của sở: "+cov+". ":"")+"Mức quan trọng (P1, P2, P3) tách khỏi chiều tác động; tin nghiêng tích cực không phải tín hiệu mua. Kỳ vọng chỉ hiển thị khi có nguồn hợp lệ ghi trước giờ công bố; hệ thống không tự tạo.";
+}
 function renderMacro(){
   const box=$("macro"); if(!box) return;
   if(!MACRO||!MCTX){ box.replaceChildren(el("div",{class:"empty",text:QMISS?"Chưa đọc được danh sách cách ly dữ liệu (data/a/quarantine.json) nên tạm không dùng số vĩ mô; điểm cổ phiếu dùng chế độ thị trường như khi thiếu số vĩ mô.":"Chưa có số liệu vĩ mô (đang tải hoặc nguồn lỗi)."})); return; }
@@ -1069,7 +1101,7 @@ function renderOverview(){
   safe(renderIdxCards); safe(renderBreadth); safe(()=>fillIdxChart(false));
   if(loading) return;
   safe(renderValuation); safe(renderLiq); safe(renderMovers); safe(renderNotable); safe(renderLeaders); safe(renderSectors);
-  safe(renderForeign); safe(renderComment); safe(renderMacro); safe(renderRevisions);
+  safe(renderForeign); safe(renderComment); safe(renderMacro); safe(renderEvents); safe(renderRevisions);
   safe(eventsUI);
 }
 
