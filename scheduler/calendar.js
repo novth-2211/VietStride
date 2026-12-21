@@ -10,8 +10,10 @@ export const IND = {
   "us.core.mom": { n: "CPI lõi Mỹ so với tháng trước", u: "%", src: "BLS", tz: "America/New_York", series: "CUSR0000SA0L1E", kind: "mom" },
   "us.nfp": { n: "Việc làm phi nông nghiệp Mỹ (thay đổi, nghìn)", u: "nghìn", src: "BLS", tz: "America/New_York", series: "CES0000000001", kind: "diff" },
   "us.ur": { n: "Tỷ lệ thất nghiệp Mỹ", u: "%", src: "BLS", tz: "America/New_York", series: "LNS14000000", kind: "level" },
-  "us.gdp": { n: "GDP Mỹ (công bố của BEA)", u: "%", src: "BEA", tz: "America/New_York" },
-  "us.pce": { n: "Thu nhập, chi tiêu cá nhân và PCE Mỹ (công bố của BEA)", u: "%", src: "BEA", tz: "America/New_York" },
+  // BEA: số thực tế đọc qua BEA API (cần khóa miễn phí BEA_KEY); bảng NIPA và dòng theo mô tả, kiểm tra lại khi có khóa
+  "us.gdp": { n: "GDP thực Mỹ (% so với quý trước, năm hóa)", u: "%", src: "BEA", tz: "America/New_York", bea: { table: "T10101", freq: "Q", line: /^Gross domestic product$/i } },
+  "us.pce": { n: "Chỉ số giá PCE Mỹ so với tháng trước", u: "%", src: "BEA", tz: "America/New_York", bea: { table: "T20807", freq: "M", line: /^Personal consumption expenditures( \(PCE\))?$/i } },
+  "us.pce.core": { n: "PCE lõi Mỹ (trừ lương thực, năng lượng) so với tháng trước", u: "%", src: "BEA", tz: "America/New_York", bea: { table: "T20807", freq: "M", line: /excluding food and energy/i } },
 };
 const MON = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
   jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
@@ -60,8 +62,9 @@ export function parseBeaSchedule(html) {
     const per = (title.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i) || []);
     const qtr = title.match(/(\d)(?:st|nd|rd|th) Quarter (\d{4})|Q(\d) (\d{4})/i);
     const period = per[1] ? per[2] + "-" + String(MON[per[1].toLowerCase()]).padStart(2, "0") : qtr ? (qtr[2] || qtr[4]) + "-Q" + (qtr[1] || qtr[3]) : yy + "-" + String(mo).padStart(2, "0") + "-" + String(+d[2]).padStart(2, "0");
-    out.push({ cid: ind + ":" + period + ":" + yy + "-" + String(mo).padStart(2, "0") + "-" + String(+d[2]).padStart(2, "0"), ind, period, title,
-      sched: h == null ? null : etToUtc(yy, mo, +d[2], h, +t[2]), schedSrc: "bea.gov (lịch công bố)" });
+    for (const i of ind === "us.pce" ? ["us.pce", "us.pce.core"] : [ind])
+      out.push({ cid: i + ":" + period + ":" + yy + "-" + String(mo).padStart(2, "0") + "-" + String(+d[2]).padStart(2, "0"), ind: i, period, title,
+        sched: h == null ? null : etToUtc(yy, mo, +d[2], h, +t[2]), schedSrc: "bea.gov (lịch công bố)" });
   }
   return out;
 }
@@ -114,18 +117,49 @@ export function parseFomcStatement(html) {
   return { lo: num(m[1]), hi: num(m[2]) };
 }
 /* ghi số thực tế vào một mục lịch: phiên bản đầu là Actual, các lần sau khác số là Revised; Surprise chỉ khi Consensus có trước giờ công bố */
-export function putActual(e, v, at) {
+/* Ba loại số, lưu riêng:
+   - first: số hệ thống tiếp nhận lần đầu (luôn có, kèm thời điểm);
+   - actual: số công bố lần đầu, chỉ khi bắt được ngay lúc công bố (trong 6 giờ sau giờ công bố theo lịch; không có lịch thì do nơi gọi xác nhận
+     là kỳ mới xuất hiện giữa hai lần đọc). Hệ thống bắt đầu theo dõi muộn thì actual để trống, không lấy số đã có thể bị điều chỉnh thay vào;
+   - revised: số khác về sau (điều chỉnh), kèm thời điểm. Mọi phiên bản trong vers, không ghi đè. */
+const MS6H = 6 * 3600e3;
+export function putActual(e, v, at, opt) {
+  opt = opt || {};
   e.vers = e.vers || [];
   const last = e.vers.length ? e.vers[e.vers.length - 1].v : null;
   if (last != null && Math.abs(last - v) < 1e-9) return false;
-  e.vers.push({ v, at });
-  if (e.actual == null) { e.actual = v; e.actualAt = at; } else e.revised = v;
+  const t = Date.parse(at), s = e.sched ? Date.parse(e.sched) : null;
+  const release = opt.release != null ? !!opt.release : s != null ? t >= s - 5 * 60e3 && t - s <= MS6H : !e.bf;
+  let kind;
+  if (!e.vers.length) {
+    e.first = { v, at };
+    if (release) { e.actual = v; e.actualAt = e.sched || opt.pubAt || at; kind = "cong-bo-lan-dau"; }
+    else { kind = "lan-dau-tiep-nhan"; e.actualNote = "hệ thống bắt đầu theo dõi sau giờ công bố: không có số công bố lần đầu (số tiếp nhận lần đầu có thể đã được điều chỉnh)"; }
+  } else { e.revised = v; e.revisedAt = at; kind = "dieu-chinh"; }
+  e.vers.push({ v, at, kind });
   const c = validCons(e);
   e.surprise = c ? rnd(e.actual - c.v, 4) : null;
   e.surpriseNote = c ? "so với kỳ vọng của " + c.src : "chưa có nguồn kỳ vọng hợp lệ: không tính";
   return true;
 }
 /* kỳ vọng hợp lệ: có nguồn, có đường dẫn, ghi nhận trước giờ công bố (và trước khi hệ thống thấy số thực tế) */
+/* BEA API (NIPA, GetData, JSON): {BEAAPI:{Results:{Data:[{LineDescription, TimePeriod:"2026Q3"|"2026M11", DataValue:"4.3"}]}}} → {kỳ: số}.
+   Cấu trúc theo tài liệu BEA; chưa thử với khóa thật: cấu trúc khác thì báo lỗi, không đoán. */
+export function parseBeaNipa(j, line) {
+  const R = j && j.BEAAPI && j.BEAAPI.Results;
+  const err = (R && (R.Error || (Array.isArray(R) && R[0] && R[0].Error))) || (j && j.BEAAPI && j.BEAAPI.Error);
+  if (err) throw new Error("BEA: " + (err.APIErrorDescription || err.ErrorDetail && err.ErrorDetail.Description || JSON.stringify(err)).slice(0, 160));
+  const D = R && (R.Data || (Array.isArray(R) && R[0] && R[0].Data));
+  if (!Array.isArray(D)) throw new Error("BEA: cấu trúc trả về khác dự kiến");
+  const out = {};
+  for (const d of D) {
+    if (!line.test(String(d.LineDescription || "").trim())) continue;
+    const m = String(d.TimePeriod || "").match(/^(\d{4})(?:Q(\d)|M(\d{2}))$/); if (!m) continue;
+    const v = parseFloat(String(d.DataValue || "").replace(/,/g, "")); if (!isFinite(v)) continue;
+    out[m[2] ? m[1] + "-Q" + m[2] : m[1] + "-" + m[3]] = v;
+  }
+  return out;
+}
 export function validCons(e) {
   const L = (e.cons || []).filter(c => c.src && c.url && isFinite(c.v) && (!e.sched || Date.parse(c.at) < Date.parse(e.sched)) && (!e.actualAt || Date.parse(c.at) < Date.parse(e.actualAt)));
   return L.length ? L[L.length - 1] : null;

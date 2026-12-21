@@ -180,7 +180,8 @@ export function latencyStats(rows, by) {
     const d = (a, b) => L.filter(r => r[a] != null && r[b] != null).map(r => (r[b] - r[a]) / 1000);
     const st = a => ({ n: a.length, med: r1(quant(a, .5)), p95: r1(quant(a, .95)) });
     out[k] = { n: L.length, minutePrecision: L.filter(r => r.prec === "min").length,
-      pubToIngest: st(d("pub", "ingest")), ingestToClass: st(d("ingest", "cls")), classToAlert: st(d("cls", "alert")), pubToAlert: st(d("pub", "alert")) };
+      pubToIngest: st(d("pub", "ingest")), ingestToClass: st(d("ingest", "cls")), classToAlert: st(d("cls", "alert")), pubToAlert: st(d("pub", "alert")),
+      ingestToSite: st(d("ingest", "push")), pubToSite: st(d("pub", "push")), alertToEmail: st(d("alert", "sent")), pubToEmail: st(d("pub", "sent")) };
   }
   return out;
 }

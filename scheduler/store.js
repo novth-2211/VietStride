@@ -6,7 +6,7 @@
    đối chiếu cuối ngày với toàn bộ danh sách của từng sở (tin thiếu được nạp, đánh dấu bổ sung, tính vào tỷ lệ bỏ sót).
    Không ghi đè lịch sử: bản ghi nguồn chỉ thêm; sự kiện đổi tiêu đề thì tăng phiên bản và giữ tiêu đề cũ trong revs. */
 import { parseHose, parseHnx, parseVnd, parseRss, classify, matchEvent, matchRevision, tokens, latencyStats, vnDay, VN, ORIGIN, SRC_NAME, DIR_TEXT, REV_RE } from "./events.js";
-import { parseFomcCalendar, parseBeaSchedule, parseBlsIcs, blsSeries, blsValues, parseFomcStatement, putActual, addCons, IND } from "./calendar.js";
+import { parseFomcCalendar, parseBeaSchedule, parseBlsIcs, blsSeries, blsValues, parseFomcStatement, putActual, addCons, parseBeaNipa, IND } from "./calendar.js";
 
 export const SITE = "https://vietstride.pages.dev";
 const UA = "Mozilla/5.0 (compatible; VietStride-EventCollector/1.0; +https://vietstride.pages.dev)";
@@ -24,7 +24,8 @@ export const SOURCES = {
   // VNDirect: nguồn bổ sung, giữ mã tin và giờ đăng gốc của HNX, HOSE. Đọc mỗi phút ban ngày vì máy chủ HNX thiếu chứng chỉ trung gian
   // (Cloudflare báo lỗi 526, không đọc trực tiếp được); khi HNX đọc được trở lại, tin VNDirect tự gắn vào tin gốc theo mã tin.
   vnd: { day: 1, night: 5, url: (now, from) => `https://api-finfo.vndirect.com.vn/v4/news?q=newsGroup:disclosure,rights_disclosure~newsDate:gte:${vnDay(from)}&size=200&page=%P&sort=newsDate:desc~newsTime:desc`, parse: t => parseVnd(JSON.parse(t)), pages: 3 },
-  fed: { day: 5, night: 5, url: () => "https://www.federalreserve.gov/feeds/press_all.xml", parse: t => parseRss(t, "fed"), pages: 1 },
+  // Fed 2 phút: bắt cả quyết định ngoài lịch họp (thông cáo FOMC bất thường, lãi suất chiết khấu)
+  fed: { day: 2, night: 2, url: () => "https://www.federalreserve.gov/feeds/press_all.xml", parse: t => parseRss(t, "fed"), pages: 1 },
   gov: { day: 10, night: 30, url: () => "https://baochinhphu.vn/chinh-sach-moi.rss", parse: t => parseRss(t, "gov"), pages: 1 },
 };
 const hnxBody = (page, from, to) => `pNumPage=${page}&pAction=${from ? 1 : 0}&pNhomTin=&pTieuDeTin=&pMaChungKhoan=&pFromDate=${from || ""}&pToDate=${to || ""}&pOrderBy=&pNumRecord=50`;
@@ -45,10 +46,16 @@ export class EventStore {
       "CREATE TABLE IF NOT EXISTS cov(day TEXT, s TEXT, total INTEGER, found INTEGER, missed INTEGER, at INTEGER, PRIMARY KEY(day, s))",
       "CREATE TABLE IF NOT EXISTS cal(cid TEXT PRIMARY KEY, data TEXT)",
       "CREATE TABLE IF NOT EXISTS tick(at INTEGER PRIMARY KEY, ms INTEGER, n INTEGER, err TEXT)",
+      "CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, data TEXT, at INTEGER)",
     ]) this.q(q);
+    // cột thêm sau 2C: thời điểm lên trang (t_push), lý do nạp bổ sung (bfw); số dòng đọc/ghi và số lượt gọi ra ngoài của mỗi lần chạy
+    for (const [t, c] of [["ev", "t_push INTEGER"], ["ev", "bfw TEXT"], ["tick", "rr INTEGER"], ["tick", "rw INTEGER"], ["tick", "sub INTEGER"]])
+      try { this.q(`ALTER TABLE ${t} ADD COLUMN ${c}`); } catch (e) { /* đã có */ }
   }
   clock() { return this.clockFn ? this.clockFn() : Date.now(); }   // giờ thật trong lần chạy (kiểm thử: giờ giả lập + thời gian đã trôi)
-  q(sql, ...a) { return this.sql.exec(sql, ...a.map(b)).toArray(); }
+  // tự đo tài nguyên thật: số dòng SQLite đọc/ghi (theo con trỏ của Cloudflare) và số lượt gọi ra ngoài trong mỗi lần chạy
+  q(sql, ...a) { const c = this.sql.exec(sql, ...a.map(b)), r = c.toArray(); if (this.meter) { this.meter.rr += c.rowsRead || 0; this.meter.rw += c.rowsWritten || 0; } return r; }
+  f(...a) { if (this.meter) this.meter.sub++; return fetch(...a); }
   get(k, d) { const r = this.q("SELECT v FROM kv WHERE k=?", k); return r.length ? JSON.parse(r[0].v) : d; }
   put(k, v) { this.q("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, JSON.stringify(v)); }
 
@@ -64,6 +71,7 @@ export class EventStore {
       if (p === "/alerts/pending") return J(this.pending());
       if (p === "/alerts/ack" && req.method === "POST") return J(this.ack(await req.json()));
       if (p === "/stats") { const k = u.search; if (!this.sc || this.sc.k !== k || Date.now() - this.sc.at > 60e3) this.sc = { k, at: Date.now(), v: this.stats(u.searchParams) }; return J(this.sc.v); }
+      if (p === "/daily") return J(memo("daily", () => ({ days: this.q("SELECT day, data FROM daily ORDER BY day DESC LIMIT 60").map(r => Object.assign({ day: r.day }, JSON.parse(r.data))) })));
       if (p === "/cal") return J(memo("cal", () => ({ ind: IND, items: this.q("SELECT data FROM cal").map(r => JSON.parse(r.data)).sort((a, b) => String(a.sched || a.actualAt || "").localeCompare(String(b.sched || b.actualAt || ""))) })));
       if (p === "/cal/cons" && req.method === "POST") return J(this.cons(await req.json(), Date.now()));
       return J({ error: "không có đường dẫn này" }, 404);
@@ -80,7 +88,7 @@ export class EventStore {
     }
   }
   async tick0(now) {
-    const t0 = Date.now(); this.clockFn = () => now + (Date.now() - t0);
+    const t0 = Date.now(); this.clockFn = () => now + (Date.now() - t0); this.meter = { rr: 0, rw: 0, sub: 0 };
     if (!this.get("fix-hose-tz")) {                                        // sửa một lần: giờ HOSE đã lưu trước khi biết lệch 7 giờ
       this.q("UPDATE src SET pub=strftime('%Y-%m-%dT%H:%M:%SZ', pub, '-7 hours') WHERE s='hose' AND pub IS NOT NULL");
       this.q("UPDATE ev SET t_pub=(SELECT pub FROM src WHERE src.eid=ev.eid AND s='hose' ORDER BY seen LIMIT 1) WHERE EXISTS(SELECT 1 FROM src WHERE src.eid=ev.eid AND s='hose')");
@@ -120,14 +128,14 @@ export class EventStore {
       }
       const gapFrom = cp.last[r.s] || null, gap = gapFrom && now - gapFrom > 3 * (dayMode ? SOURCES[r.s].day : SOURCES[r.s].night) * MIN;
       delete cp.err[r.s]; cp.last[r.s] = now;
-      const c = this.ingest(r.got, now, { bf: first || !gapFrom, gap: gap ? gapFrom : null });
+      const c = this.ingest(r.got, now, { bf: first || !gapFrom, bfWhy: first ? "lan-chay-dau" : !gapFrom ? "nguon-moi" : null, gap: gap ? gapFrom : null });
       out.src[r.s] = { items: r.got.length, pages: r.pages, ...c };
       out.new += c.new; out.dup += c.dup; out.rev += c.rev; out.alerts += c.alerts;
     }
     if (budget > 6) await this.calendar(now, cp, out, () => budget-- > 0).catch(e => { out.err.cal = String(e.message || e); });
     if (budget > 10) await this.reconcile(now, cp, out, n => (budget -= n) >= 0).catch(e => { out.err.recon = String(e.message || e); });
     cp.lastTick = now; cp.n = (cp.n || 0) + 1; this.put("cp", cp);
-    this.q("INSERT OR REPLACE INTO tick(at,ms,n,err) VALUES(?,?,?,?)", now, Date.now() - t0, out.new, Object.keys(out.err).length ? JSON.stringify(out.err) : null);
+    try { this.daily(now, cp); } catch (e) { out.err.daily = String(e.message || e); }
     this.q("DELETE FROM tick WHERE at < ?", now - 14 * 86400e3);
     this.q("UPDATE alert SET sent=0 WHERE sent IS NULL AND at < ?", now - 3 * 86400e3);   // quá 3 ngày chưa gửi (tin xếp vào tổng kết mà không có tổng kết): hết hạn, không gửi
     // cảnh báo gửi ngay chưa gọi GitHub (hoặc đã gọi quá 15 phút mà chưa gửi được): đẩy lên trang trước rồi gọi gửi
@@ -135,6 +143,9 @@ export class EventStore {
     out.push = await this.push(now, cp, need.length > 0).catch(e => "lỗi: " + (e.message || e));
     out.dispatch = need.length ? await this.maybeDispatch(now, cp, need).catch(e => "lỗi: " + (e.message || e)) : null;
     this.put("cp", cp);
+    const M = this.meter; this.meter = null;
+    this.q("INSERT OR REPLACE INTO tick(at,ms,n,err,rr,rw,sub) VALUES(?,?,?,?,?,?,?)", now, Date.now() - t0, out.new, Object.keys(out.err).length ? JSON.stringify(out.err) : null, M.rr, M.rw + 1, M.sub);
+    out.meter = M;
     return out;
   }
   async pull(s, S, pg, now, from) {
@@ -142,7 +153,7 @@ export class EventStore {
     let url;
     if (S.post) { url = "https://www.hnx.vn" + S.post; Object.assign(init, { method: "POST", body: hnxBody(pg), headers: { ...init.headers, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" } }); }
     else url = S.url(now, from).replace("%P", pg);
-    const r = await fetch(url, init);
+    const r = await this.f(url, init);
     if (!r.ok) throw new Error("HTTP " + r.status);
     return await r.text();
   }
@@ -188,6 +199,7 @@ export class EventStore {
       this.q("INSERT INTO ev(eid,code,title,type,prio,dir,rule,sectors,verify,t_event,t_pub,prec,t_ingest,t_class,ver,bf,gap,s0,revs,day,upd) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         skey, it.code || null, it.title, k.type, k.prio, k.dir, k.rule, JSON.stringify(sectors), ORIGIN.has(it.s) ? "nguon-goc" : "chua-xac-minh",
         null, ORIGIN.has(it.s) ? it.pub : null, it.prec, tIngest, Math.max(tCls, tIngest), 1, bf, opt.gap ? 1 : 0, it.s, "[]", vnDay(now), now);
+      if (bf) this.q("UPDATE ev SET bfw=? WHERE eid=?", opt.bfWhy || "bo-sung", skey);
       this.addSrc(skey, skey, it, now, "moi", bf);
       if (!ORIGIN.has(it.s) && it.pub) this.q("UPDATE ev SET t_pub=? WHERE eid=?", it.pub, skey);   // chỉ có nguồn bổ sung: dùng giờ của nguồn đó, ghi rõ chưa xác minh
       c.new++;
@@ -241,15 +253,19 @@ export class EventStore {
     const last = cp.lastPush || 0;
     const changed = this.q("SELECT * FROM ev WHERE upd > ? AND t_ingest > ? ORDER BY upd LIMIT 800", last, now - 3 * 86400e3);
     const hasPending = this.q("SELECT COUNT(*) n FROM alert WHERE sent IS NULL")[0].n > 0;
-    // đẩy khi: có cảnh báo gửi ngay; hoặc có thay đổi / còn cảnh báo chờ (để nhận xác nhận đã gửi) và đã quá 5 phút; hoặc quá 60 phút
-    if (!force && now - last < 60 * MIN && (now - last < 5 * MIN || (!changed.length && !hasPending))) return null;
+    // đẩy khi: có cảnh báo gửi ngay; hoặc có thay đổi / còn cảnh báo chờ (để nhận xác nhận đã gửi) và đã quá 3 phút; hoặc quá 60 phút
+    // (KV miễn phí 1.000 lượt ghi/ngày: 17 giờ ban ngày × 20 lượt/giờ = 340 lượt khi ngày nào cũng có tin mới)
+    if (!force && now - last < 60 * MIN && (now - last < 3 * MIN || (!changed.length && !hasPending))) return null;
     const statsDue = !cp.lastStats || now - cp.lastStats > 30 * MIN;
     const body = { items: changed.map(e => this.view(e)), pending: this.pending().items.map(x => ({ id: x.id, ver: x.ver, why: x.why, alertAt: x.alertAt })), health: this.health() };
     if (statsDue) { body.stats = this.stats(new URLSearchParams()); body.cal = this.q("SELECT data FROM cal").map(r => JSON.parse(r.data)).filter(e => !e.bf && Math.abs(Date.parse(e.sched || e.actualAt || 0) - now) < 45 * 86400e3); }
-    const r = await fetch(SITE + "/api/events", { method: "POST", headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    const r = await this.f(SITE + "/api/events", { method: "POST", headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error("trang trả " + r.status);
     const j = await r.json();
     cp.lastPush = now; if (statsDue) cp.lastStats = now;
+    // thời điểm sự kiện có trên trang (người dùng đã đăng nhập đọc được qua /api/events): ghi lần đầu, không ghi đè
+    const tp = this.clock();
+    for (let i = 0; i < changed.length; i += 90) { const ids = changed.slice(i, i + 90).map(e => e.eid); this.q(`UPDATE ev SET t_push=COALESCE(t_push, ?) WHERE eid IN (${ids.map(() => "?").join(",")})`, tp, ...ids); }
     let n = 0;
     for (const x of (j && j.acks) || []) n += this.ack({ items: [x], sentAt: x.sentAt }, now).ok;
     return { items: changed.length, acks: n, stats: statsDue };
@@ -257,7 +273,7 @@ export class EventStore {
   async maybeDispatch(now, cp, urgent) {
     if (!this.env.GH_TOKEN) return null;
     if (cp.lastDispatch && now - cp.lastDispatch < MIN) return "chờ (vừa gọi lúc " + isoS(cp.lastDispatch) + ")";
-    const r = await fetch("https://api.github.com/repos/novth-2211/VietStride/actions/workflows/alerts.yml/dispatches", {
+    const r = await this.f("https://api.github.com/repos/novth-2211/VietStride/actions/workflows/alerts.yml/dispatches", {
       method: "POST", headers: { Authorization: "Bearer " + this.env.GH_TOKEN, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "vietstride-events" },
       body: JSON.stringify({ ref: "main", inputs: { su_kien: "1" } }) });
     if (r.status !== 204) throw new Error("GitHub trả " + r.status);
@@ -285,9 +301,9 @@ export class EventStore {
     const t = x => x == null ? null : isoS(x);
     return Object.assign({ id: e.eid, code: e.code, name: u ? u[0] : null, sectors: JSON.parse(e.sectors || "[]"), type: e.type, prio: e.prio, dir: e.dir, dirText: DIR_TEXT[e.dir],
       title: e.title, verify: e.verify, ver: e.ver, revs: JSON.parse(e.revs || "[]"),
-      t: { event: e.t_event, pub: e.t_pub, pubPrecision: e.prec, ingest: t(e.t_ingest), classify: t(e.t_class), signal: t(e.t_signal), alert: t(e.t_alert), sent: t(e.t_sent) },
+      t: { event: e.t_event, pub: e.t_pub, pubPrecision: e.prec, ingest: t(e.t_ingest), classify: t(e.t_class), site: t(e.t_push), signal: t(e.t_signal), alert: t(e.t_alert), sent: t(e.t_sent) },
       latencySec: { pubToIngest: e.t_pub ? Math.round((e.t_ingest - Date.parse(e.t_pub)) / 1000) : null, pubToAlert: e.t_pub && e.t_alert ? Math.round((e.t_alert - Date.parse(e.t_pub)) / 1000) : null },
-      bf: e.bf, gap: e.gap,
+      bf: e.bf, bfWhy: e.bfw || null, gap: e.gap,
       sources: S.map(x => ({ src: x.s, name: SRC_NAME[x.s], id: x.sid, title: x.title, url: x.url, pub: x.pub, seen: t(x.seen), how: x.how })) }, extra || {});
   }
   events(sp) {
@@ -307,21 +323,52 @@ export class EventStore {
   }
   stats(sp) {
     const from = Date.parse(sp.get("from") || "") || Date.now() - 7 * 86400e3, to = Date.parse(sp.get("to") || "") || Date.now();
-    const E = this.q("SELECT eid, s0, type, prio, t_pub, prec, t_ingest, t_class, t_alert, t_sent, bf, gap, code, title FROM ev WHERE t_ingest BETWEEN ? AND ?", from, to);
-    const rows = E.map(e => ({ s: e.s0, type: e.type, prio: e.prio, prec: e.prec, pub: Date.parse(e.t_pub || "") || null, ingest: e.t_ingest, cls: e.t_class, alert: e.t_alert, sent: e.t_sent, bf: e.bf }));
-    const lat = latencyStats(rows, ["s", "prio", "type"]);
+    const E = this.q("SELECT eid, s0, type, prio, t_pub, prec, t_ingest, t_class, t_alert, t_sent, t_push, bf, bfw, gap, code, title FROM ev WHERE t_ingest BETWEEN ? AND ?", from, to);
+    const fam = s => s === "hnxs" || s === "upcom" ? "hnx" : s;
+    const rows = E.map(e => ({ s: e.s0, sp: e.s0 + "|" + e.prio, type: e.type, prio: e.prio, prec: e.prec, pub: Date.parse(e.t_pub || "") || null, ingest: e.t_ingest, cls: e.t_class, push: e.t_push, alert: e.t_alert, sent: e.t_sent, bf: e.bf }));
+    const lat = latencyStats(rows, ["s", "prio", "sp", "type"]);
+    // bỏ sót theo nguồn và mức: tin chỉ có được nhờ đối chiếu với danh sách của sở, so với tin cùng nguồn, cùng mức đã nhận trực tiếp
+    const miss = {};
+    for (const e of E) {
+      if (e.bf && e.bfw !== "doi-chieu") continue;
+      const k = fam(e.s0) + "|" + e.prio, x = miss[k] = miss[k] || { live: 0, missed: 0 };
+      if (e.bfw === "doi-chieu") x.missed++; else x.live++;
+    }
+    for (const x of Object.values(miss)) x.missRate = Math.round(x.missed / (x.live + x.missed) * 10000) / 10000;
     const sentRows = rows.filter(r => !r.bf && r.pub && r.sent), sentSec = sentRows.map(r => (r.sent - r.pub) / 1000).sort((a, b) => a - b);
     const cov = this.q("SELECT * FROM cov WHERE day BETWEEN ? AND ? ORDER BY day", vnDay(from), vnDay(to));
     const cs = {}; for (const c of cov) { const x = cs[c.s] = cs[c.s] || { total: 0, found: 0, missed: 0, days: 0 }; x.total += c.total; x.found += c.found; x.missed += c.missed; x.days++; }
     for (const x of Object.values(cs)) { x.coverage = x.total ? Math.round(x.found / x.total * 10000) / 10000 : null; x.missRate = x.total ? Math.round(x.missed / x.total * 10000) / 10000 : null; }
     // cảnh báo trùng: hai sự kiện đã báo của cùng mã, cùng nội dung (tiêu đề giống ≥ 0,6) trong 36 giờ, đáng lẽ phải gộp
-    const A = this.q("SELECT e.eid, e.code, e.title, e.t_alert FROM ev e WHERE e.t_alert BETWEEN ? AND ? AND e.bf=0", from, to);
-    let dupA = 0; for (let i = 0; i < A.length; i++) for (let j = 0; j < i; j++) if (A[i].code && A[i].code === A[j].code && Math.abs(A[i].t_alert - A[j].t_alert) < 36 * 3600e3 && this.simT(A[i].title, A[j].title) >= 0.6) { dupA++; break; }
+    const A = this.q("SELECT e.eid, e.code, e.title, e.t_alert, e.s0, e.prio FROM ev e WHERE e.t_alert BETWEEN ? AND ? AND e.bf=0", from, to);
+    let dupA = 0; const dupBy = {};
+    for (let i = 0; i < A.length; i++) {
+      let d = 0; for (let j = 0; j < i; j++) if (A[i].code && A[i].code === A[j].code && Math.abs(A[i].t_alert - A[j].t_alert) < 36 * 3600e3 && this.simT(A[i].title, A[j].title) >= 0.6) { d = 1; break; }
+      dupA += d;
+      for (const k of ["s:" + A[i].s0, "prio:" + A[i].prio, "sp:" + A[i].s0 + "|" + A[i].prio]) { const x = dupBy[k] = dupBy[k] || { alerts: 0, dup: 0 }; x.alerts++; x.dup += d; }
+    }
+    for (const x of Object.values(dupBy)) x.dupRate = Math.round(x.dup / x.alerts * 10000) / 10000;
     const sentAlerts = this.q("SELECT COUNT(*) n FROM alert WHERE sent BETWEEN ? AND ?", from, to)[0].n;
     const q = (a, p) => a.length ? Math.round(a[Math.min(a.length - 1, Math.floor((a.length - 1) * p + 0.5))] * 10) / 10 : null;
     return { from: isoS(from), to: isoS(to), events: E.length, backfill: E.filter(e => e.bf).length, gapEvents: E.filter(e => e.gap).length, latency: lat,
-      pubToEmail: { n: sentSec.length, med: q(sentSec, .5), p95: q(sentSec, .95) }, coverage: cs, alerts: { created: A.length, sent: sentAlerts, suspectedDuplicates: dupA, dupRate: A.length ? Math.round(dupA / A.length * 10000) / 10000 : null },
+      pubToEmail: { n: sentSec.length, med: q(sentSec, .5), p95: q(sentSec, .95) }, coverage: cs, missBySourcePrio: miss, alerts: { created: A.length, sent: sentAlerts, suspectedDuplicates: dupA, dupRate: A.length ? Math.round(dupA / A.length * 10000) / 10000 : null, by: dupBy },
       uptime: this.health() };
+  }
+  /* bảng theo ngày (giờ VN): số liệu đo của ngày và tài nguyên thật đã dùng (từ nhật ký lần chạy); chốt lúc 23:55, hoặc lần chạy đầu của ngày sau nếu lỡ */
+  daily(now, cp) {
+    const vn = new Date(now + VN), hm = vn.getUTCHours() * 60 + vn.getUTCMinutes();
+    const day = hm >= 23 * 60 + 55 ? vnDay(now) : vnDay(now - 86400e3);
+    if (cp.daily === day) return;
+    const from = Date.parse(day + "T00:00:00+07:00"), to = from + 86400e3 - 1;
+    if ((cp.started || now) > to) { cp.daily = day; return; }
+    const s = this.stats(new URLSearchParams("from=" + isoS(from) + "&to=" + isoS(to))); delete s.uptime;
+    const T = this.q("SELECT ms, err, rr, rw, sub FROM tick WHERE at BETWEEN ? AND ?", from, to), ms = T.map(t => t.ms).sort((a, b) => a - b);
+    const sum = k => T.reduce((a, t) => a + (t[k] || 0), 0);
+    s.resources = { ticks: T.length, expectedTicks: 1440, errTicks: T.filter(t => t.err).length, wallMsMedian: ms.length ? ms[Math.floor(ms.length / 2)] : null, wallMsP95: ms.length ? ms[Math.min(ms.length - 1, Math.floor(ms.length * .95))] : null,
+      sqlRowsRead: sum("rr"), sqlRowsWritten: sum("rw"), subrequests: sum("sub"), metered: T.filter(t => t.rr != null).length,
+      sqlRows: { ev: this.q("SELECT COUNT(*) n FROM ev")[0].n, src: this.q("SELECT COUNT(*) n FROM src")[0].n, tick: this.q("SELECT COUNT(*) n FROM tick")[0].n } };
+    this.q("INSERT OR REPLACE INTO daily(day, data, at) VALUES(?,?,?)", day, JSON.stringify(s), now);
+    cp.daily = day;
   }
   simT(a, b) { const A = tokens(a), B = tokens(b); let n = 0; for (const w of A) if (B.has(w)) n++; return A.size + B.size - n ? n / (A.size + B.size - n) : 0; }
 
@@ -330,12 +377,12 @@ export class EventStore {
     if (!this.env.ALERT_TOKEN) return;
     const U = this.get("uni", { at: null, m: {} });
     if (!U.at || now - Date.parse(U.at) > 12 * 3600e3) {
-      const r = await fetch(SITE + "/data/universe.json", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, signal: AbortSignal.timeout(20000) });
+      const r = await this.f(SITE + "/data/universe.json", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, signal: AbortSignal.timeout(20000) });
       if (r.ok) { const j = await r.json(), m = {}; for (const s of j.stocks || []) m[s.c] = [s.n || null, s.i || null, s.f || null, (s.fu && s.fu.mcap) || 0]; this.put("uni", { at: isoS(now), m }); out.uni = Object.keys(m).length; }
     }
     const W = this.get("watch", { at: null, codes: [] });
     if (!W.at || now - Date.parse(W.at) > 30 * MIN) {
-      const r = await fetch(SITE + "/api/alert", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, signal: AbortSignal.timeout(20000) });
+      const r = await this.f(SITE + "/api/alert", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, signal: AbortSignal.timeout(20000) });
       if (r.ok) { const j = await r.json(), w = (j && j.watch) || {}; this.put("watch", { at: isoS(now), codes: [...new Set([...(w.stars || []), ...Object.keys(w.hold || {})])] }); }
     }
   }
@@ -358,8 +405,8 @@ export class EventStore {
       const all = [];
       for (let pg = 1; pg <= 20; pg++) {
         let t;
-        if (s === "hose") t = await (await fetch(`https://api.hsx.vn/n/api/v1/1/news/securitiesType/1?pageIndex=${pg}&pageSize=50&startDate=${day}&endDate=${day}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) })).text();
-        else t = await (await fetch("https://www.hnx.vn/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY_CBTCPH", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: hnxBody(pg, ddmmyyyy(now), ddmmyyyy(now)), signal: AbortSignal.timeout(15000) })).text();
+        if (s === "hose") t = await (await this.f(`https://api.hsx.vn/n/api/v1/1/news/securitiesType/1?pageIndex=${pg}&pageSize=50&startDate=${day}&endDate=${day}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) })).text();
+        else t = await (await this.f("https://www.hnx.vn/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY_CBTCPH", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: hnxBody(pg, ddmmyyyy(now), ddmmyyyy(now)), signal: AbortSignal.timeout(15000) })).text();
         const L = SOURCES[s].parse(t); if (!L) throw new Error(s + ": không đọc được danh sách đối chiếu");
         all.push(...L.filter(x => x.pub && vnDay(Date.parse(x.pub)) === day && (!hourly || Date.parse(x.pub) < now - 10 * MIN)));
         if (L.length < 50) break;
@@ -367,7 +414,7 @@ export class EventStore {
       const ids = [...new Set(all.map(x => s + ":" + x.id))];
       const found = ids.length ? this.q(`SELECT COUNT(*) n FROM src WHERE skey IN (${ids.map(() => "?").join(",")})`, ...ids)[0].n : 0;
       const miss = all.filter(x => !this.q("SELECT 1 FROM src WHERE skey=?", s + ":" + x.id).length);
-      if (miss.length) this.ingest(miss, now, { bf: true });          // nạp tin bị sót, đánh dấu bổ sung (không vào phép đo độ trễ)
+      if (miss.length) this.ingest(miss, now, { bf: true, bfWhy: "doi-chieu" });          // nạp tin bị sót, đánh dấu bổ sung (không vào phép đo độ trễ)
       this.q("INSERT OR REPLACE INTO cov(day,s,total,found,missed,at) VALUES(?,?,?,?,?,?)", day, s, ids.length, found, ids.length - found, now);
       if (!hourly) cp.recon[s] = day;
       out.recon = Object.assign(out.recon || {}, { [s]: { total: ids.length, found, missed: ids.length - found } });
@@ -377,7 +424,7 @@ export class EventStore {
 
   /* ---------- lịch kinh tế ---------- */
   async calendar(now, cp, out, take) {
-    const C = cp.cal = cp.cal || {}, get = async (url, opt) => { if (!take()) throw new Error("hết lượt gọi"); const r = await fetch(url, Object.assign({ headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) }, opt || {})); if (!r.ok) throw new Error(new URL(url).host + " HTTP " + r.status); return r; };
+    const C = cp.cal = cp.cal || {}, get = async (url, opt) => { if (!take()) throw new Error("hết lượt gọi"); const r = await this.f(url, Object.assign({ headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) }, opt || {})); if (!r.ok) throw new Error(new URL(url).host + " HTTP " + r.status); return r; };
     const due = (k, h) => !C[k] || now - C[k].at > h * 3600e3 ? (C[k] = { at: now }, true) : false;
     const save = e => this.q("INSERT INTO cal(cid,data) VALUES(?,?) ON CONFLICT(cid) DO UPDATE SET data=excluded.data", e.cid, JSON.stringify(e));
     const load = cid => { const r = this.q("SELECT data FROM cal WHERE cid=?", cid)[0]; return r ? JSON.parse(r.data) : null; };
@@ -395,21 +442,55 @@ export class EventStore {
     if (blsSlot && !C[blsSlot]) await tryDo(blsSlot, 9999, async () => {
       const j = await (await get("https://api.bls.gov/publicAPI/v1/timeseries/data/", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/json" }, body: JSON.stringify({ seriesid: Object.values(IND).filter(x => x.series).map(x => x.series) }) })).json();
       if (j.status !== "REQUEST_SUCCEEDED") throw new Error("BLS: " + (j.message || []).join("; "));
-      const V = blsValues(blsSeries(j));
+      const V = blsValues(blsSeries(j)), seen = C.blsLast = C.blsLast || {};
       for (const [ind, M] of Object.entries(V)) for (const [per, v] of Object.entries(M)) {
         const cid = ind + ":" + per; const e = load(cid) || { cid, ind, period: per, sched: null, schedSrc: null, cons: [], vers: [] };
         if (!e.vers.length && Object.keys(M).sort().pop() !== per) e.bf = 1;           // kỳ cũ nạp lần đầu: không coi là công bố mới
         const prevP = Object.keys(M).filter(p => p < per).sort().pop(); if (e.prev == null && prevP) e.prev = M[prevP];
-        if (putActual(e, v, isoS(now))) save(e);
+        // chưa có lịch BLS: chỉ coi là số công bố lần đầu khi kỳ này mới xuất hiện so với lần đọc trước (lần đọc đầu tiên thì không)
+        const isNew = seen[ind] != null && per > seen[ind];
+        if (putActual(e, v, isoS(now), e.sched ? {} : { release: isNew })) save(e);
       }
+      for (const [ind, M] of Object.entries(V)) seen[ind] = Object.keys(M).sort().pop();
     });
     // số thực tế FOMC: thông cáo mới trong RSS của Fed (đã ghi vào kho sự kiện)
     const st = this.q("SELECT s.url, s.pub FROM src s WHERE s.s='fed' AND s.seen > ? AND lower(s.title) LIKE '%fomc statement%'", now - 3 * 86400e3);
+    for (const k of Object.keys(C)) if (k.startsWith("stmt:") && now - C[k].at > 7 * 86400e3) delete C[k];
     for (const x of st) {
       const per = x.pub ? new Date(Date.parse(x.pub) - 5 * 3600e3).toISOString().slice(0, 10) : null; if (!per) continue;
-      const e = load("us.fomc:" + per); if (!e || e.actual != null) continue;
-      try { const r = parseFomcStatement(await (await get(x.url)).text()); if (r) { const pv = this.q("SELECT data FROM cal WHERE cid LIKE 'us.fomc:%' AND cid < ? ORDER BY cid DESC LIMIT 1", e.cid).map(z => JSON.parse(z.data))[0]; if (pv && pv.actual != null) e.prev = pv.actual; e.range = r; putActual(e, r.hi, x.pub); e.actualSrc = x.url; save(e); } }
-      catch (err) { out.err["cal.fomcStmt"] = String(err.message || err); }
+      let e = load("us.fomc:" + per); if (e && e.actual != null) continue;
+      const key = "stmt:" + x.url; if (C[key]) continue;                 // mỗi thông cáo chỉ đọc một lần
+      C[key] = { at: now };
+      try {
+        const r = parseFomcStatement(await (await get(x.url)).text()); if (!r) continue;   // thông cáo không phải quyết định lãi suất
+        // quyết định ngoài lịch họp đã công bố: tạo mục lịch riêng, giờ công bố là giờ thông cáo
+        if (!e) e = { cid: "us.fomc:" + per, ind: "us.fomc", period: per, sched: x.pub, schedSrc: "thông cáo của Fed, ngoài lịch họp đã công bố", unscheduled: true, cons: [], vers: [] };
+        const pv = this.q("SELECT data FROM cal WHERE cid LIKE 'us.fomc:%' AND cid < ? ORDER BY cid DESC", e.cid).map(z => JSON.parse(z.data)).find(z => z.actual != null || (z.first && z.first.v != null));
+        if (pv) e.prev = pv.actual != null ? pv.actual : pv.first.v;
+        e.range = r; putActual(e, r.hi, x.pub, { release: true }); e.actualSrc = x.url; save(e);
+      } catch (err) { out.err["cal.fomcStmt"] = String(err.message || err); }
+    }
+    // BEA: số thực tế GDP, PCE qua BEA API khi có khóa; chỉ trong 6 giờ sau giờ công bố, mỗi 5 phút, tối đa 2 lượt gọi mỗi lần chạy
+    if (this.env.BEA_KEY) {
+      const due2 = this.q("SELECT data FROM cal WHERE cid LIKE 'us.gdp:%' OR cid LIKE 'us.pce%'").map(r => JSON.parse(r.data))
+        .filter(e => e.sched && e.actual == null && !e.first && now >= Date.parse(e.sched) + 2 * MIN && now - Date.parse(e.sched) <= 6 * 3600e3);
+      const tables = [...new Set(due2.map(e => IND[e.ind].bea.table + "|" + IND[e.ind].bea.freq))].slice(0, 2);
+      for (const tf of tables) {
+        if (C["bea:" + tf] && now - C["bea:" + tf].at < 5 * MIN) continue;
+        C["bea:" + tf] = { at: now };
+        try {
+          const [table, freq] = tf.split("|"), y = new Date(now).getUTCFullYear();
+          const j = await (await get(`https://apps.bea.gov/api/data/?UserID=${encodeURIComponent(this.env.BEA_KEY)}&method=GetData&datasetname=NIPA&TableName=${table}&Frequency=${freq}&Year=${y - 1},${y}&ResultFormat=JSON`)).json();
+          for (const e of due2.filter(e => IND[e.ind].bea.table === table)) {
+            const v = parseBeaNipa(j, IND[e.ind].bea.line)[e.period]; if (v == null) continue;
+            // GDP lần 2, lần 3: số trùng với lần trước có thể là BEA chưa cập nhật; chờ tới 2 giờ sau giờ công bố mới ghi số trùng
+            const prior = this.q("SELECT data FROM cal WHERE cid LIKE ? AND cid < ? ORDER BY cid DESC LIMIT 1", e.ind + ":" + e.period + ":%", e.cid).map(z => JSON.parse(z.data))[0];
+            if (prior && prior.actual === v && now - Date.parse(e.sched) < 2 * 3600e3) continue;
+            if (prior && e.prev == null) e.prev = prior.actual;
+            putActual(e, v, isoS(now)); e.actualSrc = "apps.bea.gov (NIPA " + table + ")"; save(e);
+          }
+        } catch (err) { out.err["cal.bea"] = String(err.message || err); }
+      }
     }
   }
   cons(body, now) {

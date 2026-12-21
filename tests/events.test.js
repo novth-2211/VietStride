@@ -54,7 +54,9 @@ function net(S) {
     else if (/\/api\/events/.test(url)) return new Response(JSON.stringify({ ok: 1, acks: (S.acks && S.acks()) || [] }));
     else if (/api\.github\.com/.test(url)) return new Response(null, { status: 204 });
     else if (/fomccalendars/.test(url)) return new Response(S.fomcPage || "<html>2026 FOMC Meetings</html>");
+    else if (/apps\.bea\.gov\/api/.test(url)) return new Response(S.beaApi ? S.beaApi(url) : "{}");
     else if (/bea\.gov/.test(url)) return new Response(S.beaPage || "<html></html>");
+    else if (/federalreserve\.gov\/newsevents/.test(url)) return new Response(S.stmt || "<html></html>");
     else if (/bls\.gov\/schedule/.test(url)) return new Response("Access Denied", { status: 403 });
     else if (/api\.bls\.gov/.test(url)) return new Response(JSON.stringify(S.bls || { status: "REQUEST_SUCCEEDED", Results: { series: [] } }));
     if (!k) return new Response("not found", { status: 404 });
@@ -64,10 +66,10 @@ function net(S) {
   };
   return { f, calls };
 }
-async function mk(S) {
+async function mk(S, env) {
   const { EventStore } = await imp("store.js");
   const N = net(S); global.fetch = N.f;
-  const st = new EventStore(fakeState(), { ALERT_TOKEN: "khoa-thu", GH_TOKEN: "gh-thu" });
+  const st = new EventStore(fakeState(), Object.assign({ ALERT_TOKEN: "khoa-thu", GH_TOKEN: "gh-thu" }, env || {}));
   return { st, N };
 }
 const ev = (st, where, ...a) => st.q("SELECT * FROM ev " + (where || "") + " ORDER BY t_ingest, eid", ...a);
@@ -261,7 +263,7 @@ test("Lịch kinh tế: giờ công bố theo múi giờ New York (có giờ mù
     <small class="text-muted">8:30 AM</small></td><td></td><td class="release-title views-field">GDP (Third Estimate), Industries, Corporate Profits, 3rd Quarter 2026</td></tr>
     <tr><td class="scheduled-date"><div class="release-date">December 23</div><small class="text-muted">10:00 AM</small></td><td></td><td class="release-title">Personal Income and Outlays, November 2026        </td></tr>
     <tr><td class="scheduled-date"><div class="release-date">January 9</div><small class="text-muted">8:30 AM</small></td><td></td><td class="release-title">U.S. International Trade in Goods and Services, November 2026</td></tr></tbody>`);
-  assert.deepEqual(b.map(x => [x.ind, x.period, x.sched]), [["us.gdp", "2026-Q3", "2026-12-23T13:30:00Z"], ["us.pce", "2026-11", "2026-12-23T15:00:00Z"]]);
+  assert.deepEqual(b.map(x => [x.ind, x.period, x.sched]), [["us.gdp", "2026-Q3", "2026-12-23T13:30:00Z"], ["us.pce", "2026-11", "2026-12-23T15:00:00Z"], ["us.pce.core", "2026-11", "2026-12-23T15:00:00Z"]]);
   assert.deepEqual(C.parseFomcStatement("<p>the Committee decided to raise the target range for the federal funds rate to 4 to 4-1/4 percent.</p>"), { lo: 4, hi: 4.25 });
 });
 
@@ -307,4 +309,94 @@ test("Đối chiếu mỗi giờ (phút 50): chỉ tính tin đăng trước đ�
   const o = await st.tick(at);
   assert.deepEqual(o.recon.hose, { total: 2, found: 1, missed: 1 }, "tin đăng 2 phút trước chưa tính");
   assert.equal(st.get("cp").recon && st.get("cp").recon.hose, undefined, "chưa chốt ngày: 23:40 vẫn đối chiếu đủ");
+});
+
+/* ---------- giám sát 2C: đo theo nguồn × mức, thời điểm lên trang, bảng ngày, tài nguyên ---------- */
+test("Đo theo nguồn × mức: công bố → tiếp nhận → lên trang → cảnh báo → email; bỏ sót theo nguồn và mức từ đối chiếu", async () => {
+  let hs = [], acks = [];
+  const { st } = await mk({ hose: (p, url) => /startDate=2026-12-21&endDate=2026-12-21/.test(url) ? hoseJson(full) : hoseJson(hs), acks: () => acks });
+  let full = [];
+  await st.tick(T0);
+  hs = [hoseItem(11, "TCB: Báo cáo tài chính quý 4/2026", T0 + 20e3)];
+  await st.tick(T0 + 60e3);
+  const e = ev(st, "WHERE eid='hose:11'")[0];
+  assert.ok(e.t_push >= e.t_ingest, "có thời điểm lên trang");
+  acks = [{ eid: "hose:11", ver: 1, sentAt: new Date(T0 + 130e3).toISOString() }];
+  await st.tick(T0 + 4 * 60e3);
+  // đối chiếu lúc 10:50: một tin P1 của HOSE bị sót
+  const at = Date.parse("2026-12-21T03:50:00Z");
+  full = [hoseItem(12, "MWG: Nghị quyết HĐQT thông qua phương án chào bán cổ phiếu riêng lẻ", T0 + 90e3), ...hs];
+  await st.tick(at);
+  assert.equal(ev(st, "WHERE eid='hose:12'")[0].bfw, "doi-chieu");
+  const s = st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z"));
+  const L = s.latency["sp:hose|P1"];
+  assert.equal(L.n, 1, "tin nạp nhờ đối chiếu không vào phép đo");
+  assert.ok(L.pubToSite.med >= 40 && L.pubToSite.med < 50);
+  assert.ok(Math.abs(L.pubToEmail.med - 110) < 1);
+  assert.deepEqual(s.missBySourcePrio["hose|P1"], { live: 1, missed: 1, missRate: 0.5 });
+  assert.ok(s.alerts.by["sp:hose|P1"].alerts === 1);
+});
+
+test("Bảng theo ngày: chốt lúc 23:55 giờ VN, có số đo và tài nguyên đã dùng (số lần chạy, dòng SQLite, lượt gọi ra ngoài)", async () => {
+  const { st } = await mk({ hose: () => hoseJson([hoseItem(1, "TCB: Nghị quyết HĐQT", T0 - 3600e3)]) });
+  await st.tick(T0);
+  await st.tick(T0 + 60e3);
+  assert.equal(st.q("SELECT COUNT(*) n FROM daily")[0].n, 0);
+  const t = st.q("SELECT sub FROM tick ORDER BY at DESC LIMIT 1")[0]; assert.ok(t.sub >= 2, "đếm lượt gọi ra ngoài");
+  await st.tick(Date.parse("2026-12-21T16:55:00Z"));     // 23:55 giờ VN
+  const d = st.q("SELECT day, data FROM daily")[0]; assert.equal(d.day, "2026-12-21");
+  const j = JSON.parse(d.data); assert.equal(j.resources.ticks, 3); assert.ok(j.resources.subrequests >= 6); assert.equal(j.events, 1);
+  await st.tick(Date.parse("2026-12-21T16:56:00Z")); assert.equal(st.q("SELECT COUNT(*) n FROM daily")[0].n, 1, "không chốt lại");
+});
+
+test("Lịch: số công bố lần đầu, số điều chỉnh, số hệ thống lần đầu tiếp nhận được lưu riêng", async () => {
+  const C = await imp("calendar.js");
+  const late = { cid: "us.cpi.mom:2026-10", sched: "2026-11-13T13:30:00Z", cons: [], vers: [] };
+  C.putActual(late, 0.2, "2026-12-21T04:00:00Z");
+  assert.deepEqual([late.actual, late.first.v, late.vers[0].kind], [undefined, 0.2, "lan-dau-tiep-nhan"]);
+  assert.match(late.actualNote, /bắt đầu theo dõi sau/);
+  C.putActual(late, 0.3, "2026-12-22T00:00:00Z"); assert.deepEqual([late.actual, late.revised, late.vers[1].kind], [undefined, 0.3, "dieu-chinh"]);
+  const on = { cid: "x", sched: "2026-12-10T13:30:00Z", cons: [], vers: [] };
+  C.putActual(on, 0.3, "2026-12-10T13:35:00Z");
+  assert.deepEqual([on.actual, on.actualAt, on.first.at, on.vers[0].kind], [0.3, "2026-12-10T13:30:00Z", "2026-12-10T13:35:00Z", "cong-bo-lan-dau"]);
+  const nos = { cid: "y", cons: [], vers: [] };
+  C.putActual(nos, 150, "2026-12-05T13:35:00Z", { release: false }); assert.equal(nos.actual, undefined, "không lịch, không chắc là kỳ mới: không coi là số công bố lần đầu");
+});
+
+test("Quyết định FOMC ngoài lịch họp: tạo mục lịch riêng có đánh dấu, số thực tế từ thông cáo, báo P1 gửi ngay", async () => {
+  const pub = new Date(T0 - 30e3).toUTCString();
+  const { st, N } = await mk({ fed: () => rss(fed), stmt: "<p>the Committee decided to lower the target range for the federal funds rate to 3-1/4 to 3-1/2 percent.</p>" });
+  let fed = [];
+  await st.tick(T0 - 5 * 60e3);
+  fed = [{ title: "Federal Reserve issues FOMC statement", link: "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261221a.htm", pub }];
+  const o = await st.tick(T0);
+  assert.equal(o.alerts, 1);
+  const c = JSON.parse(st.q("SELECT data FROM cal WHERE cid='us.fomc:2026-12-20'")[0].data);
+  assert.deepEqual([c.unscheduled, c.actual, c.range.lo, c.vers[0].kind], [true, 3.5, 3.25, "cong-bo-lan-dau"]);
+  assert.ok(N.calls.some(x => /api\.github\.com/.test(x.url)), "chính sách P1: gọi gửi ngay");
+  await st.tick(T0 + 2 * 60e3);
+  assert.equal(N.calls.filter(x => /monetary20261221a/.test(x.url)).length, 1, "mỗi thông cáo chỉ đọc một lần");
+});
+
+test("BEA API (khi có khóa): đọc GDP, PCE sau giờ công bố; không có khóa thì không gọi", async () => {
+  const C = await imp("calendar.js");
+  const J = { BEAAPI: { Results: { Data: [
+    { LineNumber: "1", LineDescription: "Personal consumption expenditures (PCE)", TimePeriod: "2026M11", DataValue: "0.2" },
+    { LineNumber: "25", LineDescription: "PCE excluding food and energy", TimePeriod: "2026M11", DataValue: "0.3" },
+    { LineNumber: "1", LineDescription: "Personal consumption expenditures (PCE)", TimePeriod: "2026M10", DataValue: "0.1" }] } } };
+  assert.deepEqual(C.parseBeaNipa(J, C.IND["us.pce"].bea.line), { "2026-11": 0.2, "2026-10": 0.1 });
+  assert.deepEqual(C.parseBeaNipa(J, C.IND["us.pce.core"].bea.line), { "2026-11": 0.3 });
+  assert.throws(() => C.parseBeaNipa({ BEAAPI: { Results: { Error: { APIErrorDescription: "Invalid API UserId" } } } }, /x/), /Invalid API UserId/);
+  assert.throws(() => C.parseBeaNipa({ khac: 1 }, /x/), /khác dự kiến/);
+  const sched = Date.parse("2026-12-23T13:30:00Z");
+  const page = `<th>Year 2026</th><tbody><tr><td><div class="release-date">December 23</div><small class="text-muted">8:30 AM</small></td><td></td><td class="release-title">Personal Income and Outlays, November 2026</td></tr></tbody>`;
+  for (const key of [null, "khoa-bea"]) {
+    const { st, N } = await mk({ beaPage: page, beaApi: () => JSON.stringify(J) }, key ? { BEA_KEY: key } : {});
+    await st.tick(sched - 3600e3);
+    await st.tick(sched + 5 * 60e3);
+    const calls = N.calls.filter(x => /apps\.bea\.gov\/api/.test(x.url));
+    const row = JSON.parse(st.q("SELECT data FROM cal WHERE cid LIKE 'us.pce:2026-11:%'")[0].data), core = JSON.parse(st.q("SELECT data FROM cal WHERE cid LIKE 'us.pce.core:2026-11:%'")[0].data);
+    if (!key) { assert.equal(calls.length, 0); assert.equal(row.actual, undefined); }
+    else { assert.equal(calls.length, 1); assert.deepEqual([row.actual, core.actual, row.actualAt], [0.2, 0.3, "2026-12-23T13:30:00Z"]); }
+  }
 });
