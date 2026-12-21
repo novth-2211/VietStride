@@ -301,7 +301,7 @@ test("Đối chiếu mỗi giờ (phút 50): chỉ tính tin đăng trước đ�
   const at = Date.parse("2026-12-21T03:50:00Z");             // 10:50 giờ VN
   const live = [hoseItem(1, "TCB: Nghị quyết HĐQT", at - 3600e3)];
   const full = [hoseItem(3, "MWG: Thông báo mới đăng", at - 2 * 60e3), hoseItem(2, "MWG: Báo cáo quản trị", at - 1800e3)].concat(live);
-  const { st } = await mk({ hose: (p, url) => /endDate=2026-12-21/.test(url) ? hoseJson(full) : hoseJson(live) });
+  const { st } = await mk({ hose: (p, url) => /startDate=2026-12-21&endDate=2026-12-21/.test(url) ? hoseJson(full) : hoseJson(live) });
   await st.tick(at - 5 * 60e3);
   const o = await st.tick(at);
   assert.deepEqual(o.recon.hose, { total: 2, found: 1, missed: 1 }, "tin đăng 2 phút trước chưa tính");
