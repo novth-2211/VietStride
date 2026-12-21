@@ -25,7 +25,8 @@ export function parseHose(j) {
   if (!L) return null;
   return L.map(x => {
     const t = clean(x.title), m = t.match(/^([A-Z0-9]{3,12})\s*:\s*(.*)$/);
-    return { s: "hose", id: String(x.id), code: m ? m[1] : null, title: m ? m[2] : t, pub: x.postedDate ? iso(x.postedDate * 1000) : null, prec: "s",
+    // postedDate của HOSE là giờ Việt Nam ghi như giờ UTC (tin đăng 11:02 giờ VN mang giá trị 11:02Z): trừ 7 giờ để ra thời điểm thật
+    return { s: "hose", id: String(x.id), code: m ? m[1] : null, title: m ? m[2] : t, pub: x.postedDate ? iso(x.postedDate * 1000 - 7 * 3600e3) : null, prec: "s",
       url: "https://www.hsx.vn/vi/tin-tuc/x/" + x.id, cat: x.catId };
   });
 }

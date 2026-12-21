@@ -13,7 +13,8 @@ function fakeState() {
 }
 const T0 = Date.parse("2026-12-21T03:00:00Z");           // 10:00 giờ VN, thứ Hai
 const sec = s => Math.floor(s / 1000);
-const hoseItem = (id, title, at) => ({ id, catId: 21, code: null, title, publishFrom: sec(at) - 36000, publishTo: 0, postedDate: sec(at), summary: "", catName: "", relatedName: "" });
+const hoseItem = (id, title, at) => ({ id, catId: 21, code: null, title, publishFrom: sec(at) - 36000, publishTo: 0, postedDate: sec(at) + 25200,   // HOSE ghi giờ VN như giờ UTC
+   summary: "", catName: "", relatedName: "" });
 const hoseJson = L => JSON.stringify({ data: { list: L, object: null, paging: { total: L.length } }, success: true });
 const vnHm = ms => { const d = new Date(ms + 7 * 3600e3); return [d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear()].map((x, i) => i < 2 ? String(x).padStart(2, "0") : x).join("/") + " " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); };
 const hnxRow = (id, code, title, at) => `<tr>

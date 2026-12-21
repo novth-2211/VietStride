@@ -23,7 +23,7 @@ export const SOURCES = {
   upcom: { day: 5, night: 15, post: "/ModuleArticles/ArticlesCPEtfs/NextPageTCPHUpCoM", parse: t => parseHnx(t, "upcom"), pages: 2 },
   // VNDirect: nguồn bổ sung, giữ mã tin và giờ đăng gốc của HNX, HOSE. Đọc mỗi phút ban ngày vì máy chủ HNX thiếu chứng chỉ trung gian
   // (Cloudflare báo lỗi 526, không đọc trực tiếp được); khi HNX đọc được trở lại, tin VNDirect tự gắn vào tin gốc theo mã tin.
-  vnd: { day: 1, night: 5, url: (now, from) => `https://api-finfo.vndirect.com.vn/v4/news?q=newsGroup:disclosure,rights_disclosure~newsDate:gte:${vnDay(from)}&size=200&page=%P&sort=newsDate:desc,newsTime:desc`, parse: t => parseVnd(JSON.parse(t)), pages: 3 },
+  vnd: { day: 1, night: 5, url: (now, from) => `https://api-finfo.vndirect.com.vn/v4/news?q=newsGroup:disclosure,rights_disclosure~newsDate:gte:${vnDay(from)}&size=200&page=%P&sort=newsDate:desc~newsTime:desc`, parse: t => parseVnd(JSON.parse(t)), pages: 3 },
   fed: { day: 5, night: 5, url: () => "https://www.federalreserve.gov/feeds/press_all.xml", parse: t => parseRss(t, "fed"), pages: 1 },
   gov: { day: 10, night: 30, url: () => "https://baochinhphu.vn/chinh-sach-moi.rss", parse: t => parseRss(t, "gov"), pages: 1 },
 };
@@ -79,6 +79,11 @@ export class EventStore {
   }
   async tick0(now) {
     const t0 = Date.now(); this.clockFn = () => now + (Date.now() - t0);
+    if (!this.get("fix-hose-tz")) {                                        // sửa một lần: giờ HOSE đã lưu trước khi biết lệch 7 giờ
+      this.q("UPDATE src SET pub=strftime('%Y-%m-%dT%H:%M:%SZ', pub, '-7 hours') WHERE s='hose' AND pub IS NOT NULL");
+      this.q("UPDATE ev SET t_pub=(SELECT pub FROM src WHERE src.eid=ev.eid AND s='hose' ORDER BY seen LIMIT 1) WHERE EXISTS(SELECT 1 FROM src WHERE src.eid=ev.eid AND s='hose')");
+      this.put("fix-hose-tz", now);
+    }
     const cp = this.get("cp", { started: now, last: {}, err: {}, lastTick: null, n: 0 });
     const first = !cp.lastTick, hourVN = new Date(now + VN).getUTCHours(), dow = new Date(now + VN).getUTCDay();
     const dayMode = hourVN >= 6 && hourVN < 23 && dow >= 1 && dow <= 5;
@@ -339,7 +344,12 @@ export class EventStore {
     cp.recon = cp.recon || {};
     for (const [s, at] of [["hose", 23 * 60 + 40], ["hnx", 23 * 60 + 45]]) {
       if (hm < at || cp.recon[s] === day) continue;
+      cp.reconTry = cp.reconTry || {};
+      const tr = cp.reconTry[s] && cp.reconTry[s].day === day ? cp.reconTry[s] : { day, n: 0 };
+      if (tr.n >= 3) continue;                                             // nguồn lỗi: thử tối đa 3 lần mỗi ngày, không làm hỏng nguồn khác
       if (!take(20)) return;
+      tr.n++; cp.reconTry[s] = tr;
+      try {
       const all = [];
       for (let pg = 1; pg <= 20; pg++) {
         let t;
@@ -355,6 +365,7 @@ export class EventStore {
       if (miss.length) this.ingest(miss, now, { bf: true });          // nạp tin bị sót, đánh dấu bổ sung (không vào phép đo độ trễ)
       this.q("INSERT OR REPLACE INTO cov(day,s,total,found,missed,at) VALUES(?,?,?,?,?,?)", day, s, ids.length, found, ids.length - found, now);
       cp.recon[s] = day; out.recon = Object.assign(out.recon || {}, { [s]: { total: ids.length, found, missed: ids.length - found } });
+      } catch (e) { out.err["recon-" + s] = String(e.message || e); }
     }
   }
 
