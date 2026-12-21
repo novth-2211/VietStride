@@ -37,13 +37,17 @@ async function typeOf(name) { const j = await gql(TYPE_Q, { n: name }); return j
     const filter = {}; if (timeKey === "date") { filter.date_geq = from.toISOString().slice(0, 10); filter.date_leq = to.toISOString().slice(0, 10); } else if (timeKey) { filter[timeKey + "_geq"] = from.toISOString(); filter[timeKey + "_leq"] = to.toISOString(); }
     if (fnames.has("scriptName") && /workers/i.test(ds)) filter.scriptName = SCRIPT;
     const parts = [];
-    for (const g of ["sum", "max", "avg", "quantiles"]) {
+    // Cloudflare giới hạn 30–35 trường mỗi truy vấn: lấy hết sum và max, phân vị chỉ P50 và P99, bỏ avg
+    let budget = 26;
+    for (const g of ["sum", "max", "quantiles"]) {
       if (!F[g]) continue;
-      const gt = await typeOf(F[g]); const nums = gt.fields.filter(f => ["Int", "Float", "UInt64", "uint64", "float64", "int64", "Uint64"].includes(unwrap(f.type).name) || /^(U?Int|Float|uint|int|float)/i.test(unwrap(f.type).name || "")).map(f => f.name);
+      const gt = await typeOf(F[g]); let nums = gt.fields.filter(f => /^(U?Int|Float|uint|int|float)/i.test(unwrap(f.type).name || "")).map(f => f.name);
+      if (g === "quantiles") nums = nums.filter(n => /P(50|99)$/.test(n));
+      nums = nums.filter(n => n !== "sampleInterval").slice(0, Math.max(0, budget)); budget -= nums.length;
       if (nums.length) parts.push(`${g}{${nums.join(" ")}}`);
     }
     const dimT = F.dimensions ? await typeOf(F.dimensions) : null, dims = dimT ? dimT.fields.map(f => f.name) : [];
-    const dimSel = ["date", "scriptName", "namespaceId", "actionType", "status"].filter(d => dims.includes(d));
+    const dimSel = ["date", "scriptName", "actionType"].filter(d => dims.includes(d));
     const q = `query($a:String!,$f:${filterType}){viewer{accounts(filter:{accountTag:$a}){${ds}(limit:2000,filter:$f){${dimSel.length ? "dimensions{" + dimSel.join(" ") + "}" : ""} ${parts.join(" ")}}}}}`;
     const j = await gql(q, { a: ACC, f: filter });
     if (j.errors) { out.datasets[ds] = { error: j.errors.map(e => e.message).join("; ").slice(0, 300) }; continue; }
