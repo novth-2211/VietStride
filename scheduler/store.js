@@ -55,7 +55,13 @@ export class EventStore {
   clock() { return this.clockFn ? this.clockFn() : Date.now(); }   // giờ thật trong lần chạy (kiểm thử: giờ giả lập + thời gian đã trôi)
   // tự đo tài nguyên thật: số dòng SQLite đọc/ghi (theo con trỏ của Cloudflare) và số lượt gọi ra ngoài trong mỗi lần chạy
   q(sql, ...a) { const c = this.sql.exec(sql, ...a.map(b)), r = c.toArray(); if (this.meter) { this.meter.rr += c.rowsRead || 0; this.meter.rw += c.rowsWritten || 0; } return r; }
-  f(...a) { if (this.meter) this.meter.sub++; return fetch(...a); }
+  // gọi ra ngoài có hạn chờ; bộ hẹn giờ được hủy ngay khi có phản hồi. (AbortSignal.timeout để lại bộ hẹn giờ treo tới hết hạn,
+  // giữ Durable Object hoạt động thêm khoảng 20 giây sau mỗi lần chạy: Cloudflare đo thời gian thực trung vị 20 giây mỗi lần gọi.)
+  f(url, init) {
+    if (this.meter) this.meter.sub++;
+    const ms = (init && init.timeout) || 15000, ac = new AbortController(), t = setTimeout(() => ac.abort(new Error("hết thời gian chờ " + ms / 1000 + " giây")), ms);
+    return fetch(url, Object.assign({}, init, { signal: ac.signal })).finally(() => clearTimeout(t));
+  }
   get(k, d) { const r = this.q("SELECT v FROM kv WHERE k=?", k); return r.length ? JSON.parse(r[0].v) : d; }
   put(k, v) { this.q("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, JSON.stringify(v)); }
 
@@ -149,7 +155,7 @@ export class EventStore {
     return out;
   }
   async pull(s, S, pg, now, from) {
-    const init = { headers: { "User-Agent": UA, Accept: "*/*" }, signal: AbortSignal.timeout(15000) };
+    const init = { headers: { "User-Agent": UA, Accept: "*/*" }, timeout: 15000 };
     let url;
     if (S.post) { url = "https://www.hnx.vn" + S.post; Object.assign(init, { method: "POST", body: hnxBody(pg), headers: { ...init.headers, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" } }); }
     else url = S.url(now, from).replace("%P", pg);
@@ -259,7 +265,7 @@ export class EventStore {
     const statsDue = !cp.lastStats || now - cp.lastStats > 30 * MIN;
     const body = { items: changed.map(e => this.view(e)), pending: this.pending().items.map(x => ({ id: x.id, ver: x.ver, why: x.why, alertAt: x.alertAt })), health: this.health() };
     if (statsDue) { body.stats = this.stats(new URLSearchParams()); body.cal = this.q("SELECT data FROM cal").map(r => JSON.parse(r.data)).filter(e => !e.bf && Math.abs(Date.parse(e.sched || e.actualAt || 0) - now) < 45 * 86400e3); }
-    const r = await this.f(SITE + "/api/events", { method: "POST", headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    const r = await this.f(SITE + "/api/events", { method: "POST", headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body), timeout: 20000 });
     if (!r.ok) throw new Error("trang trả " + r.status);
     const j = await r.json();
     cp.lastPush = now; if (statsDue) cp.lastStats = now;
@@ -378,12 +384,12 @@ export class EventStore {
     if (!this.env.ALERT_TOKEN) return;
     const U = this.get("uni", { at: null, m: {} });
     if (!U.at || now - Date.parse(U.at) > 12 * 3600e3) {
-      const r = await this.f(SITE + "/data/universe.json", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, signal: AbortSignal.timeout(20000) });
+      const r = await this.f(SITE + "/data/universe.json", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, timeout: 20000 });
       if (r.ok) { const j = await r.json(), m = {}; for (const s of j.stocks || []) m[s.c] = [s.n || null, s.i || null, s.f || null, (s.fu && s.fu.mcap) || 0]; this.put("uni", { at: isoS(now), m }); out.uni = Object.keys(m).length; }
     }
     const W = this.get("watch", { at: null, codes: [] });
     if (!W.at || now - Date.parse(W.at) > 30 * MIN) {
-      const r = await this.f(SITE + "/api/alert", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, signal: AbortSignal.timeout(20000) });
+      const r = await this.f(SITE + "/api/alert", { headers: { Authorization: "Bearer " + this.env.ALERT_TOKEN }, timeout: 20000 });
       if (r.ok) { const j = await r.json(), w = (j && j.watch) || {}; this.put("watch", { at: isoS(now), codes: [...new Set([...(w.stars || []), ...Object.keys(w.hold || {})])] }); }
     }
   }
@@ -406,8 +412,8 @@ export class EventStore {
       const all = [];
       for (let pg = 1; pg <= 20; pg++) {
         let t;
-        if (s === "hose") t = await (await this.f(`https://api.hsx.vn/n/api/v1/1/news/securitiesType/1?pageIndex=${pg}&pageSize=50&startDate=${day}&endDate=${day}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) })).text();
-        else t = await (await this.f("https://www.hnx.vn/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY_CBTCPH", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: hnxBody(pg, ddmmyyyy(now), ddmmyyyy(now)), signal: AbortSignal.timeout(15000) })).text();
+        if (s === "hose") t = await (await this.f(`https://api.hsx.vn/n/api/v1/1/news/securitiesType/1?pageIndex=${pg}&pageSize=50&startDate=${day}&endDate=${day}`, { headers: { "User-Agent": UA }, timeout: 15000 })).text();
+        else t = await (await this.f("https://www.hnx.vn/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY_CBTCPH", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: hnxBody(pg, ddmmyyyy(now), ddmmyyyy(now)), timeout: 15000 })).text();
         const L = SOURCES[s].parse(t); if (!L) throw new Error(s + ": không đọc được danh sách đối chiếu");
         all.push(...L.filter(x => x.pub && vnDay(Date.parse(x.pub)) === day && (!hourly || Date.parse(x.pub) < now - 10 * MIN)));
         if (L.length < 50) break;
@@ -425,7 +431,7 @@ export class EventStore {
 
   /* ---------- lịch kinh tế ---------- */
   async calendar(now, cp, out, take) {
-    const C = cp.cal = cp.cal || {}, get = async (url, opt) => { if (!take()) throw new Error("hết lượt gọi"); const r = await this.f(url, Object.assign({ headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) }, opt || {})); if (!r.ok) throw new Error(new URL(url).host + " HTTP " + r.status); return r; };
+    const C = cp.cal = cp.cal || {}, get = async (url, opt) => { if (!take()) throw new Error("hết lượt gọi"); const r = await this.f(url, Object.assign({ headers: { "User-Agent": UA }, timeout: 20000 }, opt || {})); if (!r.ok) throw new Error(new URL(url).host + " HTTP " + r.status); return r; };
     const due = (k, h) => !C[k] || now - C[k].at > h * 3600e3 ? (C[k] = { at: now }, true) : false;
     const save = e => this.q("INSERT INTO cal(cid,data) VALUES(?,?) ON CONFLICT(cid) DO UPDATE SET data=excluded.data", e.cid, JSON.stringify(e));
     const load = cid => { const r = this.q("SELECT data FROM cal WHERE cid=?", cid)[0]; return r ? JSON.parse(r.data) : null; };
