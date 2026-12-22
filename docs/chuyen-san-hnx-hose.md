@@ -23,7 +23,7 @@ Danh sách 299 mã khớp hoàn toàn giữa ba nguồn: tệp PDF đính kèm t
 
 **Sàn theo ngày hiệu lực.** `exchange.js` và `exchange.ps1` trả sàn của một mã tại một ngày bất kỳ. Lịch sử HNX không bị ghi đè. `exchange-history.json` có thêm các lần đổi sàn từ năm 2021 (180 mã). Kho ghi nối tiếp vào `data/a/floor.json`.
 
-**Cổng chất lượng.** Ngưỡng độ phủ 85% giữ nguyên, tính trên mã được phép giao dịch. Mã tạm ngừng không tính vào mẫu số. HNX-Index chỉ được miễn cập nhật sau 23/12. Từ 28/12, 299 mã còn phải tự đạt 85% như một nhóm riêng.
+**Cổng chất lượng.** Ngưỡng độ phủ 85% giữ nguyên, tính trên mã được phép giao dịch. Mã tạm ngừng không tính vào mẫu số. HNX-Index chỉ được miễn cập nhật sau 23/12. Từ 28/12, 299 mã còn phải tự đạt 85% như một nhóm riêng. Đo trên 240 phiên gần nhất, độ phủ thấp nhất của nhóm này là 88,3%, nên ngưỡng không chặn nhầm.
 
 **Hai ngày tạm ngừng.** Khối lượng để trống, không ghi 0. Giá 23/12 được giữ để tính lợi nhuận, không có giá mở cửa nên không vào lệnh được.
 
