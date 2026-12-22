@@ -6,12 +6,16 @@
      data : lần chạy tải dữ liệu thị trường mới (full, refresh, retry). Ngày giao dịch từ 15:15 phải qua cổng cuối ngày (mục 6):
             phiên hôm nay có trong bảng giá, kho và cả 4 chỉ số; chỉ số có khối lượng và thay đổi so với phiên trước;
             số mã có khớp lệnh ≥ 85% trung vị 5 phiên trước (toàn thị trường và từng sàn); rổ VN30 đủ giá.
+            Đợt chuyển sàn (exchange-transfer.json): mã tạm ngừng để chuyển sàn không tính vào độ phủ của ngày đó; độ phủ tính theo sàn đang
+            áp dụng và theo các phiên mã thật sự được giao dịch; chỉ số đã dừng theo thông báo chính thức thì không đòi điểm mới.
+            Mọi điều kiện khác, kể cả ngưỡng 85%, giữ nguyên.
      copy : lần chạy không tải dữ liệu thị trường (code = chỉ đổi giao diện, fc-backlog = chỉ thêm kết quả đọc PDF):
             dữ liệu chép từ trang phải trùng phiên với bản đang xuất bản; không được ghi dấu đủ dữ liệu cuối ngày mới.
    Dùng: node check-data.js   (biến môi trường: CHECK_MODE, SITE_URL; DATA_DIR và VS_NOW chỉ dùng khi kiểm thử) */
 "use strict";
 const fs=require("fs"), path=require("path");
 const {isTradingDay}=require("./market-brief.js");
+const X0=require("./exchange.js"), XF=process.env.VS_XFER?X0.create(JSON.parse(fs.readFileSync(process.env.VS_XFER,"utf8")),null):X0;   // VS_XFER chỉ dùng khi kiểm thử
 const SITE=(process.env.SITE_URL||"https://vietstride.pages.dev").replace(/\/$/,"");
 const DIR=process.env.DATA_DIR||"data", MODE=(process.env.CHECK_MODE||"data").toLowerCase(), errs=[], warns=[];
 if(!["data","copy"].includes(MODE)){ console.log("::error::CHECK_MODE phải là data hoặc copy, nhận được: "+MODE); process.exit(1); }
@@ -49,6 +53,11 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     if(last&&!isTradingDay(last)) bad("phiên cuối "+last+" không phải ngày giao dịch (cuối tuần hoặc ngày nghỉ)");
     for(const k of ["VNINDEX","VN30","HNX","UPCOM"]){
       const X=U.indices&&U.indices[k];
+      if(last&&!XF.indexOn(k,last)){   // chỉ số đã dừng chính thức: chỉ yêu cầu lịch sử không bị ghi thêm sau ngày dừng
+        if(!X||!Array.isArray(X.t)||!X.t.length) warn(`chỉ số ${k} đã dừng và không còn lịch sử trong bảng giá`);
+        else if(!XF.indexOn(k,isoU(X.t[X.t.length-1]))) bad(`chỉ số ${k} đã dừng nhưng vẫn có điểm ngày ${isoU(X.t[X.t.length-1])}`);
+        else console.log(`Chỉ số ${k}: đã dừng theo thông báo chính thức, lịch sử đến ${isoU(X.t[X.t.length-1])}`);
+        continue; }
       if(!X||!Array.isArray(X.c)){ bad("thiếu chỉ số "+k); continue; }
       if(X.c.length!==D.length) bad(`${k}: ${X.c.length} điểm, lịch có ${D.length} phiên`);
       const tail=X.c.slice(-20); if(!tail.every(x=>num(x)&&x>0)) bad(k+": có giá trị rỗng hoặc ≤ 0 trong 20 phiên cuối");
@@ -56,7 +65,18 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
       const n=X.c.length, v=Array.isArray(X.v)?X.v:[];
       IX[k]={d:Array.isArray(X.t)&&X.t.length?isoU(X.t[X.t.length-1]):last, c:b, c0:a, v:v[n-1], v0:v[n-2]};
     }
-    const codes=new Set(st.map(s=>s.c)); if(codes.size!==st.length) warn(`universe.json có ${st.length-codes.size} mã trùng`);
+    const codes=new Set(st.map(s=>s.c)); if(codes.size!==st.length) warn(`universe.json có ${st.length-codes.size} mã trùng (một mã ở hai sàn?): độ phủ chỉ tính một lần`);
+    /* 1b. đợt chuyển sàn: sàn trong bảng giá phải theo lịch chính thức; nguồn chậm, sớm hoặc thiếu mã thì cảnh báo */
+    for(const t of XF.T){ if(!last||last<t.halt[0]) continue;
+      const cur=new Map(st.map(s=>[s.c,s])), miss=t.codes.filter(c=>!cur.has(c)), wrong=t.codes.filter(c=>cur.has(c)&&XF.effective(c,cur.get(c).f,last).st);
+      const late=t.codes.filter(c=>cur.has(c)&&cur.get(c).fs===t.from), early=t.codes.filter(c=>cur.has(c)&&cur.get(c).fs===t.to);
+      console.log(`Chuyển sàn ${t.from} → ${t.to}: ${t.codes.length} mã, ${last<t.first?"đang tạm ngừng để chuyển":"đã chuyển từ "+t.first}; nguồn báo chậm ${late.length}, báo sớm ${early.length}, thiếu ${miss.length}`);
+      if(wrong.length) bad(`${wrong.length} mã chuyển sàn đang mang sai sàn ở phiên ${last}: ${wrong.slice(0,10).join(", ")}`);
+      if(late.length>t.codes.length/2) warn(`quá nửa số mã chuyển sàn (${late.length}) vẫn được nguồn báo ở ${t.from}: kiểm tra lịch chuyển sàn có bị lùi không (sửa exchange-transfer.json)`);
+      if(last<=t.halt[t.halt.length-1]&&early.length>t.codes.length/2) warn(`nguồn đã báo ${early.length} mã ở ${t.to} trước ngày ${t.first}: kiểm tra lịch chuyển sàn`);
+      const recent=(Date.parse(last)-Date.parse(t.first))/864e5<=30;
+      if(recent&&miss.length>t.codes.length*.1) bad(`thiếu ${miss.length}/${t.codes.length} mã chuyển sàn trong danh sách mã: ${miss.slice(0,10).join(", ")}`); else if(recent&&miss.length) warn(`thiếu ${miss.length} mã chuyển sàn trong danh sách mã: ${miss.slice(0,10).join(", ")}`);
+    }
 
     /* 2. giá từng mã (data/h-<chữ cái>.json) */
     const shards=fs.readdirSync(DIR).filter(f=>/^h-[A-Z0-9]+\.json$/.test(f));
@@ -64,11 +84,16 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     const floorOf=new Map(st.map(s=>[s.c,s.f])), vn30=new Set(st.filter(s=>s.x==="VN30").map(s=>s.c));
     let n=0, emptyLast=0, jump=0, badArr=0, vn30ok=0;
     const act=[0,0,0,0,0,0], actF={};   // act[k]: số mã có khớp lệnh ở phiên thứ k tính từ cuối (toàn thị trường, từng sàn)
+    /* mã tạm ngừng để chuyển sàn: ngày ngừng không phải phiên của mã đó, nên lùi thêm để so với các phiên mã thật sự được giao dịch */
+    const iso6=D.slice(-20).map(isoU), nL=iso6.length; let halted=0, haltVol=0;
+    const actX=[0,0,0,0,0,0]; let nX=0;   // riêng nhóm mã đã chuyển sàn, để thiếu cả nhóm không bị sàn mới che khuất
     for(const f of shards){ const S=load(f); if(!S) continue;
       for(const c in S){ const s=S[c]; n++;
         if(!s||!Array.isArray(s.c)||!s.c.length||["o","h","l","v"].some(k=>!Array.isArray(s[k])||s[k].length!==s.c.length)){ badArr++; continue; }
-        const fl=floorOf.get(c)||"?", af=actF[fl]=actF[fl]||[0,0,0,0,0,0];
-        for(let k=0;k<6;k++){ const v=s.v[s.v.length-1-k]; if(num(v)&&v>0){ act[k]++; af[k]++; } }
+        const fl=floorOf.get(c)||"?", af=actF[fl]=actF[fl]||[0,0,0,0,0,0], tr=XF.find(c), moved=tr&&last>=tr.first; if(moved) nX++;
+        if(tr&&XF.halted(c,last)){ halted++; if(s.v[s.v.length-1]>0) haltVol++; }
+        else for(let k=0,b=0;k<6;b++){ if(b>=nL) break; if(tr&&XF.halted(c,iso6[nL-1-b])) continue;
+          const v=s.v[s.v.length-1-b]; if(num(v)&&v>0){ act[k]++; af[k]++; if(moved) actX[k]++; } k++; }
         const x=s.c[s.c.length-1], y=s.c[s.c.length-2];
         if(!(num(x)&&x>0)) emptyLast++; else if(num(y)&&y>0&&Math.abs(x/y-1)>.35) jump++;
         if(vn30.has(c)&&num(x)&&x>0&&num(s.v[s.v.length-1])&&s.v[s.v.length-1]>0) vn30ok++;
@@ -81,6 +106,9 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     const ref=med(act.slice(1));
     cov={n:act[0],ref,r:ref?act[0]/ref:0,fl:{},vn30:{ok:vn30ok,n:vn30.size}};
     for(const fl of ["HOSE","HNX","UPCOM"]){ const a=actF[fl]||[0,0,0,0,0,0], rf=med(a.slice(1)); cov.fl[fl]={n:a[0],ref:rf,r:rf?a[0]/rf:0}; }
+    if(nX){ const rf=med(actX.slice(1)); cov.fl["nhóm mã chuyển sàn"]={n:actX[0],ref:rf,r:rf?actX[0]/rf:0}; }
+    if(halted) console.log(`Tạm ngừng để chuyển sàn ngày ${last}: ${halted} mã, không tính vào độ phủ`);
+    if(haltVol>halted*.1) warn(`${haltVol} mã trong danh sách tạm ngừng vẫn có khớp lệnh ngày ${last}: kiểm tra lịch chuyển sàn`);
     console.log(`Phiên cuối ${last}: ${act[0]} mã có khớp lệnh, trung vị 5 phiên trước ${ref} (${(cov.r*100).toFixed(0)}%); `+
       Object.entries(cov.fl).map(([k,o])=>`${k} ${o.n}/${o.ref} (${(o.r*100).toFixed(0)}%)`).join(", ")+`; VN30 đủ giá ${vn30ok}/${vn30.size}`);
   }
@@ -128,7 +156,7 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
       if(cov.vn30.n>=25&&cov.vn30.ok<cov.vn30.n-2) e(`rổ VN30: chỉ ${cov.vn30.ok}/${cov.vn30.n} mã có giá và khớp lệnh phiên hôm nay`);
     }
     for(const m of eodErr) bad("cổng cuối ngày: "+m);
-    if(!eodErr.length) console.log(`Cổng cuối ngày ${today}: đạt (phiên hôm nay có trong bảng giá, kho và 4 chỉ số; độ phủ ${(cov.r*100).toFixed(0)}%; VN30 ${cov.vn30.ok}/${cov.vn30.n})`);
+    if(!eodErr.length) console.log(`Cổng cuối ngày ${today}: đạt (phiên hôm nay có trong bảng giá, kho và ${Object.keys(IX).length} chỉ số đang tính; độ phủ ${(cov.r*100).toFixed(0)}%; VN30 ${cov.vn30.ok}/${cov.vn30.n})`);
     else console.log(`Cổng cuối ngày ${today}: KHÔNG ĐẠT (${eodErr.length} lỗi); lần chạy lại 16:30 sẽ thử lại`);
   } else console.log(MODE==="copy"?"Cổng cuối ngày: không áp dụng (lần chạy không tải dữ liệu thị trường; đã đối chiếu dữ liệu chép với bản đang xuất bản)":
     `Cổng cuối ngày: chưa áp dụng (${isTradingDay(today)?"trước 15:15":"không phải ngày giao dịch"})`);

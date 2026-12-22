@@ -5,6 +5,8 @@
    - Đo độ trễ: công bố → tiếp nhận → phân loại → tạo cảnh báo; tin nạp bổ sung (bf) không vào phép đo.
    Thời điểm luôn lưu dạng ISO UTC. Nguồn không cho thời điểm công bố thì để null (không tự tạo). */
 
+import XF from "../exchange.js";   // lịch và danh sách mã chuyển sàn (exchange-transfer.json)
+
 export const VN = 7 * 3600e3;
 const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 export const vnDay = ms => new Date(ms + VN).toISOString().slice(0, 10);
@@ -104,6 +106,13 @@ export function classify(item) {
     return { type: "chinh-sach", prio: p1 ? "P1" : key ? "P2" : "P3", dir: "chua-ro", rule: p1 ? "chinh-sach-chu-chot" : key ? "chinh-sach-lien-quan" : "chinh-sach-khac",
       sectors: SECTOR_OF_POLICY.filter(([re]) => re.test(t)).map(x => x[1]) };
   }
+  /* Thông báo thủ tục chuyển sàn của mã trong danh sách chính thức (hủy niêm yết ở HNX, tạm ngừng để chuyển, niêm yết ở HOSE) không phải
+     rủi ro pháp lý của doanh nghiệp. Nói rõ chuyển sàn: P3. Không nêu lý do: P2, ghi quy tắc riêng để người đọc kiểm tra văn bản.
+     Đình chỉ, kiểm soát, cảnh báo, vi phạm… vẫn đi theo các quy tắc rủi ro bên dưới. */
+  if (item.code) {
+    const n = XF.notice(item.code, item.title, item.pub ? vnDay(Date.parse(item.pub)) : null);
+    if (n) return { type: "chuyen-san", prio: n === "ro" ? "P3" : "P2", dir: n === "ro" ? "trung-tinh" : "chua-ro", rule: n === "ro" ? "chuyen-san" : "chuyen-san-can-doc", sectors: [] };
+  }
   for (const r of RULES) if (r.re.test(t)) {
     let dir = r.dir;
     if (dir === null) dir = /đăng ký bán|đã bán|kết quả (giao dịch )?bán|không còn là cổ đông lớn|thoái vốn/.test(t) ? "tieu-cuc" : /đăng ký mua|đã mua|kết quả (giao dịch )?mua|trở thành cổ đông lớn/.test(t) ? "tich-cuc" : "chua-ro";
@@ -113,6 +122,11 @@ export function classify(item) {
 }
 /* chiều tác động chỉ mô tả, không phải khuyến nghị: cảnh báo luôn ghi rõ điều này */
 export const DIR_TEXT = { "tich-cuc": "nghiêng tích cực (không phải khuyến nghị mua)", "tieu-cuc": "nghiêng tiêu cực", "trung-tinh": "trung tính", "chua-ro": "chưa rõ chiều tác động" };
+
+/* nhóm đo riêng cho đợt chuyển sàn: "truoc" | "nghi" | "sau" theo ngày công bố (giờ VN); "" nếu mã không thuộc đợt chuyển */
+export const cohort = (code, ms) => code ? XF.period(code, vnDay(ms)) : "";
+/* sở phụ trách công bố của một mã tại một ngày, để biết nguồn nào phải có tin trước */
+export const homeExch = (code, ms, floor) => { const f = XF.floorAt(code, vnDay(ms), floor); return f === "HOSE" ? "hose" : f ? "hnx" : null; };
 
 /* ---------- chống trùng ---------- */
 const STOP = new Set("của và về việc các cho với theo tại năm ngày số thông báo công bố thông tin ctcp công ty cổ phần tổng tập đoàn the of a an to on for in".split(" "));

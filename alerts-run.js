@@ -72,7 +72,7 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
   const H={};
   for(const L of [...new Set([...W].map(c=>c[0]))]){ const sh=await get(SITE+"/data/h-"+L+".json").catch(()=>null); if(sh) for(const c of W) if(c[0]===L&&sh[c]) H[c]=sh[c]; }
   const tech=c=>{ const h=H[c]; if(!h||!h.c||h.c.length<60) return null; const n=h.c.length, ma50=sma(h.c,50), ma200=sma(h.c,200), r=rsi(h.c,14), a=atr(h.h,h.l,h.c,14);
-    const v20=h.v.slice(-20).reduce((p,x)=>p+(x||0),0)/20;
+    const V=h.v.filter(x=>x!=null).slice(-20), v20=V.reduce((p,x)=>p+(x||0),0)/(V.length||1);   // null: ngày tạm ngừng để chuyển sàn, không phải phiên khối lượng 0
     return {px:h.c[n-1],ma50:ma50[n-1],ma200:ma200[n-1],rsi:r[n-1],atr:a[n-1],v20,hi20:Math.max(...h.h.slice(-20)),lo20:Math.min(...h.l.slice(-20))}; };
 
   /* ---------- 1. trong phiên: chỉ số và mã theo dõi ---------- */
@@ -124,7 +124,7 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
   const tNow=AT?Date.parse(AT+"Z")-7*3600e3:Date.now();
   const evLive=!!(EVF&&EVF.health&&EVF.health.lastTick&&tNow-Date.parse(EVF.health.lastTick)<10*60e3&&EVF.at&&tNow-Date.parse(EVF.at)<65*60e3);
   const vnT=iso=>{ if(!iso) return "không rõ"; const d=new Date(Date.parse(iso)+7*3600e3).toISOString(); return d.slice(11,19)+" "+d.slice(8,10)+"/"+d.slice(5,7); };
-  const EVT={"phap-ly":"Pháp lý, rủi ro","bctc":"Báo cáo tài chính","ke-hoach":"Kế hoạch kinh doanh","pha-loang":"Phát hành, pha loãng","phat-hanh":"Phát hành","co-tuc":"Cổ tức",
+  const EVT={"chuyen-san":"Thủ tục chuyển sàn","phap-ly":"Pháp lý, rủi ro","bctc":"Báo cáo tài chính","ke-hoach":"Kế hoạch kinh doanh","pha-loang":"Phát hành, pha loãng","phat-hanh":"Phát hành","co-tuc":"Cổ tức",
     "gd-co-dong":"Giao dịch cổ đông lớn, nội bộ","lanh-dao":"Thay đổi lãnh đạo","hop-dong":"Hợp đồng","backlog":"Giá trị hợp đồng tồn","quan-tri":"Quản trị","chinh-sach":"Chính sách","khac":"Tin công bố"};
   if(evLive){
     const byId=new Map((EVF.items||[]).map(e=>[e.id,e]));

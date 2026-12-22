@@ -8,6 +8,7 @@
 "use strict";
 const VM=(typeof module==="object"&&module.exports)?require("./model.js"):root.VSModel;
 const {DRV,drvGroupOf,clamp,num,median,sortedOf,pctOf,isoMinus,revisionsOf,consensusAt}=VM;
+const XD=(typeof module==="object"&&module.exports)?require("./exchange.js"):root.VSExchange;   // lịch chuyển sàn, ngày tạm ngừng để chuyển
 
 const VER="s2";                       // phiên bản bộ quy tắc, ghi vào từng tín hiệu để kiểm định theo phiên bản
 const EV_DAYS=10;                     // tin, khuyến nghị, sự kiện: xét trong 10 ngày lịch gần nhất (sổ tín hiệu tự bỏ trùng theo mã định danh)
@@ -33,7 +34,7 @@ const PRICED={
 
 /* ---------- dựng dữ liệu ---------- */
 const isoOfUnix=t=>new Date((+t+7*3600)*1000).toISOString().slice(0,10);
-/* raw = {shards:[{t,s}] (tệp a/p), uni (universe.json), q, recs, ev, disc:[{r}], mk, fspub, ix (a/ix.json)} */
+/* raw = {shards:[{t,s}] (tệp a/p), uni (universe.json), q, recs, ev, disc:[{r}], mk, fspub, ix (a/ix.json), xf (lịch chuyển sàn, mặc định exchange.js)} */
 function build(raw){
   const ds=new Set(); for(const sh of raw.shards) for(const d of sh.t) ds.add(d);
   const dates=[...ds].sort(), N=dates.length, di={}; dates.forEach((d,i)=>di[d]=i);
@@ -51,11 +52,17 @@ function build(raw){
       }
     }
   }
+  /* Mã tạm ngừng để chuyển sàn: ngày ngừng không phải phiên của mã đó. Giá giữ giá đóng cửa trước đó (để đo lợi nhuận qua đoạn ngừng),
+     khối lượng, GTGD, giá mở cửa để trống (không vào lệnh được, không tính là thanh khoản bằng 0). hal: các vị trí ngừng. */
+  const X=raw.xf||XD||null;
+  if(X) for(const t of X.T) for(const code of t.codes){ const P=px[code]; if(!P) continue;
+    for(const d of t.halt||[]){ const i=di[d]; if(i==null||P.v[i]>0) continue; let k=i-1; while(k>=0&&!num(P.c[k])) k--; if(k<0) continue;
+      (P.hal=P.hal||new Set()).add(i); P.c[i]=P.c[k]; P.raw[i]=P.raw[k]; P.o[i]=P.h[i]=P.l[i]=P.v[i]=P.val[i]=null; P.pe[i]=P.pe[k]; } }
   const info={};
   for(const s of (raw.uni&&raw.uni.stocks)||[]) info[s.c]={n:s.n,f:s.f,i:s.i,i4:s.i4,mcap:s.fu&&s.fu.mcap};
   const idx=mk(), I=raw.uni&&raw.uni.indices&&raw.uni.indices.VNINDEX;
-  const idxo=mk(), X=raw.ix&&raw.ix.VNINDEX;                    // VN-Index 5 năm trong kho (a/ix.json); thiếu thì dùng 1 năm trong universe.json
-  if(X) X.t.forEach((d,j)=>{ const i=di[d]; if(i!=null&&num(X.c[j])){ idx[i]=X.c[j]; idxo[i]=num(X.o[j])?X.o[j]:null; } });
+  const idxo=mk(), V=raw.ix&&raw.ix.VNINDEX;                    // VN-Index 5 năm trong kho (a/ix.json); thiếu thì dùng 1 năm trong universe.json
+  if(V) V.t.forEach((d,j)=>{ const i=di[d]; if(i!=null&&num(V.c[j])){ idx[i]=V.c[j]; idxo[i]=num(V.o[j])?V.o[j]:null; } });
   else if(I) I.t.forEach((t,j)=>{ const i=di[isoOfUnix(t)]; if(i!=null&&num(I.c[j])){ idx[i]=I.c[j]; idxo[i]=num(I.o[j])?I.o[j]:null; } });
   const recs={};
   for(const x of (raw.recs&&raw.recs.r)||[]) (recs[x[0]]=recs[x[0]]||[]).push([x[1],x[2],x[3],x[4],x[5],x[6]]);
@@ -63,7 +70,7 @@ function build(raw){
   disc.sort((p,q)=>p[3]<q[3]?-1:p[3]>q[3]?1:0);                 // sắp theo ngày để tìm nhanh cửa sổ ngày
   const sectors={}; for(const c in info){ const k=info[c].i; if(k&&px[c]) (sectors[k]=sectors[k]||[]).push(c); }
   const fcr={}; for(const e of (raw.fcr&&raw.fcr.e)||[]) if(e&&e.c&&e.dir) (fcr[e.c]=fcr[e.c]||[]).push(e);   // thay đổi dự phóng từ báo cáo PDF (fc-run.js)
-  return {dates,di,N,px,info,idx,idxo,recs,disc,sectors,q:(raw.q&&raw.q.s)||{},ev:raw.ev||{},mk:(raw.mk&&raw.mk.s)||{},fspub:raw.fspub||{},fcr:fcr};
+  return {dates,di,N,px,info,idx,idxo,recs,disc,sectors,q:(raw.q&&raw.q.s)||{},ev:raw.ev||{},mk:(raw.mk&&raw.mk.s)||{},fspub:raw.fspub||{},fcr:fcr,X};
 }
 
 /* ---------- tiện ích chuỗi giá ---------- */
@@ -71,6 +78,16 @@ const mean=(a,s,e)=>{ let t=0,k=0; for(let i=Math.max(0,s);i<e;i++) if(num(a[i])
 const sum=(a,s,e)=>{ let t=0; for(let i=Math.max(0,s);i<e;i++) if(num(a[i])) t+=a[i]; return t; };
 const ret=(c,a,b)=>a>=0&&num(c[a])&&num(c[b])&&c[a]>0?c[b]/c[a]-1:null;
 const liquid=(P,i)=>{ const m=mean(P.val,i-60,i); return m!=null&&m>=LIQ; };
+/* chuỗi của mã sau khi bỏ các ngày tạm ngừng để chuyển sàn, và vị trí của phiên i trong chuỗi đó; null nếu i là ngày ngừng */
+function live(P,i){
+  if(!P.hal) return {P,i}; if(P.hal.has(i)) return null;
+  if(!P._lv){ const keep=[], pos={}; for(let k=0;k<P.c.length;k++) if(!P.hal.has(k)){ pos[k]=keep.length; keep.push(k); }
+    const Q={}; for(const f of ["o","c","h","l","raw","v","val","pe"]) Q[f]=keep.map(k=>P[f][k]); P._lv={Q,pos}; }
+  return {P:P._lv.Q,i:P._lv.pos[i]};
+}
+const prevLive=(P,i)=>{ let k=i-1; if(P.hal) while(k>=0&&P.hal.has(k)) k--; return k; };
+/* tổng trong [s,e), quy về đủ số phiên khi mã có ngày tạm ngừng để chuyển sàn trong khoảng đó (không coi ngày ngừng là 0) */
+const sumLive=(P,a,s,e)=>{ const t=sum(a,s,e); if(!P.hal) return t; let h=0; for(const k of P.hal) if(k>=s&&k<e) h++; const n=e-Math.max(0,s); return h&&n>h?t*n/(n-h):t; };
 const lastIdx=(D,iso)=>{ let lo=0,hi=D.N-1,r=-1; while(lo<=hi){ const m=(lo+hi)>>1; if(D.dates[m]<=iso){ r=m; lo=m+1; } else hi=m-1; } return r; };
 const r2=x=>num(x)?Math.round(x*1e4)/1e4:null;
 const sc=x=>Math.round(clamp(x,0,100));
@@ -117,6 +134,7 @@ function pricedGroup(D,codes,iEv,iNow,dir){
 
 /* ---------- 1, 2: dòng tiền và khối lượng ---------- */
 function flowAt(P,i){
+  const V=live(P,i); if(!V) return null; P=V.P; i=V.i;
   if(i<70||!num(P.c[i])) return null;
   const a60=mean(P.val,i-65,i-4); if(a60==null||a60<LIQ) return null;
   const s5=sum(P.val,i-4,i+1), r5=s5/(5*a60); if(r5<1.8) return null;
@@ -126,6 +144,7 @@ function flowAt(P,i){
   return dir?{dir,r5,cmf,r}:null;
 }
 function volAt(P,i){
+  const V=live(P,i); if(!V) return null; P=V.P; i=V.i;
   if(i<65||!num(P.c[i])) return null;
   const a20=mean(P.v,i-20,i), a60=mean(P.v,i-60,i), vr=a20?P.v[i]/a20:0;
   if(!(vr>=3&&P.v[i]>=2*a60)) return null;
@@ -145,10 +164,10 @@ function rotAt(D,sec,i){
   if(i<70) return null;
   let s5=0,s60=0,t5=0,t60=0; const top=[];
   const TT=D._tot||(D._tot={});                                  // tổng GTGD toàn thị trường theo phiên, tính một lần
-  if(!TT[i]){ let a5=0,a60=0; for(const c in D.px){ const P=D.px[c]; a5+=sum(P.val,i-4,i+1); a60+=sum(P.val,i-64,i-4); } TT[i]=[a5,a60]; }
+  if(!TT[i]){ let a5=0,a60=0; for(const c in D.px){ const P=D.px[c]; a5+=sumLive(P,P.val,i-4,i+1); a60+=sumLive(P,P.val,i-64,i-4); } TT[i]=[a5,a60]; }
   t5=TT[i][0]; t60=TT[i][1];
   const L=[];
-  for(const c of D.sectors[sec]||[]){ const P=D.px[c]; if(!liquid(P,i-4)) continue; const a=sum(P.val,i-4,i+1), b=sum(P.val,i-64,i-4); s5+=a; s60+=b; const r=ret(P.c,i-5,i); if(r!=null) L.push(r); top.push([c,a]); }
+  for(const c of D.sectors[sec]||[]){ const P=D.px[c]; if(!liquid(P,i-4)) continue; const a=sumLive(P,P.val,i-4,i+1), b=sumLive(P,P.val,i-64,i-4); s5+=a; s60+=b; const r=ret(P.c,i-5,i); if(r!=null) L.push(r); top.push([c,a]); }
   if(L.length<5||!t5||!t60||!s60) return null;
   const ratio=(s5/t5)/(s60/t60), rs=median(L)-(ret(D.idx,i-5,i)??0);
   const dir=ratio>=1.3&&rs>=.01?1:ratio>=1.3&&rs<=-.01?-1:ratio<=.7&&rs<=-.01?-1:0;
@@ -189,7 +208,7 @@ function detect(D,opt={}){
     const P=D.px[code];
     for(let i=Math.max(0,iNow-look+1);i<=iNow;i++){
       const f=flowAt(P,i);
-      if(f&&!flowAt(P,i-1)) add({id:"flow|"+code+"|"+D.dates[i],t:"flow",code,d:D.dates[i],dir:f.dir,
+      if(f&&!flowAt(P,prevLive(P,i))) add({id:"flow|"+code+"|"+D.dates[i],t:"flow",code,d:D.dates[i],dir:f.dir,
         sc:sc(35+15*Math.min(f.r5-1.8,2)+60*Math.abs(f.cmf)),
         ti:(f.dir>0?"Tiền vào mạnh 5 phiên":"Tiền rút mạnh 5 phiên")+": GTGD gấp "+f.r5.toFixed(1).replace(".",",")+" lần bình quân, đóng cửa "+(f.dir>0?"gần đỉnh":"gần đáy")+" phiên",
         x:{r5:r2(f.r5),cmf:r2(f.cmf),r:r2(f.r)}},pricedIn(D,code,i,iNow,f.dir));
@@ -321,7 +340,7 @@ function detect(D,opt={}){
   let k0=0,k1=D.disc.length; while(k0<k1){ const m=(k0+k1)>>1; if(D.disc[m][3]<from) k0=m+1; else k1=m; }
   for(let k=k0;k<D.disc.length&&D.disc[k][3]<=asOf;k++){
     const x=D.disc[k], d=x[3];
-    const t=x[6]||"", codes=String(x[1]||"").split(/[,;\s]+/).filter(c=>D.info[c]&&D.px[c]); if(!codes.length) continue;
+    const t=x[6]||"", codes=String(x[1]||"").split(/[,;\s]+/).filter(c=>D.info[c]&&D.px[c]&&!(D.X&&D.X.notice(c,t,d))); if(!codes.length) continue;   // bỏ thông báo thủ tục chuyển sàn (hủy niêm yết HNX, tạm ngừng để chuyển): không phải rủi ro của doanh nghiệp
     const iEv=lastIdx(D,d); if(iEv<0) continue;
     const src={id:x[0],url:x[7]||null,ty:x[2]};
     for(const code of codes){
@@ -341,6 +360,6 @@ function detect(D,opt={}){
   return {asOf,ver:VER,n:out.length,signals:out.sort((p,q)=>q.sc-p.sc)};
 }
 
-const S={VER,TYPES,PRICED,COM_N,EV_DAYS,RX_RISK,RX_RISK_NO,RX_DEAL,RX_DEAL_NO,build,detect,pricedIn,classify,isoOfUnix,comAt};
+const S={VER,TYPES,PRICED,COM_N,EV_DAYS,RX_RISK,RX_RISK_NO,RX_DEAL,RX_DEAL_NO,build,detect,pricedIn,classify,isoOfUnix,comAt,flowAt,volAt,rotAt};
 if(typeof module==="object"&&module.exports) module.exports=S; else root.VSSignals=S;
 })(typeof globalThis!=="undefined"?globalThis:this);

@@ -5,7 +5,7 @@
    Chống bỏ sót: chồng lấn ngày, phân trang tới khi gặp tin đã biết; sau thời gian gián đoạn thì đọc lại từ ngày của lần chạy cuối;
    đối chiếu cuối ngày với toàn bộ danh sách của từng sở (tin thiếu được nạp, đánh dấu bổ sung, tính vào tỷ lệ bỏ sót).
    Không ghi đè lịch sử: bản ghi nguồn chỉ thêm; sự kiện đổi tiêu đề thì tăng phiên bản và giữ tiêu đề cũ trong revs. */
-import { parseHose, parseHnx, parseVnd, parseRss, classify, matchEvent, matchRevision, tokens, latencyStats, vnDay, VN, ORIGIN, SRC_NAME, DIR_TEXT, REV_RE } from "./events.js";
+import { parseHose, parseHnx, parseVnd, parseRss, classify, matchEvent, matchRevision, tokens, latencyStats, vnDay, VN, ORIGIN, SRC_NAME, DIR_TEXT, REV_RE, cohort, homeExch } from "./events.js";
 import { parseFomcCalendar, parseBeaSchedule, parseBlsIcs, blsSeries, blsValues, parseFomcStatement, putActual, addCons, parseBeaNipa, IND } from "./calendar.js";
 
 export const SITE = "https://vietstride.pages.dev";
@@ -221,6 +221,9 @@ export class EventStore {
   /* giờ công bố của sự kiện = giờ sớm nhất của các nguồn gốc (sở, cơ quan ban hành); xác minh theo số nguồn */
   refreshPub(eid) {
     const S = this.q("SELECT s, pub, prec FROM src WHERE eid=?", eid), O = S.filter(x => ORIGIN.has(x.s) && x.pub).sort((a, b) => a.pub.localeCompare(b.pub));
+    // mã đã chuyển sang HOSE: giờ công bố theo HOSE nếu HOSE có tin, HNX chỉ còn là nguồn đối chiếu
+    const code = O.length > 1 ? (this.q("SELECT code FROM ev WHERE eid=?", eid)[0] || {}).code : null;
+    if (code && cohort(code, Date.parse(O[0].pub)) === "sau") { const i = O.findIndex(x => x.s === "hose"); if (i > 0) O.unshift(O.splice(i, 1)[0]); }
     const verify = O.length && S.length > 1 ? "doi-chieu" : O.length ? "nguon-goc" : "chua-xac-minh";
     if (O.length) this.q("UPDATE ev SET t_pub=?, prec=?, verify=? WHERE eid=?", O[0].pub, O[0].prec, verify, eid);
     else this.q("UPDATE ev SET verify=? WHERE eid=?", verify, eid);
@@ -237,6 +240,7 @@ export class EventStore {
   }
   wantAlert(k, code, uni, watch) {
     if (k.type === "chinh-sach") return k.prio !== "P3";
+    if (k.type === "chuyen-san") return k.prio !== "P3" && watch.has(code);   // thủ tục chuyển sàn của 299 mã: không gửi hàng loạt, chỉ báo mã đang theo dõi khi tiêu đề chưa rõ lý do
     if (!code || !uni[code]) return false;                       // chỉ mã cổ phiếu trong danh mục (bỏ trái phiếu, chứng quyền, ETF)
     return k.prio === "P1" || (k.prio === "P2" && watch.has(code)) || (k.prio === "P2" && (uni[code][3] || 0) >= 1e12);
   }
@@ -354,10 +358,27 @@ export class EventStore {
       for (const k of ["s:" + A[i].s0, "prio:" + A[i].prio, "sp:" + A[i].s0 + "|" + A[i].prio]) { const x = dupBy[k] = dupBy[k] || { alerts: 0, dup: 0 }; x.alerts++; x.dup += d; }
     }
     for (const x of Object.values(dupBy)) x.dupRate = Math.round(x.dup / x.alerts * 10000) / 10000;
+    /* Đợt chuyển sàn: đo riêng nhóm mã chuyển, tách trước / trong / sau khi chuyển. onlyVnd: tin chỉ VNDirect có (sở chưa thấy);
+       firstVnd: VNDirect thấy trước; offHome: tin của sở có trước tiên không phải ở sở đang phụ trách mã (nguồn chuyển chậm). */
+    const uniM = this.get("uni", { m: {} }).m, mv = {}, R2 = [];
+    E.forEach((e, i) => {
+      const at = Date.parse(e.t_pub || "") || e.t_ingest, k = cohort(e.code, at); if (!k) return;
+      const x = mv[k] = mv[k] || { events: 0, live: 0, missed: 0, firstVnd: 0, onlyVnd: 0, offHome: 0, notices: 0, bySource: {} };
+      x.events++; if (e.type === "chuyen-san") x.notices++;
+      if (e.bfw === "doi-chieu") x.missed++;
+      if (e.bf) return;
+      x.live++; x.bySource[e.s0] = (x.bySource[e.s0] || 0) + 1;
+      const home = homeExch(e.code, at, uniM[e.code] && uniM[e.code][2]);
+      if (e.s0 === "vnd") { x.firstVnd++; if (!this.q("SELECT 1 x FROM src WHERE eid=? AND s<>? LIMIT 1", e.eid, "vnd").length) x.onlyVnd++; }
+      else if (home && fam(e.s0) !== home) x.offHome++;
+      R2.push(Object.assign({ mv: k, mvs: k + "|" + e.s0, mvp: k + "|" + e.prio }, rows[i]));
+    });
+    const mvLat = latencyStats(R2, ["mv", "mvs", "mvp"]); delete mvLat["tat-ca"];
     const sentAlerts = this.q("SELECT COUNT(*) n FROM alert WHERE sent BETWEEN ? AND ?", from, to)[0].n;
     const q = (a, p) => a.length ? Math.round(a[Math.min(a.length - 1, Math.floor((a.length - 1) * p + 0.5))] * 10) / 10 : null;
     return { from: isoS(from), to: isoS(to), events: E.length, backfill: E.filter(e => e.bf).length, gapEvents: E.filter(e => e.gap).length, latency: lat,
       pubToEmail: { n: sentSec.length, med: q(sentSec, .5), p95: q(sentSec, .95) }, coverage: cs, missBySourcePrio: miss, alerts: { created: A.length, sent: sentAlerts, suspectedDuplicates: dupA, dupRate: A.length ? Math.round(dupA / A.length * 10000) / 10000 : null, by: dupBy },
+      transfer: { groups: mv, latency: mvLat },
       uptime: this.health() };
   }
   /* bảng theo ngày (giờ VN): số liệu đo của ngày và tài nguyên thật đã dùng (từ nhật ký lần chạy); chốt ngày hôm trước từ 00:05 (đủ 1.440 phút) */

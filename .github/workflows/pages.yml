@@ -68,7 +68,7 @@ jobs:
             if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               changed=$(git diff --name-only "$BEFORE" HEAD)
               echo "Tệp thay đổi:"; echo "$changed"
-              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
+              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|exchange\.(js|ps1)|exchange-(transfer|history)\.json|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
                 if echo "$changed" | grep -qE '^(index\.html|model\.js|app\.js|functions/|lib/)'; then mode=code; else mode=skip; fi
               fi
             fi
@@ -101,7 +101,10 @@ jobs:
       - name: Kiểm thử ghép lịch sử giá
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         shell: pwsh
-        run: ./tests/price-merge.tests.ps1
+        run: |
+          ./tests/price-merge.tests.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tests/exchange.tests.ps1
       - name: Kiểm thử bộ ngắt nguồn
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         shell: pwsh
@@ -165,7 +168,7 @@ jobs:
         if: steps.mode.outputs.mode != 'skip'
         run: |
           mkdir -p _site
-          cp index.html model.js signals.js quarantine.js app.js _site/
+          cp index.html model.js signals.js quarantine.js exchange.js exchange-transfer.json app.js _site/
           cp -r data _site/
       - name: Tạo dự án Cloudflare Pages nếu chưa có
         if: steps.mode.outputs.mode != 'skip'

@@ -102,12 +102,29 @@ foreach ($g in (Get-Json "$VN/industry_classification?q=industryLevel:2&size=100
 foreach ($g in (Get-Json "$VN/industry_classification?q=industryLevel:4&size=300").data) {
   foreach ($c in ($g.codeList -split ',')) { if ($c) { $ind4[$c.Trim()] = $g.vietnameseName.Trim() } }
 }
-$codes = @($stocks | % { $_.code })
-"Mã: $($stocks.Count)"
+# Sàn theo lịch chính thức (exchange-transfer.json), bản đang xuất bản để giữ mã và chỉ số mà nguồn tạm không trả trong đợt chuyển sàn
+. (Join-Path $PSScriptRoot "exchange.ps1")
+$XF = Read-Transfers (Join-Path $PSScriptRoot "exchange-transfer.json")
+$pubU = $null; $pubW = $null
+try { $pubU = Get-SiteJson "universe.json"; $pubW = Get-SiteJson "w5.json" } catch { "Không đọc được danh sách mã trên trang ($($_.Exception.Message))" }
 
 # 2. Chỉ số thị trường 5 năm => lịch phiên chung D5, 260 phiên cuối là D
 $ix5 = [ordered]@{}
-foreach ($s in @("VNINDEX","VN30","HNX","UPCOM")) { $ix5[$s] = Get-Json "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$s&from=$from&to=$to" }
+foreach ($s in @("VNINDEX","VN30","HNX","UPCOM")) {
+  $il = Get-IndexLast $XF $s; $ended = $il -and $ix5.VNINDEX -and (IsoOf $ix5.VNINDEX.t[-1]) -gt $il
+  $j = $null; try { $j = Get-Json "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=$s&from=$from&to=$to" } catch { if (-not $ended) { throw } }
+  if ($ended) {
+    # chỉ số đã dừng theo thông báo chính thức: giữ lịch sử đến phiên cuối, bỏ điểm nguồn vẫn ghi sau ngày dừng
+    if ((-not $j -or -not $j.t -or -not $j.t.Count) -and $pubU -and $pubU.indices.$s) { $j = $pubU.indices.$s; "Chỉ số $s đã dừng, nguồn không còn trả: giữ lịch sử của bản đang xuất bản" }
+    if ($j -and $j.t) {
+      $e = $j.t.Count - 1; while ($e -ge 0 -and (IsoOf $j.t[$e]) -gt $il) { $e-- }
+      if ($e -ge 0) { $j = [pscustomobject]@{ t = @($j.t[0..$e]); o = @($j.o[0..$e]); h = @($j.h[0..$e]); l = @($j.l[0..$e]); c = @($j.c[0..$e]); v = @($j.v[0..$e]) } }
+    }
+    if (-not $j -or -not $j.t -or -not $j.t.Count) { "Chỉ số $s đã dừng và không có lịch sử để giữ"; continue }
+    "Chỉ số $s đã dừng sau phiên $il, lịch sử đến $(IsoOf $j.t[-1])"
+  }
+  $ix5[$s] = $j
+}
 $D5 = @($ix5.VNINDEX.t | % { [long]$_ })
 $N5 = $D5.Count
 $k0 = [Math]::Max(0, $N5 - $BARS)
@@ -127,6 +144,14 @@ for ($i = 0; $i -lt $N5; $i++) {
 }
 $mIdx = @($mIdx | Select-Object -Last 60)
 $monthDates = @($mIdx | % { IsoOf $D5[$_] })
+# Danh sách mã theo sàn chính thức tại phiên cuối: bỏ mã trùng hai sàn, sửa sàn nguồn báo chậm, giữ mã chuyển sàn nguồn chưa trả
+$rs = Resolve-Stocks $XF $stocks $(if ($pubU) { $pubU.stocks } else { $null }) (IsoOf $D[-1])
+$stocks = $rs.stocks
+$codes = @($stocks | % { $_.code })
+"Mã: $($stocks.Count) (" + ((@($stocks | Group-Object floor | Sort-Object Name | % { "$($_.Name) $($_.Count)" })) -join ", ") + ")"
+foreach ($k in @(@("dup", "trùng ở hai sàn, giữ một dòng"), @("late", "nguồn chưa đổi sàn, dùng sàn chính thức"), @("early", "nguồn đổi sàn trước ngày hiệu lực, dùng sàn chính thức"), @("kept", "chuyển sàn nhưng nguồn chưa trả, giữ theo bản đang xuất bản"))) {
+  $L = @($rs.log[$k[0]]); if ($L.Count) { "Chuyển sàn: $($L.Count) mã $($k[1]): " + (($L | Select-Object -First 15) -join ",") }
+}
 
 if (-not $Only -or $Only -eq "prices") {
 # 3. Lịch sử giá từng mã. Mặc định cập nhật tăng dần: lấy lịch sử đã xuất bản trên trang, mỗi mã chỉ tải khoảng 10 phiên
@@ -144,7 +169,7 @@ $cx = @{ D5 = $D5; pos = $pos; k0 = $k0; wIdx = $wIdx; ws = -1; oldD = $null; ol
 $old = $null; $ws = -1
 if ($env:FULL_REFRESH -ne '1') {
   try {
-    $ou = Get-SiteJson "universe.json"; $ow = Get-SiteJson "w5.json"
+    $ou = if ($pubU) { $pubU } else { Get-SiteJson "universe.json" }; $ow = if ($pubW) { $pubW } else { Get-SiteJson "w5.json" }
     $hn = @($ou.shards | % { "h-$_.json" }); $res = Get-Many @($hn | % { SiteUrl $_ }) 8
     $oh = @{}
     foreach ($nm in $hn) { $t = $res[(SiteUrl $nm)]; if (-not $t) { throw "Không đọc được $nm" }; foreach ($pp in ($t | ConvertFrom-Json).PSObject.Properties) { $oh[$pp.Name] = $pp.Value } }
@@ -207,7 +232,11 @@ for ($b = 0; $b -lt $full.Count; $b += 16) {
 $old = $null; $oh = $null
 "Có lịch sử: $($hist.Count) (ghép tăng dần $nInc mã, tải đủ 5 năm $($full.Count) mã: $nAdj mã do nguồn điều chỉnh giá, $nEv mã có sự kiện quyền 7 ngày qua, $($recInc.Count) mã đối chiếu định kỳ nhóm $recGroup/20)"
 if ($recInc.Count) { if ($recBad.Count) { "Đối chiếu định kỳ: $($recBad.Count)/$($recInc.Count) mã ghép tăng dần lệch bản tải đủ, đã thay bằng bản tải đủ: " + (($recBad | Select-Object -First 20) -join ", ") } else { "Đối chiếu định kỳ: $($recInc.Count) mã ghép tăng dần khớp bản tải đủ" } }
-$wix = [ordered]@{}; foreach ($s in $ix5.Keys) { $cc = $ix5[$s].c; $wix[$s] = @($wIdx | % { R2 $cc[$_] }) }
+# phiên tạm ngừng để chuyển sàn: khối lượng rỗng, không phải phiên thanh khoản bằng 0
+$Diso = @($D | % { IsoOf $_ }); $nHalt = 0; foreach ($c in @($hist.Keys)) { $nHalt += Set-Halt $XF $c $hist[$c] $Diso }
+if ($nHalt) { "Chuyển sàn: $nHalt lượt mã × phiên tạm ngừng được ghi khối lượng rỗng" }
+$wT = @($wIdx | % { $D5[$_] })
+$wix = [ordered]@{}; foreach ($s in $ix5.Keys) { $wix[$s] = Get-WeekIndex $wT $ix5[$s].t $ix5[$s].c $(if ($pubW) { $pubW.t } else { $null }) $(if ($pubW) { $pubW.idx.$s } else { $null }) }
 Save "w5.json" ([ordered]@{ t = @($wIdx | % { $D5[$_] }); idx = $wix; c = $week }) 4
 
 # 4. Chỉ số tài chính quý gần nhất theo lô 40 mã (VNDirect ratios)
@@ -250,7 +279,9 @@ foreach ($st in ($stocks | Sort-Object code)) {
   if (-not $shards[$sh]) { $shards[$sh] = [ordered]@{} }
   $shards[$sh][$c] = $hist[$c]
   $nm = if ($st.shortName) { $st.shortName } else { $st.companyName }
-  $list += ,([ordered]@{ c = $c; n = ([string]$nm).Trim(); f = $st.floor; i = $ind[$c]; i4 = $ind4[$c]; x = $st.indexCode; fu = $fund[$c]; b = $band[$c] })
+  $row = [ordered]@{ c = $c; n = ([string]$nm).Trim(); f = $st.floor; i = $ind[$c]; i4 = $ind4[$c]; x = $st.indexCode; fu = $fund[$c]; b = $band[$c] }
+  if ($st.srcFloor) { $row.fs = $st.srcFloor }   # sàn nguồn đang báo khi khác lịch chính thức
+  $list += , $row
 }
 foreach ($k in $shards.Keys) { Save "h-$k.json" $shards[$k] 4 }
 Save "universe.json" ([ordered]@{ updated = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ssK"); source = "VNDirect"; dates = $D; bandDate = $lastDate; indices = $indices; shards = @($shards.Keys | Sort-Object); stocks = $list })

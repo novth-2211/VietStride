@@ -11,6 +11,7 @@
 #   a/recs.json              : khuyến nghị và giá mục tiêu từng CTCK từ 2019
 #   a/disc/<năm-tháng>.json  : công bố thông tin chính thức (HOSE, HNX, UPCoM) có giờ công bố và tệp gốc, từ 01/2024
 #   a/fspub.json             : thời điểm công bố BCTC thực tế của từng quý
+#   a/floor.json             : lịch sử sàn của từng mã theo ngày hiệu lực (h) và sàn mới nhất (cur); chỉ ghi thêm, không sửa sàn của ngày cũ
 #   a/ix.json                : VN-Index theo ngày (giá mở, đóng cửa), cộng dồn, làm chuẩn so sánh khi kiểm định
 #   a/adj.json               : các lần nguồn điều chỉnh lại giá quá khứ (chia cổ tức, phát hành thêm)
 #   a/rev/<năm>.json         : các lần nguồn sửa số liệu đã lưu [thời điểm phát hiện, loại, mã, trường, ngày dữ liệu, cũ, mới]
@@ -47,6 +48,8 @@ $vnNow = [DateTime]::UtcNow.AddHours(7)
 $today = $vnNow.ToString("yyyy-MM-dd", $IC)
 $only = @($Codes -split '[,\s]+' | ? { $_ } | % { $_.Trim().ToUpper() })
 $sw = [Diagnostics.Stopwatch]::StartNew()
+. (Join-Path $PSScriptRoot "exchange.ps1")
+$XF = Read-Transfers (Join-Path $PSScriptRoot "exchange-transfer.json")
 function Log($s) { "[{0,4}s] {1}" -f [int]$sw.Elapsed.TotalSeconds, $s }
 
 # ---------- JSON: đọc ra bảng băm (nhanh, không đổi kiểu ngày), ghi bằng tay để kết quả ổn định ----------
@@ -189,7 +192,23 @@ $lastDate = Str $MAN.lastDate
 # ---------- 2. giá ngày, P/E, P/B ----------
 $FIELDS = @("o", "h", "l", "c", "ac", "v", "pv", "val", "pe", "pb")
 $TRACKED = @{ c = 1; v = 1; val = 1; pe = 1; pb = 1 }
-$PF = "code,date,open,high,low,close,adClose,nmVolume,nmValue,ptVolume"
+$PF = "code,date,open,high,low,close,adClose,nmVolume,nmValue,ptVolume,floor"
+# lịch sử sàn: khởi tạo từ exchange-history.json (sàn từng phiên của VNDirect từ 2021), sau đó ghi thêm mỗi khi mã đổi sàn
+$FL = ReadA "floor.json"
+if (-not $FL) { $seed = FromJson ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "exchange-history.json"), $enc)); $FL = @{ v = 1; from = $seed.from; d = $null; cur = @{}; h = $seed.h } }
+$FLh = @{}; foreach ($c in $FL.h.Keys) { $L = New-Object System.Collections.Generic.List[object]; foreach ($x in $FL.h[$c]) { $L.Add(@((Str $x[0]), [string]$x[1])) }; $FLh[[string]$c] = $L }
+$FLc = @{}; foreach ($c in $FL.cur.Keys) { $FLc[[string]$c] = [string]$FL.cur[$c] }
+$FLd = Str $FL.d; $FLn = @()
+function PutFloor([string]$c, [string]$d, [string]$src) {
+  if (-not $src -or ($script:FLd -and [string]::CompareOrdinal($d, $script:FLd) -le 0)) { return }
+  $f = (Get-EffFloor $XF $c $src $d).f; $cur = $FLc[$c]
+  if (-not $cur -and $FLh[$c]) { $cur = $FLh[$c][$FLh[$c].Count - 1][1] }
+  if ($cur -and $cur -ne $f) {
+    if (-not $FLh[$c]) { $FLh[$c] = New-Object System.Collections.Generic.List[object]; $FLh[$c].Add(@((Str $FL.from), $cur)) }
+    if ($FLh[$c][$FLh[$c].Count - 1][1] -ne $f) { $FLh[$c].Add(@($d, $f)); $script:FLn += "$c $cur→$f" }
+  }
+  $FLc[$c] = $f
+}
 $SHARDS = @{}
 function GetShard([string]$key) {
   if ($SHARDS.ContainsKey($key)) { return $SHARDS[$key] }
@@ -255,6 +274,7 @@ function Refetch($codes, [bool]$logAdj) {
       $chg = $null
       foreach ($r in (FromJson $txt).data) {
         $v = PriceVals $r; if (-not $v) { continue }; $d = Str $r.date
+        if (-not $v.v -and -not $v.pv -and (Test-Halted $XF $c $d)) { continue }
         if ($logAdj) { $ok = GetVal $c $d "ac"; if (AdjChanged $ok $v.ac) { $chg = @($d, $ok, $v.ac) } }
         Put $c $d $v $logAdj
       }
@@ -299,7 +319,10 @@ try {
       $isNew = $d -gt $lastDate
       foreach ($r in $rows) {
         $c = [string]$r.code; if ($only.Count -and $only -notcontains $c) { continue }
+        if ($isNew) { PutFloor $c $d ([string]$r.floor) }
         $v = PriceVals $r; if (-not $v) { continue }
+        # phiên tạm ngừng để chuyển sàn: không ghi dòng khối lượng 0 (không có phiên, khác với phiên không ai mua bán)
+        if (-not $v.v -and -not $v.pv -and (Test-Halted $XF $c $d)) { continue }
         if (-not $isNew) { $ok = GetVal $c $d "ac"; if (AdjChanged $ok $v.ac) { [void]$refetch.Add($c); continue } }
         elseif ($null -eq (GetVal $c $lastDate "c") -and -not (GetShard (KeyOf $c $lastDate)).s.ContainsKey($c)) { [void]$refetch.Add($c) }
         Put $c $d $v (-not $isNew)
@@ -310,7 +333,12 @@ try {
           $f = if ([string]$r.itemCode -eq "51006") { "pe" } else { "pb" }; Put $c $d @{ $f = (Sg $r.value 5) } (-not $isNew)
         }
       }
-      if ($isNew) { $newDates += $d }
+      if ($isNew) { $newDates += $d; $FLd = $d }
+    }
+    if ($newDates.Count) {
+      $h = [ordered]@{}; foreach ($c in ($FLh.Keys | Sort-Object)) { $h[$c] = $FLh[$c] }; $cur = [ordered]@{}; foreach ($c in ($FLc.Keys | Sort-Object)) { $cur[$c] = $FLc[$c] }
+      SaveA "floor.json" ([ordered]@{ v = 1; from = (Str $FL.from); d = $FLd; h = $h; cur = $cur })
+      if ($FLn.Count) { Log "Đổi sàn: $($FLn.Count) mã: $(($FLn | Select-Object -First 10) -join ', ')" }
     }
     if ($refetch.Count) { Log "Tải lại toàn bộ lịch sử $($refetch.Count) mã do nguồn điều chỉnh giá hoặc mã mới: $(@($refetch) -join ',')"; Refetch @($refetch) $true }
   }

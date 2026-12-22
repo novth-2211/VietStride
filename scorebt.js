@@ -45,7 +45,7 @@ function series(D){
   const S={};
   for(const code in D.px){
     const P=D.px[code], ix=[];
-    for(let i=0;i<D.N;i++) if(num(P.c[i])&&P.c[i]>0) ix.push(i);
+    for(let i=0;i<D.N;i++) if(num(P.c[i])&&P.c[i]>0&&!(P.hal&&P.hal.has(i))) ix.push(i);   // ngày tạm ngừng để chuyển sàn không phải phiên
     if(ix.length<60) continue;
     const c=ix.map(i=>P.c[i]), h=ix.map(i=>num(P.h[i])?P.h[i]:P.c[i]), l=ix.map(i=>num(P.l[i])?P.l[i]:P.c[i]), v=ix.map(i=>P.v[i]||0), raw=ix.map(i=>P.raw[i]);
     const md=macd(c);

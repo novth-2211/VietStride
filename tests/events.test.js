@@ -38,7 +38,7 @@ const hnxHtml = rows => `<div>Hiển thị <table><thead><tr><th>STT</th></tr></
 const vndJson = L => JSON.stringify({ data: L.map(x => Object.assign({ newsGroup: "disclosure", newsType: "other", attachments: [] }, x)), currentPage: 1, size: 200 });
 const rss = L => `<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>${L.map(x => `<item><title>${x.title}</title><link><![CDATA[${x.link}]]></link><pubDate><![CDATA[${x.pub}]]></pubDate></item>`).join("")}</channel></rss>`;
 const UNI = { stocks: [{ c: "MWG", n: "CTCP Đầu tư Thế Giới Di Động", i: "Bán lẻ", f: "HOSE", fu: { mcap: 9e13 } }, { c: "TCB", n: "Techcombank", i: "Ngân hàng", f: "HOSE", fu: { mcap: 2e14 } },
-  { c: "CAR", n: "CTCP Tập đoàn Giáo dục Trí Việt", i: "Giáo dục", f: "HNX", fu: { mcap: 5e10 } }, { c: "PRC", n: "CTCP Logistics Portserco", i: "Vận tải", f: "HNX", fu: { mcap: 3e10 } }] };
+  { c: "CAR", n: "CTCP Tập đoàn Giáo dục Trí Việt", i: "Giáo dục", f: "HNX", fu: { mcap: 5e10 } }, { c: "PRC", n: "CTCP Logistics Portserco", i: "Vận tải", f: "HNX", fu: { mcap: 3e10 } }, { c: "SHS", n: "Chứng khoán Sài Gòn Hà Nội", i: "Chứng khoán", f: "HNX", fu: { mcap: 1.5e13 } }, { c: "PVS", n: "PTSC", i: "Dầu khí", f: "HNX", fu: { mcap: 1.6e13 } }] };
 
 /* nguồn giả: S[nguồn] = hàm(trang, url, body) → văn bản; ghi lại mọi lời gọi */
 function net(S) {
@@ -401,4 +401,38 @@ test("BEA API (khi có khóa): đọc GDP, PCE sau giờ công bố; không có 
     if (!key) { assert.equal(calls.length, 0); assert.equal(row.actual, undefined); }
     else { assert.equal(calls.length, 1); assert.deepEqual([row.actual, core.actual, row.actualAt], [0.2, 0.3, "2026-12-23T13:30:00Z"]); }
   }
+});
+
+/* ---------- đợt chuyển sàn HNX → HOSE (exchange-transfer.json) ---------- */
+test("Chuyển sàn: thông báo thủ tục của mã trong danh sách không thành P1; rủi ro thật vẫn P1", async () => {
+  const { classify } = await imp("events.js");
+  const c = (code, title, s = "hnxs") => { const k = classify({ s, code, title, pub: "2026-12-23T03:00:00Z" }); return [k.type, k.prio, k.dir]; };
+  assert.deepEqual(c("SHS", "Quyết định hủy niêm yết cổ phiếu do chuyển niêm yết sang HOSE"), ["chuyen-san", "P3", "trung-tinh"]);
+  assert.deepEqual(c("SHS", "Thông báo tạm ngừng giao dịch cổ phiếu"), ["chuyen-san", "P2", "chua-ro"]);
+  assert.deepEqual(c("SHS", "Quyết định đình chỉ giao dịch cổ phiếu"), ["phap-ly", "P1", "tieu-cuc"]);
+  assert.deepEqual(c("SHS", "Quyết định đưa cổ phiếu vào diện kiểm soát"), ["phap-ly", "P1", "tieu-cuc"]);
+  assert.deepEqual(c("MWG", "Quyết định hủy niêm yết cổ phiếu", "hose"), ["phap-ly", "P1", "tieu-cuc"]);
+  assert.deepEqual(c("SHS", "Báo cáo tài chính quý 4 năm 2026"), ["bctc", "P1", "chua-ro"]);
+});
+
+test("Chuyển sàn: đo riêng nhóm mã chuyển, tách trước và sau; sau khi chuyển ưu tiên giờ công bố của HOSE, VNDirect vẫn là nguồn đối chiếu", async () => {
+  const T1 = Date.parse("2026-12-23T03:00:00Z"), T2 = Date.parse("2026-12-28T03:00:00Z"); let h = [], n = [], v = [];
+  const S = { hose: () => hoseJson(h), hnx: () => hnxHtml(n), vnd: () => vndJson(v) };
+  const vd = (id, code, title, ms, src) => { const d = new Date(ms + 7 * 3600e3).toISOString(); return { newsId: id, tagCodes: code, newsTitle: code + ": " + title, newsDate: d.slice(0, 10), newsTime: d.slice(11, 19), newsSource: src, newsUrl: "" }; };
+  const { st } = await mk(S);
+  await st.tick(T1 - 60 * 60e3);
+  n = [hnxRow(700, "SHS", "Báo cáo tài chính quý 4 năm 2026", T1 - 60e3), hnxRow(701, "PVS", "Quyết định hủy niêm yết cổ phiếu để chuyển sang HOSE", T1 - 60e3)];
+  for (let i = 0; i <= 10; i++) await st.tick(T1 + i * 60e3);
+  await st.tick(T2 - 60 * 60e3); n = [];
+  v = [vd("v1", "SHS", "Nghị quyết HĐQT thông qua điều chỉnh kế hoạch kinh doanh năm 2027", T2 - 120e3, "HOSE")];
+  for (let i = 0; i <= 10; i++) await st.tick(T2 + i * 60e3);
+  h = [hoseItem(900, "SHS: Thông báo trúng thầu gói thầu số 5", T2 + 11 * 60e3)];
+  for (let i = 11; i <= 14; i++) await st.tick(T2 + i * 60e3);
+  const t = st.stats(new URLSearchParams("from=2026-12-22T00:00:00Z&to=2026-12-29T00:00:00Z")).transfer;
+  assert.equal(t.groups.truoc.bySource.hnx, 2); assert.equal(t.groups.truoc.notices, 1); assert.equal(t.groups.truoc.offHome, 0);
+  assert.equal(t.groups.sau.bySource.hose, 1); assert.equal(t.groups.sau.onlyVnd, 1); assert.equal(t.groups.sau.offHome, 0);
+  assert.ok(t.latency["mv:truoc"].pubToIngest.n >= 1 && t.latency["mvs:sau|hose"].pubToIngest.n === 1);
+  assert.equal(ev(st, "WHERE code='PVS' AND t_alert IS NOT NULL").length, 0, "thông báo chuyển sàn không gửi email");
+  st.q("INSERT INTO src(skey,eid,s,sid,code,title,pub,prec,seen,how,bf) VALUES('hnx:950','hose:900','hnx','950','SHS','x','2026-12-28T02:00:00Z','min',?,'thu',0)", T2);
+  st.refreshPub("hose:900"); assert.equal(ev(st, "WHERE eid='hose:900'")[0].t_pub, "2026-12-28T03:11:00Z", "giờ công bố theo HOSE");
 });

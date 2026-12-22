@@ -17,6 +17,8 @@ const IDX = [
 const $ = id => document.getElementById(id);
 const ls = { get(k,d){ try{ const v=localStorage.getItem(LS+":"+k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(LS+":"+k,JSON.stringify(v)); }catch(e){} if(ls.onSet) ls.onSet(k); } };
 
+/* Sàn theo ngày hiệu lực và đợt chuyển sàn (exchange.js); boot() nạp lịch từ exchange-transfer.json và lịch sử sàn từ data/a/floor.json */
+let XF=VSExchange;
 let U=null, D=[], SER={}, INFO={}, A={}, BAND={}, bandDate=null;
 let selected = ls.get("sel","FPT"), sortKey="score", sortDir=-1, sig="all", floorF="all", page=0, indMode="rsi";
 let style = ls.get("style","balanced"); if(!STYLES[style]) style="balanced";
@@ -72,8 +74,15 @@ function limits(code,ref){
    → 06 rủi ro & phản biện → 07 tổng hợp. Kết hợp từ dưới lên: chỉ số tài chính của từng doanh nghiệp so với ngành.
    ===================================================================== */
 
+/* chuỗi giá bỏ các ngày mã tạm ngừng để chuyển sàn (khối lượng null): đó không phải phiên, không tính vào bình quân, thanh khoản, chỉ báo */
+function liveSer(s){ if(!s.v.some(x=>x===null)) return s; const o={}; for(const k of ["o","h","l","c","v"]) o[k]=s[k].filter((_,i)=>s.v[i]!==null); return o; }
 function analyse(code, full){
-  const s=SER[code], inf=INFO[code], f=inf.fu||{};
+  const s0=SER[code], s=liveSer(s0), halt=s0.v[s0.v.length-1]===null, inf=INFO[code], f=inf.fu||{};
+  const out=analyseLive(code,full,s,inf,f);
+  if(out&&halt){ out.halt=true; out.d1=0; out.prev=out.px; out.v=0; out.val=0; out.vr=null; out.sig=[]; }   // hôm nay mã không giao dịch: không có biến động, không có tín hiệu
+  return out;
+}
+function analyseLive(code, full, s, inf, f){
   const c=s.c, h=s.h, l=s.l, v=s.v, n=c.length, i=n-1;
   if(n<2) return null;
   const px=c[i], prev=c[i-1];
@@ -457,10 +466,10 @@ const has=(r,side)=>r.sig.some(s=>s.side===side);
 /* ---------- data plumbing ---------- */
 function pad(code){ // forward-fill a series to the shared calendar D
   const s=SER[code]; const need=D.length-s.s;
-  while(s.c.length<need){ const x=s.c[s.c.length-1]; s.o.push(x);s.h.push(x);s.l.push(x);s.c.push(x);s.v.push(0); }
+  while(s.c.length<need){ const x=s.c[s.c.length-1]; s.o.push(x);s.h.push(x);s.l.push(x);s.c.push(x);s.v.push(XF.halted(code,iso(D[s.s+s.c.length-1]))?null:0); }
 }
 function addDate(t){ if(D.includes(t)) return; if(t<D[D.length-1]) return; D.push(t); for(const k in SER) pad(k); }
-function setBar(code,t,bar){ const s=SER[code]; if(!s) return; const p=D.indexOf(t)-s.s; if(p<0) return; pad(code); ["o","h","l","c","v"].forEach((f,q)=>s[f][p]=bar[q]); }
+function setBar(code,t,bar){ const s=SER[code]; if(!s) return; const p=D.indexOf(t)-s.s; if(p<0) return; pad(code); if(!(bar[4]>0)&&XF.halted(code,iso(t))) return; ["o","h","l","c","v"].forEach((f,q)=>s[f][p]=bar[q]); }
 let delta=ls.get("delta",null); // {days:{t:{code:[o,h,l,c,v]}}, band:{}, bandDate, idx:{}, updated}
 function applyDeltaTo(code){ if(!delta) return; for(const t in delta.days){ const b=delta.days[t][code]; if(b) setBar(code,+t,b); } }
 function mergeIndex(s,j){
@@ -474,11 +483,18 @@ function mergeIndex(s,j){
 }
 function idxAt(sym,t){ const ix=U.indices[sym]; if(!ix) return null; const p=ix.t.indexOf(t); return p>=0?ix.c[p]:null; }
 const inGroup=(code,g)=>{ const inf=INFO[code]; if(!inf) return false; if(g==="all") return true; if(g==="STAR") return stars.has(code); if(g==="VN30"||g==="HNX30") return inf.x===g; if(g==="VNINDEX") return inf.f==="HOSE"; return inf.f===g; };
+const floorGone=f=>XF.T.some(t=>t.all&&t.from===f&&todayIso()>=t.first);   // sàn không còn cổ phiếu niêm yết
+/* ghi chú chuyển sàn của một mã: trong đợt chuyển và 30 ngày sau đó */
+function moveNote(code){ const t=XF.find(code), d=todayIso(); if(!t||d>new Date(Date.parse(t.first)+30*864e5).toISOString().slice(0,10)) return "";
+  return d<t.halt[0]?" · chuyển sang "+t.to+" từ "+dmy(t.first)+" (tạm ngừng "+t.halt.map(dm).join(", ")+")":d<t.first?" · tạm ngừng để chuyển sang "+t.to+", giao dịch lại "+dmy(t.first):" · chuyển từ "+t.from+" ngày "+dmy(t.first); }
 function computeLiq(){
   const n=D.length, L={HOSE:new Float64Array(n),HNX:new Float64Array(n),UPCOM:new Float64Array(n),VN30:new Float64Array(n)};
-  for(const code in SER){ const s=SER[code], inf=INFO[code]; if(!inf||!L[inf.f]) continue; const T=L[inf.f], X=inf.x==="VN30"?L.VN30:null;
-    for(let k=0;k<s.c.length;k++){ const val=s.c[k]*s.v[k]*1000; T[s.s+k]+=val; if(X) X[s.s+k]+=val; } }
-  LIQ=L;
+  /* mỗi phiên tính vào sàn của mã tại chính phiên đó; mv: phần của mã chuyển sàn, off: phiên các mã đó tạm ngừng */
+  const day=D.map(iso), mv=new Float64Array(n), off=new Uint8Array(n);
+  for(const t of XF.T) day.forEach((d,k)=>{ if(t.hs.has(d)) off[k]=1; });
+  for(const code in SER){ const s=SER[code], inf=INFO[code]; if(!inf) continue; const tr=XF.find(code), dyn=tr||XF.H[code], X=inf.x==="VN30"?L.VN30:null; let T=L[inf.f]; if(!T&&!dyn) continue;
+    for(let k=0;k<s.c.length;k++){ const val=s.c[k]*s.v[k]*1000; if(!val) continue; const p=s.s+k; if(dyn) T=L[XF.floorAt(code,day[p],inf.f)]; if(!T) continue; T[p]+=val; if(tr) mv[p]+=val; if(X) X[p]+=val; } }
+  L.mv=mv; L.off=off; LIQ=L;
 }
 
 /* ---------- network ---------- */
@@ -507,7 +523,9 @@ function sessionFrac(){
 }
 // GTGD trong phiên quy ra cả phiên theo tốc độ hiện tại, để so sánh với bình quân
 function liqToday(){ if(!LIQ) return null; const i=D.length-1, T=k=>LIQ.HOSE[k]+LIQ.HNX[k]+LIQ.UPCOM[k];
-  let ma=0,k=0; for(let q=i-1;q>=Math.max(0,i-20);q--){ ma+=T(q); k++; } ma/=k||1;
+  let ma=0,k=0; for(let q=i-1;q>=Math.max(0,i-20);q--){ ma+=T(q)-LIQ.mv[q]; k++; } ma/=k||1;
+  // mã chuyển sàn: bình quân trên các phiên mã được giao dịch; ngày cả nhóm tạm ngừng thì không so nhóm đó
+  if(!LIQ.off[i]){ let a=0,b=0; for(let q=i-1;q>=0&&b<20;q--){ if(LIQ.off[q]) continue; a+=LIQ.mv[q]; b++; } ma+=b?a/b:0; }
   const f=sessionFrac(), now=T(i), proj=now/f; return {now,proj,f,ma,r:proj/ma-1}; }
 
 /* =====================================================================
@@ -522,7 +540,7 @@ function chartOpts(){ return {autoSize:true,layout:{background:{type:"solid",col
 function renderIdxCards(){
   const box=$("icards");
   if(!box.children.length){
-    for(const x of IDX){ if(!U.indices[x.s]) continue;
+    for(const x of IDX){ if(!U.indices[x.s]||!U.indices[x.s].c.length) continue;
       box.append(el("button",{type:"button",class:"icard","data-idx":x.s,"aria-pressed":String(x.s===OV.idx)},
         el("span",{class:"label",text:x.n}),el("span",{class:"v",text:"—"}),el("span",{class:"ch"}),el("span",{class:"br"}),el("canvas")));
     }
@@ -533,7 +551,8 @@ function renderIdxCards(){
     card.querySelector(".v").textContent=f2.format(px);
     const ch=card.querySelector(".ch"); ch.textContent=(d>0?"+":"")+f2.format(d)+" ("+pct(d/c[n-2])+")"; ch.className="ch "+cls(d);
     const x=IDX.find(q=>q.s===sym), val=LIQ&&LIQ[x.grp]?LIQ[x.grp][D.length-1]:null;
-    card.querySelector(".br").textContent=val?"GT khớp "+f0.format(val/1e9)+" tỷ":"";
+    const end=!XF.indexOn(sym,todayIso());
+    card.querySelector(".br").textContent=end?"Đã dừng, đến "+dmy(iso(s.t[n-1])):val?"GT khớp "+f0.format(val/1e9)+" tỷ":"";
     drawSpark(card.querySelector("canvas"),c.slice(-60));
   });
 }
@@ -616,7 +635,7 @@ async function fillIdxChart(fit){
 /* --- breadth for the selected index --- */
 function breadthOf(g){
   let up=0,dn=0,fl=0,ce=0,fo=0,val=0;
-  for(const code in A){ if(!inGroup(code,g)) continue; const r=A[code];
+  for(const code in A){ if(!inGroup(code,g)||A[code].halt) continue; const r=A[code];
     if(r.v>0||r.d1!==0){ if(r.d1>0.00001) up++; else if(r.d1<-0.00001) dn++; else fl++; } else fl++;
     const L=limits(code,r.prev); if(r.v>0&&r.px>=L.ceil-1e-6) ce++; if(r.v>0&&r.px<=L.flo+1e-6) fo++; val+=r.val||0; }
   return {up,dn,fl,ce,fo,val};
@@ -647,7 +666,7 @@ function aggregate(g){
 function renderValuation(){
   const groups=[["VN-Index (HOSE)","VNINDEX"],["VN30","VN30"],["HNX","HNX"],["UPCoM","UPCOM"],["Toàn thị trường","all"]];
   const tb=el("tbody"); const res={};
-  for(const [name,g] of groups){ const a=aggregate(g); res[g]=a;
+  for(const [name,g] of groups){ const a=aggregate(g); res[g]=a; if(g==="HNX"&&floorGone("HNX")) continue;
     tb.append(el("tr",null,el("td",{class:"l",text:name}),el("td",{class:"num",text:a.M?big(a.M):"—"}),
       el("td",{class:"num",text:a.pe?f1.format(a.pe):"—"}),el("td",{class:"num",text:a.pb?f2.format(a.pb):"—"}),
       el("td",{class:"num",text:a.roe!=null?f1.format(a.roe*100)+"%":"—"}),el("td",{class:"num",text:a.roa!=null?f1.format(a.roa*100)+"%":"—"}),
@@ -697,7 +716,7 @@ function renderLiq(){
     kv("Toàn thị trường "+dm(iso(D[i]))+(live?(phase()==="lunch"?" (phiên sáng)":" (đang GD)"):""),f0.format(T[i]/1e9)+" tỷ",live?"ước cả phiên "+f0.format(q.proj/1e9)+" tỷ, "+pct(q.r,0)+" so với TB20":pct(q.r,0)+" so với TB20",cls(q.r)),
     kv("Bình quân 20 phiên",f0.format(q.ma/1e9)+" tỷ","phiên trước "+f0.format(T[i-1]/1e9)+" tỷ"),
     kv("HOSE",f0.format(H[i]/1e9)+" tỷ",f0.format(H[i]/T[i]*100)+"% thị trường"),
-    kv("HNX",f0.format(X[i]/1e9)+" tỷ",f0.format(X[i]/T[i]*100)+"%"),
+    floorGone("HNX")?"":kv("HNX",f0.format(X[i]/1e9)+" tỷ",X[i]||XF.floorOpen("HNX",iso(D[i]))?f0.format(X[i]/T[i]*100)+"%":"tạm ngừng để chuyển sang HOSE"),
     kv("UPCoM",f0.format(P[i]/1e9)+" tỷ",f0.format(P[i]/T[i]*100)+"%"),
     kv("VN30",f0.format(LIQ.VN30[i]/1e9)+" tỷ",f0.format(LIQ.VN30[i]/H[i]*100)+"% HOSE"));
 }
@@ -739,7 +758,7 @@ function renderNotable(){
 function contributions(sym){
   const g=sym==="VNINDEX"?"VNINDEX":sym, prevIdx=idxAt(sym,D[D.length-2]); if(!prevIdx) return null;
   let tot=0; const rows=[];
-  for(const code in A){ if(!inGroup(code,g)) continue; const r=A[code], inf=INFO[code], f=inf.fu; if(!f||!f.mcap||!inf.fpx) continue;
+  for(const code in A){ if(!inGroup(code,g)||A[code].halt) continue; const r=A[code], inf=INFO[code], f=inf.fu; if(!f||!f.mcap||!inf.fpx) continue;
     const mp=f.mcap*r.prev/inf.fpx; tot+=mp; rows.push({code,mp,d1:r.d1,i:inf.i||"Khác"}); }
   rows.forEach(x=>x.pts=prevIdx*x.mp/tot*x.d1);
   const sec={}; rows.forEach(x=>{ const s=sec[x.i]||(sec[x.i]={name:x.i,pts:0,mp:0,w:0}); s.pts+=x.pts; s.mp+=x.mp; s.w+=x.mp*x.d1; });
@@ -773,7 +792,7 @@ function sectorStats(){
   for(const code in A){ const inf=INFO[code], r=A[code], f=inf.fu; const name=inf.i; if(!name) continue;
     const s=S[name]||(S[name]={name,w:0,d1:0,w1:0,w1w:0,m1:0,m1w:0,m3:0,m3w:0,up:0,dn:0,fl:0,val:0,n:0,mem:[],buy:0,sell:0});
     const w=f&&f.mcap&&inf.fpx?f.mcap*r.prev/inf.fpx:0; s.n++;
-    if(r.d1>0.00001) s.up++; else if(r.d1<-0.00001) s.dn++; else s.fl++;
+    if(r.halt); else if(r.d1>0.00001) s.up++; else if(r.d1<-0.00001) s.dn++; else s.fl++;
     s.val+=r.val||0; if(r.gt>=1e9){ if(has(r,"buy")) s.buy++; if(has(r,"sell")) s.sell++; }
     if(w>0){ s.w+=w; s.d1+=w*r.d1; if(r.w1!=null){s.w1+=w*r.w1;s.w1w+=w;} if(r.m1!=null){s.m1+=w*r.m1;s.m1w+=w;} if(r.m3!=null){s.m3+=w*r.m3;s.m3w+=w;} s.mem.push([code,w,r.d1]); }
   }
@@ -820,7 +839,7 @@ async function loadForeign(mode,quiet){
   }
   const agg={}, tot={buy:0,sell:0,net:0,HOSE:0,HNX:0,UPCOM:0};
   for(const x of rows){ if(!INFO[x.code]) continue; const a=agg[x.code]||(agg[x.code]={code:x.code,buy:0,sell:0,net:0}); a.buy+=x.buyVal||0; a.sell+=x.sellVal||0; a.net+=x.netVal||0;
-    tot.buy+=x.buyVal||0; tot.sell+=x.sellVal||0; tot.net+=x.netVal||0; const fl=INFO[x.code].f; if(tot[fl]!=null) tot[fl]+=x.netVal||0; }
+    tot.buy+=x.buyVal||0; tot.sell+=x.sellVal||0; tot.net+=x.netVal||0; const fl=XF.floorAt(x.code,x.tradingDate,INFO[x.code].f); if(tot[fl]!=null) tot[fl]+=x.netVal||0; }
   const res={mode,from,to,rows:Object.values(agg),tot,map:agg};
   if(mode==="1") FOREIGN1=res;
   if(mode===OV.fMode) FOREIGN=res;
@@ -836,7 +855,7 @@ function renderForeign(){
   $("fSell").replaceChildren(barList(sell.map(item),mx,tyS,"Không có mã bán ròng."));
   const t=F.tot, kv=(k,v,c)=>el("div",null,el("span",{class:"label",text:k}),el("b",{class:c||"",text:v}));
   $("fSum").replaceChildren(el("div",{class:"kv"},kv("Ròng toàn thị trường",tyS(t.net),cls(t.net)),kv("Mua",ty(t.buy)),kv("Bán",ty(t.sell)),
-    kv("HOSE",tyS(t.HOSE),cls(t.HOSE)),kv("HNX",tyS(t.HNX),cls(t.HNX)),kv("UPCoM",tyS(t.UPCOM),cls(t.UPCOM))));
+    kv("HOSE",tyS(t.HOSE),cls(t.HOSE)),floorGone("HNX")&&!t.HNX?"":kv("HNX",tyS(t.HNX),cls(t.HNX)),kv("UPCoM",tyS(t.UPCOM),cls(t.UPCOM))));
   $("fDate").textContent=F.from===F.to?"Phiên "+dmy(F.to):dmy(F.from)+" – "+dmy(F.to);
 }
 function foreignUI(){
@@ -1172,7 +1191,7 @@ function sortBoard(){
 }
 async function loadLiveIdx(){
   const j=await browse(VPS+"getlistindexdetail/10,11,02,03");
-  for(const r of j||[]){ const x=IDX.find(q=>q.mc===r.mc); if(!x) continue; const ot=String(r.ot||"").split("|");
+  for(const r of j||[]){ const x=IDX.find(q=>q.mc===r.mc); if(!x||!XF.indexOn(x.s,todayIso())) continue; const ot=String(r.ot||"").split("|");
     LIVEIDX[x.s]={v:r.cIndex,ref:r.oIndex,ch:r.cIndex-r.oIndex,pct:r.oIndex?r.cIndex/r.oIndex-1:0,val:(+ot[2]||0)*1e6,vol:r.vol,time:r.time}; }
 }
 function renderIxStrip(){
@@ -1595,6 +1614,7 @@ let chRange=ls.get("chRange",130), chN=0;
 async function loadLong(code){
   const now=Math.floor(Date.now()/1000);
   const j=await browse(DCH+"?resolution=D&symbol="+code+"&from="+(now-86400*(366*5+20))+"&to="+(now+86400));
+  if(j&&j.t&&XF.find(code)){ const ok=j.t.map((t,i)=>j.v[i]>0||!XF.halted(code,iso(+t))); for(const k of ["t","o","h","l","c","v"]) j[k]=j[k].filter((_,i)=>ok[i]); }
   if(!j||!j.t||!j.t.length) return null;
   return LONG[code]={t:j.t.map(Number),o:j.o,h:j.h,l:j.l,c:j.c,v:j.v};
 }
@@ -1602,7 +1622,7 @@ function fitRange(){ if(!pChart||!chN) return; pChart.timeScale().setVisibleLogi
 function fillCharts(a){
   if(!pChart) return;
   const s0=SER[a.code], up=css("--up"), dn=css("--down");
-  let T=D.slice(s0.s, s0.s+s0.c.length); const s={o:s0.o,h:s0.h,l:s0.l,c:s0.c,v:s0.v};
+  let T=D.slice(s0.s, s0.s+s0.c.length).filter((_,i)=>s0.v[i]!==null); const s=Object.assign({},liveSer(s0));
   const lg=LONG[a.code];
   if(lg){ let m=lg.t.findIndex(t=>t>=T[0]); if(m<0) m=lg.t.length;
     if(m>0){ T=lg.t.slice(0,m).concat(T); for(const k of ["o","h","l","c","v"]) s[k]=lg[k].slice(0,m).concat(s[k]); } }
@@ -1626,7 +1646,7 @@ function fillCharts(a){
 function renderDossier(){
   const inf=INFO[selected]; if(!inf) return;
   $("dSym").textContent=selected; $("dName").textContent=inf.n;
-  $("dSect").textContent=(inf.i||"Chưa phân ngành")+" · "+(inf.f==="UPCOM"?"UPCoM":inf.f)+(inf.x?" · "+inf.x:"");
+  $("dSect").textContent=(inf.i||"Chưa phân ngành")+" · "+(inf.f==="UPCOM"?"UPCoM":inf.f)+(inf.x?" · "+inf.x:"")+moveNote(selected);
   $("dStar").setAttribute("aria-pressed",String(stars.has(selected)));
   if(!SER[selected]){ $("dPill").textContent="Đang tải"; $("dPill").className="pill p-wait"; $("dWhy").textContent="Đang tải lịch sử giá của mã này…"; return; }
   const a=analyse(selected,true); if(!a) return;
@@ -2204,7 +2224,7 @@ async function refreshAll(quiet){
       if(t===lastDay){ BAND[x.code]=[x.basicPrice,x.ceilingPrice,x.floorPrice]; delta.band[x.code]=BAND[x.code]; }
     }
     bandDate=lastDay; delta.bandDate=lastDay;
-    await Promise.all(IDX.filter(x=>U.indices[x.s]).map(async x=>{
+    await Promise.all(IDX.filter(x=>U.indices[x.s]&&XF.indexOn(x.s,todayIso())).map(async x=>{
       const ij=await browse(DCH+"?resolution=D&symbol="+x.s+"&from="+(D[D.length-1]-86400*10)+"&to="+(okToday?Math.floor(Date.now()/1000)+86400:todayStart()-1));
       if(!okToday&&ij.t){ const k=ij.t.findIndex(t=>t>=todayStart()); if(k>=0) for(const f of ["t","o","h","l","c","v"]) if(ij[f]) ij[f]=ij[f].slice(0,k); }
       mergeIndex(x.s,ij); delta.idx[x.s]={t:ij.t,o:ij.o,h:ij.h,l:ij.l,c:ij.c,v:ij.v};
@@ -2239,8 +2259,11 @@ let loading=true;
 async function boot(){
   LC=window.LightweightCharts||null;
   try{ U=await (await fetch("data/universe.json")).json(); }catch(e){ say("Không đọc được dữ liệu đi kèm trang."); return; }
+  try{ const [cfg,h]=await Promise.all(["exchange-transfer.json","data/a/floor.json"].map(p=>fetch(p,{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null))); XF=VSExchange.create(cfg,h); }catch(e){ console.error(e); }
+  if(floorGone("HNX")){ document.querySelectorAll('[data-v="HNX"],[data-v="HNX30"]').forEach(b=>b.remove()); document.querySelectorAll('#movFloor [data-v="all"]').forEach(b=>{ b.textContent="Tất cả"; });
+    if(/^HNX/.test(BRD.floor)){ BRD.floor="HOSE"; ls.set("bfloor","HOSE"); document.querySelectorAll("#bFloor button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v==="HOSE"))); } }
   D=U.dates.slice(); bandDate=Date.parse(U.bandDate+"T00:00:00Z")/1000;
-  for(const s of U.stocks){ INFO[s.c]={n:s.n,nn:norm(s.n),f:s.f,i:s.i,i4:s.i4,x:s.x,fu:s.fu}; if(s.b) BAND[s.c]=s.b; }
+  for(const s of U.stocks){ INFO[s.c]={n:s.n,nn:norm(s.n),f:XF.effective(s.c,s.f,todayIso()).f,i:s.i,i4:s.i4,x:s.x,fu:s.fu}; if(s.b) BAND[s.c]=s.b; }
   if(!INFO[selected]) selected="FPT";
   if(!U.indices[OV.idx]) OV.idx="VNINDEX";
   const inds=[...new Set(U.stocks.map(s=>s.i).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"vi"));
@@ -2278,7 +2301,7 @@ async function boot(){
   await extras;
   loading=false; $("prog").style.width="0";
   scoreAll(); computeLiq(); renderActive();
-  say("Đã phân tích "+f0.format(Object.keys(A).length)+" mã trên HOSE, HNX và UPCoM.");
+  say("Đã phân tích "+f0.format(Object.keys(A).length)+" mã trên "+(floorGone("HNX")?"HOSE và UPCoM.":"HOSE, HNX và UPCoM."));
   $("liveNote").textContent="Lịch sử giá, chỉ số tài chính 20 quý, khuyến nghị CTCK và số liệu vĩ mô được làm mới mỗi ngày sau phiên. Khi mở trang, giá mới nhất, tin tức và báo cáo tài chính chi tiết được lấy trực tiếp từ VNDirect; bảng điện lấy từ VPS; tin báo chí và diễn đàn qua máy chủ của trang.";
   refreshAll(false);
 }

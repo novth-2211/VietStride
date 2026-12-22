@@ -8,7 +8,7 @@ name: Xuất bản bộ hẹn giờ
 on:
   push:
     branches: [main]
-    paths: ["scheduler/**", ".github/workflows/scheduler.yml"]
+    paths: ["scheduler/**", "exchange.js", "exchange-transfer.json", "exchange-history.json", ".github/workflows/scheduler.yml"]
   workflow_dispatch:
 
 permissions:
