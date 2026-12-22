@@ -1,0 +1,25 @@
+# Đối chiếu đợt chuyển sàn HNX → HOSE với danh sách chính thức, chỉ đọc nguồn công khai (không dùng khóa bí mật).
+# Tự chạy 17:20 giờ VN các ngày 23, 24, 25, 28, 29/12/2026; có sai lệch thì lần chạy báo lỗi (GitHub gửi email). Bấm tay được với ngày bất kỳ.
+name: Đối chiếu chuyển sàn
+on:
+  schedule:
+    - cron: "20 10 23-25,28-29 12 *"
+  workflow_dispatch:
+    inputs:
+      ngay: { description: "Ngày cần đối chiếu (yyyy-mm-dd), để trống = hôm nay", default: "" }
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Đối chiếu
+        env:
+          NGAY: ${{ inputs.ngay }}
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && [ "$(date +%Y)" != 2026 ]; then echo "Ngoài đợt chuyển sàn 2026: bỏ qua"; exit 0; fi
+          node tools/doi-chieu-chuyen-san.js $NGAY
