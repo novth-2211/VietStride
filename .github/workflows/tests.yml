@@ -23,6 +23,9 @@ jobs:
         run: for f in fc-run.js fc-parse.js fc-src.js fc-verify.js check-data.js guard-deploy.js dq.js quarantine.js market-brief.js signals.js model.js app.js run-signals.js exchange.js backtest.js scorebt.js alerts-run.js; do node --check "$f"; done
       - name: Kiểm thử cổng dữ liệu, chống ghi đè, nhãn PDF, chất lượng dữ liệu (2A)
         run: node --test tests/*.test.js
+      - name: Đóng gói thử Worker (không xuất bản)
+        working-directory: scheduler
+        run: npx --yes wrangler@3.114.0 deploy --dry-run --outdir /tmp/w | tail -15
       - name: Kiểm thử ghép lịch sử giá
         shell: pwsh
         run: |
