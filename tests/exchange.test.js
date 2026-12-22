@@ -104,17 +104,17 @@ function raw(last,o={}){
   all.forEach((c,j)=>{ const mv=NX.includes(c), r={o:[],h:[],l:[],c:[],ac:[],v:[],val:[],pe:[]};
     L.forEach((d,k)=>{ const halt=mv&&TR.halt.includes(d), p=20+Math.sin((k+j)/6)*.6, v=1e6*(1+.15*Math.sin(k*1.7+j)); const spike=o.spike===c&&d===o.spikeDay, px=spike?p*1.065:p;
       if(halt&&!o.zeroRows){ for(const f in r) r[f].push(null); return; }
-      const q=halt?0:v*(spike?6:1); r.o.push(p); r.h.push(px*1.01); r.l.push(p*.99); r.c.push(px); r.ac.push(px); r.v.push(q); r.val.push(q*px/1e3); r.pe.push(10); });
+      const q=halt?0:v*(spike?6:1)*(o.lag&&!mv?5:1); r.o.push(p); r.h.push(px*1.01); r.l.push(p*.99); r.c.push(px); r.ac.push(px); r.v.push(q); r.val.push(q*px/1e3); r.pe.push(10); });
     s[c]=r; });
-  return {xf:o.xf,shards:[{t:L,s}],uni:{stocks:all.map(c=>({c,f:o.floor||(NX.includes(c)?X.floorAt(c,last,"HNX"):"HOSE"),i:NX.includes(c)?"Ngành A":"Ngành B",i4:"x",fu:{mcap:1e13}}))},ix:{VNINDEX:{t:L,o:L.map(()=>1000),c:L.map(()=>1000)}},disc:o.disc?[{r:o.disc}]:[]};
+  return {xf:o.xf,shards:[{t:L,s}],uni:{stocks:all.map(c=>({c,f:o.floor||(NX.includes(c)?X.floorAt(c,last,"HNX"):"HOSE"),i:NX.includes(c)?"Ngành A":"Ngành B",i4:"x",fu:{mcap:1e13}}))},ix:{VNINDEX:{t:L,o:L.map(()=>1000),c:L.map(d=>o.lag&&d>=D24?1040:1000)}},disc:o.disc?[{r:o.disc}]:[]};
 }
 const sig=(last,o,opt)=>S.detect(S.build(raw(last,o)),opt);
 test("Tín hiệu 23, 24, 25, 28/12: không có tín hiệu nào chỉ do đổi sàn hoặc do hai ngày tạm ngừng",()=>{
   for(const d of [D23,D24,D25,D28,"2026-12-29","2027-01-05"]) for(const zeroRows of [false,true]){
-    const r=sig(d,{zeroRows},{look:3}); assert.deepEqual(r.signals.map(s=>s.id),[],d+" "+zeroRows); }
+    for(const lag of [false,true]){ const r=sig(d,{zeroRows,lag},{look:3}); assert.deepEqual(r.signals.map(s=>s.id),[],d+" "+zeroRows+" "+lag); } }
 });
 test("Đối chứng: nếu coi hai ngày tạm ngừng là phiên khối lượng 0 thì sinh tín hiệu giả",()=>{
-  const none=X.create({transfers:[]},null), r=[D24,D25,D28].flatMap(d=>sig(d,{zeroRows:true,xf:none},{look:1}).signals);
+  const none=X.create({transfers:[]},null), r=[D24,D25,D28].flatMap(d=>sig(d,{zeroRows:true,lag:true,xf:none},{look:1}).signals);
   assert.ok(r.some(s=>s.t==="rot"),"luân chuyển ngành giả: "+r.map(s=>s.id).join(" "));
 });
 test("28/12: biến động thật của mã vừa chuyển vẫn phát hiện được, so với phiên 23/12; không phụ thuộc nhãn sàn",()=>{
