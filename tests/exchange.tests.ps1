@@ -53,6 +53,24 @@ $w = Get-WeekIndex $wt @((U "2026-12-17"), (U "2026-12-18"), (U "2026-12-22"), (
 Check "HNX-Index theo tuần: tuần 25/12 lấy điểm 23/12, sau đó rỗng" ($w.Count -eq 3 -and $w[0] -eq 2 -and $w[1] -eq 4 -and $null -eq $w[2]) ($w -join ",")
 $w = Get-WeekIndex $wt @(, (U "2026-12-23")) @(, 4) @((U "2026-12-18")) @(9)
 Check "tuần nguồn không trả: lấy bản đã xuất bản" ($w[0] -eq 9 -and $w[1] -eq 4) ($w -join ",")
+# kho lịch sử sàn: lấy đúng hàm PutFloor trong archive.ps1, chạy từng phiên
+$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "..\archive.ps1"), [ref]$null, [ref]$null)
+$fn = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq "PutFloor" }, $true)
+. ([scriptblock]::Create($fn.Extent.Text)); function Str($x) { [string]$x }
+$XF = $X; $FL = @{ from = "2021-01-29" }; $FLc = @{}; $FLh = @{}; $script:FLn = @(); $script:FLd = $null
+$FLh["SHB"] = New-Object System.Collections.Generic.List[object]; $FLh["SHB"].Add(@("2021-01-29", "HNX")); $FLh["SHB"].Add(@("2021-10-11", "HOSE"))
+foreach ($d in "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-28", "2026-12-29") {
+  PutFloor "SHS" $d $(if ($d -ge "2026-12-29") { "HOSE" } else { "HNX" })   # nguồn đổi chậm một phiên
+  PutFloor "PVS" $d $(if ($d -ge "2026-12-24") { "HOSE" } else { "HNX" })   # nguồn đổi sớm
+  PutFloor "FPT" $d "HOSE"; PutFloor "SHB" $d "HOSE"
+  PutFloor "ACV" $d $(if ($d -ge "2026-12-29") { "HOSE" } else { "UPCOM" }) # chuyển sàn thường, ngoài danh sách
+  $script:FLd = $d
+}
+function Show-Floor($c) { (@($FLh[$c]) | % { "$($_[0]) $($_[1])" }) -join "; " }
+Check "kho: đổi sàn đúng 28/12 dù nguồn chậm hay sớm, HNX trước đó giữ nguyên" ((Show-Floor "SHS") -eq "2021-01-29 HNX; 2026-12-28 HOSE" -and (Show-Floor "PVS") -eq (Show-Floor "SHS")) (Show-Floor "SHS")
+Check "kho: mã khác không bị ghi đổi sàn; lịch sử cũ giữ nguyên" (-not $FLh["FPT"] -and (Show-Floor "SHB") -eq "2021-01-29 HNX; 2021-10-11 HOSE")
+Check "kho: chuyển sàn ngoài danh sách ghi theo nguồn" ((Show-Floor "ACV") -eq "2021-01-29 UPCOM; 2026-12-29 HOSE") (Show-Floor "ACV")
+PutFloor "SHS" "2026-12-23" "HOSE"; Check "kho: phiên cũ không được ghi lại" ((Show-Floor "SHS") -eq "2021-01-29 HNX; 2026-12-28 HOSE")
 ""
 "Kết quả: $script:pass ca đạt, $script:fail ca sai"
 if ($script:fail) { exit 1 }
