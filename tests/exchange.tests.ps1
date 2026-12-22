@@ -66,11 +66,15 @@ foreach ($d in "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-
   PutFloor "ACV" $d $(if ($d -ge "2026-12-29") { "HOSE" } else { "UPCOM" }) # chuyển sàn thường, ngoài danh sách
   $script:FLd = $d
 }
-function Show-Floor($c) { (@($FLh[$c]) | % { "$($_[0]) $($_[1])" }) -join "; " }
+function Show-Floor($c) { $o = @(); foreach ($x in $FLh[$c]) { $o += "$($x[0]) $($x[1])" }; $o -join "; " }
 Check "kho: đổi sàn đúng 28/12 dù nguồn chậm hay sớm, HNX trước đó giữ nguyên" ((Show-Floor "SHS") -eq "2021-01-29 HNX; 2026-12-28 HOSE" -and (Show-Floor "PVS") -eq (Show-Floor "SHS")) (Show-Floor "SHS")
 Check "kho: mã khác không bị ghi đổi sàn; lịch sử cũ giữ nguyên" (-not $FLh["FPT"] -and (Show-Floor "SHB") -eq "2021-01-29 HNX; 2021-10-11 HOSE")
 Check "kho: chuyển sàn ngoài danh sách ghi theo nguồn" ((Show-Floor "ACV") -eq "2021-01-29 UPCOM; 2026-12-29 HOSE") (Show-Floor "ACV")
 PutFloor "SHS" "2026-12-23" "HOSE"; Check "kho: phiên cũ không được ghi lại" ((Show-Floor "SHS") -eq "2021-01-29 HNX; 2026-12-28 HOSE")
+$IC = [Globalization.CultureInfo]::InvariantCulture
+foreach ($n in "Esc", "W") { $g = $ast.Find({ param($z) $z -is [Management.Automation.Language.FunctionDefinitionAst] -and $z.Name -ceq $n }, $true); . ([scriptblock]::Create($g.Extent.Text)) }
+$sb = New-Object Text.StringBuilder; W $sb ([ordered]@{ h = [ordered]@{ SHS = $FLh["SHS"] }; cur = [ordered]@{ SHS = $FLc["SHS"] } })
+Check "kho: ghi JSON đúng dạng trang đọc được" ($sb.ToString() -eq '{"h":{"SHS":[["2021-01-29","HNX"],["2026-12-28","HOSE"]]},"cur":{"SHS":"HOSE"}}') $sb.ToString()
 ""
 "Kết quả: $script:pass ca đạt, $script:fail ca sai"
 if ($script:fail) { exit 1 }
