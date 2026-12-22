@@ -1847,13 +1847,13 @@ function renderReport(a){
   // 10 phương pháp
   const meth=el("div",{class:"mgrid"},...METHODS.map(m=>{ const x=a.meth[m.k];
     return el("div",{class:"mcard"+(x.pass?" ok":"")},el("div",{class:"method-top"},el("h3",null,m.n,el("small",{text:" · "+m.who})),el("span",{class:"pill "+(x.pass?"p-buy":"p-hold"),text:x.pass?"Đạt":"Chưa đạt"})),el("p",{text:x.txt})); }));
-  box.replaceChildren(
+  box.replaceChildren(...[
     el("div",{class:"label",style:"margin-bottom:8px",text:"07 · Báo cáo nghiên cứu tổng hợp"}),summary,sbtLine(vt,a.grp),
     el("div",{class:"wbox"},el("div",{class:"label",style:"margin-bottom:8px",text:"Mô hình trọng số · định hướng dài hạn · tổng 100 điểm"}),...bars),
     el("div",{class:"rgrid"},s1,s2,s3,s4),sDrv,sHist,s5,s5b,earlyBlock(a.code),fcBlock(a.code),s6,
     el("div",{class:"label",style:"margin:14px 0 8px",text:"Góc nhìn theo 10 phương pháp đầu tư"}),meth,
     el("div",{class:"label",style:"margin:18px 0 8px",text:"Tin tức và thông tin theo mức độ ưu tiên"}),el("div",{id:"dNews"}),
-    el("div",{class:"label",style:"margin:18px 0 8px",text:"Báo cáo tài chính chi tiết"}),el("div",{id:"dFS"}));
+    el("div",{class:"label",style:"margin:18px 0 8px",text:"Báo cáo tài chính chi tiết"}),el("div",{id:"dFS"})].filter(Boolean));
   renderNewsTiers(a); renderFS();
 }
 
@@ -2260,10 +2260,10 @@ async function boot(){
   LC=window.LightweightCharts||null;
   try{ U=await (await fetch("data/universe.json")).json(); }catch(e){ say("Không đọc được dữ liệu đi kèm trang."); return; }
   try{ const [cfg,h]=await Promise.all(["exchange-transfer.json","data/a/floor.json"].map(p=>fetch(p,{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null))); XF=VSExchange.create(cfg,h); }catch(e){ console.error(e); }
-  if(floorGone("HNX")){ document.querySelectorAll('[data-v="HNX"],[data-v="HNX30"]').forEach(b=>b.remove()); document.querySelectorAll('#movFloor [data-v="all"]').forEach(b=>{ b.textContent="Tất cả"; });
+  if(floorGone("HNX")){ document.querySelectorAll('[data-v="HNX"],[data-v="HNX30"]').forEach(b=>b.remove()); document.querySelectorAll('#movFloor [data-v="all"]').forEach(b=>{ b.textContent="Tất cả"; }); $("floors").textContent="HOSE · UPCoM";
     if(/^HNX/.test(BRD.floor)){ BRD.floor="HOSE"; ls.set("bfloor","HOSE"); document.querySelectorAll("#bFloor button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v==="HOSE"))); } }
   D=U.dates.slice(); bandDate=Date.parse(U.bandDate+"T00:00:00Z")/1000;
-  for(const s of U.stocks){ INFO[s.c]={n:s.n,nn:norm(s.n),f:XF.effective(s.c,s.f,todayIso()).f,i:s.i,i4:s.i4,x:s.x,fu:s.fu}; if(s.b) BAND[s.c]=s.b; }
+  for(const s of U.stocks){ INFO[s.c]={n:s.n,nn:norm(s.n),f:XF.effective(s.c,s.f,todayIso()).f,i:s.i,i4:s.i4,x:s.x==="HNX30"&&floorGone("HNX")?null:s.x,fu:s.fu}; if(s.b) BAND[s.c]=s.b; }
   if(!INFO[selected]) selected="FPT";
   if(!U.indices[OV.idx]) OV.idx="VNINDEX";
   const inds=[...new Set(U.stocks.map(s=>s.i).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"vi"));
