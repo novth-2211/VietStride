@@ -11,18 +11,19 @@
 const NAME={"canh-bao":"cảnh báo","kiem-soat":"kiểm soát","han-che":"hạn chế giao dịch","tam-ngung":"tạm ngừng giao dịch","dinh-chi":"đình chỉ giao dịch"};
 const ORDER=["canh-bao","kiem-soat","han-che","tam-ngung","dinh-chi"];
 const OFFICIAL=/^(hose|hnx|sgdck[^:]*)?[:\s]*(ngày [\d/.]+,?\s*)?(quyết định|thông báo|v\/v|về việc)/;
-const SKIP=/chứng quyền|trái phiếu|hoán đ[ổố]i|giải trình|khắc phục|lưu ý|khả năng|nguy cơ|nhận được|ban kiểm soát|kiểm soát (viên|nội bộ)|chứng chỉ quỹ|công văn|xin |đề nghị|kiến nghị/;
-const TOK=/ra khỏi|chấm dứt|gỡ bỏ|dỡ bỏ|hủy bỏ|huỷ bỏ|duy trì|giữ nguyên|sang(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|vào|từ(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|đình chỉ|hạn chế giao dịch|tạm ngừng giao dịch|kiểm soát|cảnh báo/g;
-const STATE={"đình chỉ":"dinh-chi","hạn chế giao dịch":"han-che","tạm ngừng giao dịch":"tam-ngung","kiểm soát":"kiem-soat","cảnh báo":"canh-bao"};
+const SKIP=/chứng quyền|trái phiếu|(^|\s)hoán đ[ổố]i|giải trình|(biện pháp|lộ trình|tiến độ|tình hình|kế hoạch|phương án).*khắc phục|vụ án|chức vụ|kiểm toán viên|lưu ý|khả năng|nguy cơ|nhận được|ban kiểm soát|kiểm soát (viên|nội bộ)|chứng chỉ quỹ|công văn|xin |đề nghị|kiến nghị/;
+const TOK=/khỏi|chấm dứt|gỡ bỏ|dỡ bỏ|hủy bỏ|huỷ bỏ|duy trì|giữ nguyên|sang(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|vào|từ(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|đình chỉ giao dịch|(?<=diện (bị )?)đình chỉ|hạn chế giao dịch|tạm ngừng giao dịch|kiểm soát|cảnh báo/g;
+const STATE={"đình chỉ":"dinh-chi","đình chỉ giao dịch":"dinh-chi","hạn chế giao dịch":"han-che","tạm ngừng giao dịch":"tam-ngung","kiểm soát":"kiem-soat","cảnh báo":"canh-bao"};
 const BELOW={"kiem-soat":"canh-bao","han-che":"kiem-soat","dinh-chi":"han-che"};
 /* tiêu đề → {add:[…], del:[…]} | {huy:true} (hủy niêm yết, hủy đăng ký giao dịch cổ phiếu) | null (không phải văn bản về trạng thái) */
 function parse(title){
-  const t=String(title||"").normalize("NFC").toLowerCase().replace(/^\s*[a-z0-9]{3}\s*:\s*/,"").replace(/\s+/g," ").trim();
+  const t=String(title||"").normalize("NFC").toLowerCase().replace(/^\s*[a-z0-9]{3}\s*:\s*/,"").replace(/\s+/g," ").replace(/giao dich/g,"giao dịch").trim();
   if(!OFFICIAL.test(t)||SKIP.test(t)) return null;
   if(/(hủy|huỷ) (bỏ )?(niêm yết|đăng ký giao dịch)/.test(t)&&!/điều chỉnh ngày|bổ sung|một phần/.test(t)) return {huy:true};
+  if(!/diện|điện|duy trì|giữ nguyên|giao dịch|cổ phiếu|chứng khoán/.test(t)) return null;
   const add=new Set(), del=new Set(); let verb="vao", from=false, sang=null;
   for(const m of t.matchAll(TOK)){ const w=m[0], s=STATE[w];
-    if(!s){ if(/ra khỏi|chấm dứt|bỏ/.test(w)) verb="ra"; else if(w==="từ"){ verb="ra"; from=true; } else { verb="vao"; if(w==="sang") sang=[]; else sang=null; } continue; }
+    if(!s){ if(/khỏi|chấm dứt|bỏ/.test(w)) verb="ra"; else if(w==="từ"){ verb="ra"; from=true; } else { verb="vao"; if(w==="sang") sang=[]; else sang=null; } continue; }
     if(verb==="ra"){ if(!add.has(s)) del.add(s); } else { add.add(s); del.delete(s); if(sang) sang.push(s); } }
   if(!add.size&&!del.size) return null;
   /* "chuyển sang diện X" không nói từ diện nào: bỏ mức ngay dưới X, trừ khi cùng văn bản nói vẫn duy trì */
@@ -45,6 +46,17 @@ function build(rows,X){
 function at(S,code,date){ const h=S&&S[code]; if(!h) return null; let x=null, since=null;
   for(const e of h){ if(e[0]>date) break; if(!x||e[1].join()!==x[1].join()) since=e[0]; x=e; }
   return x?{st:x[1],since,id:x[2],title:x[3],huy:!!x[4]}:null; }
+/* Thực tế khớp lệnh thắng tiêu đề: mã ghi đình chỉ, tạm ngừng nhưng sau văn bản đó vẫn khớp lệnh từ 2 phiên trở lên thì trạng thái này đã hết (thiếu văn bản
+   gỡ bỏ trong kho, hoặc tiêu đề bị đọc sai): bỏ hai trạng thái đó kể từ phiên khớp lệnh thứ hai, các trạng thái khác giữ nguyên. days(mã, từ ngày): các phiên có khớp lệnh. Bỏ qua 14 ngày đầu
+   sau văn bản, vì ngày hiệu lực thường muộn hơn ngày công bố và mã vẫn được giao dịch trong khoảng đó. */
+function reconcile(S,days){
+  const fixed=[];
+  for(const c in S){ const h=S[c]; for(let i=0;i<h.length;i++){ if(!blocked({st:h[i][1]})) continue; const end=i+1<h.length?h[i+1][0]:"9999", from=new Date(Date.parse(h[i][0])+14*864e5).toISOString().slice(0,10), d=days(c,from).filter(x=>x<=end); if(d.length<2) continue;
+    const rm=s=>s.filter(x=>x!=="dinh-chi"&&x!=="tam-ngung"), ref=h[i]; let j=i+1; for(;j<h.length&&!TS_NEW(h[j]);j++) h[j][1]=rm(h[j][1]);
+    h.splice(i+1,0,[d[1],rm(ref[1]),"","suy ra: vẫn khớp lệnh từ "+d[0]+", không thấy văn bản gỡ bỏ"]); fixed.push(c); i++; } }
+  return [...new Set(fixed)];
+}
+const TS_NEW=e=>{ const p=parse(e[3]); return !!(p&&p.add&&p.add.some(x=>x==="dinh-chi"||x==="tam-ngung")); };
 const blocked=s=>!!(s&&(s.st.includes("dinh-chi")||s.st.includes("tam-ngung")));
 /* Phân loại phiên của một mã:
      khop       có khớp lệnh (cả nguồn và bảng giá)
@@ -62,6 +74,6 @@ function session(o){
   return "thieu";
 }
 const text=s=>s&&s.st.length?s.st.slice().reverse().map(x=>NAME[x]).join(", "):"";
-const api={NAME,ORDER,parse,build,at,blocked,session,text};
+const api={NAME,ORDER,parse,build,reconcile,at,blocked,session,text};
 if(typeof module==="object"&&module.exports) module.exports=api; else root.VSStatus=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

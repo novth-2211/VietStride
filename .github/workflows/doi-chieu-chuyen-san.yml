@@ -23,3 +23,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = schedule ] && [ "$(date +%Y)" != 2026 ]; then echo "Ngoài đợt chuyển sàn 2026: bỏ qua"; exit 0; fi
           node tools/doi-chieu-chuyen-san.js $NGAY
+      - name: Lưu bảng từng mã
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: doi-chieu-tung-ma, path: doi-chieu-*.csv, if-no-files-found: ignore, retention-days: 90 }

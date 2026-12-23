@@ -95,6 +95,10 @@ if(require.main===module){
   const man=rd("manifest.json"), files=Object.keys(man.files||{}), uni=JSON.parse(fs.readFileSync(path.join(DIR,"universe.json"),"utf8").replace(/^\uFEFF/,""));
   const XF=X0.create({transfers:X0.T},has("floor.json")?rd("floor.json"):{h:X0.H}), at=new Date().toISOString().slice(0,16).replace("T"," ")+"Z";
   const rows=[].concat(...files.filter(f=>/^disc\//.test(f)&&has(f)).map(f=>rd(f).r||[])), status=TS.build(rows,XF);
+  /* đối chiếu với khớp lệnh thật trong kho */
+  const act={}; for(const f of files){ if(!/^p\/202[4-9]/.test(f)||!has(f)) continue; const s=rd(f); for(const c in s.s) if(status[c]&&status[c].some(e=>TS.blocked({st:e[1]}))) s.t.forEach((d,i)=>{ if(s.s[c].v&&s.s[c].v[i]>0) (act[c]=act[c]||[]).push(d); }); }
+  for(const c in act) act[c].sort(); const fixed=TS.reconcile(status,(c,d)=>(act[c]||[]).filter(x=>x>d));
+  if(fixed.length) console.log(`Trạng thái: ${fixed.length} mã ghi đình chỉ, tạm ngừng nhưng vẫn khớp lệnh, đã bỏ trạng thái này: ${fixed.slice(0,20).join(", ")}`);
   man.files["status.json"]=wr("status.json",{v:1,at,from:"2024-01-01",note:"Trạng thái giao dịch theo văn bản của Sở, ngày công bố. Mã không có dòng: chưa thấy văn bản nào từ 01/2024.",s:status});
   const today=man.lastDate, cnt={}, cur={}; for(const c in status){ const x=TS.at(status,c,today); if(x&&x.st.length) cur[c]=[x.st,x.since,x.id]; if(x) for(const s of x.st) cnt[s]=(cnt[s]||0)+1; }
   man.files["status-now.json"]=wr("status-now.json",{v:1,at,asOf:today,s:cur});                 // bản gọn cho trang: chỉ mã đang mang trạng thái

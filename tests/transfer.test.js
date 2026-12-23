@@ -20,6 +20,10 @@ test("Đọc tiêu đề văn bản của Sở: vào, ra, duy trì, chuyển di�
   assert.equal(p("Quyết định về việc đưa vào diện đình chỉ giao dịch, Quyết định về việc duy trì diện hạn chế giao dịch"),"+dinh-chi,han-che -");
   assert.equal(p("Thông báo về việc giữ nguyên diện cảnh báo và kiểm soát"),"+canh-bao,kiem-soat -");
   assert.equal(p("Quyết định hủy niêm yết cổ phiếu"),"huy");
+  assert.equal(p("Quyết định đưa ra khỏi diện đình chỉ giao dịch, Quyết định duy trì diện hạn chế giao dịch và Thông báo về trạng thái chứng khoán đối với cổ phiếu G20"),"+han-che -dinh-chi","\"chứng khoán đối với\" không phải \"hoán đổi\"");
+  assert.equal(p("Quyết định đưa khỏi diện hạn chế giao dich và Thông báo về trạng thái chứng khoán"),"+ -han-che"); assert.equal(p("Thông báo về việc đưa cổ phiếu ra khỏi diện kiểm soát do khắc phục vi phạm CBTT"),"+ -kiem-soat");
+  assert.equal(p("Thông báo về việc đưa cổ phiếu vào diện cảnh báo (ngoại trừ, chậm 4 lần, giữ nguyên hạn chế giao dịch)"),"+canh-bao,han-che -");
+  for(const t of ["Quyết định đình chỉ giải quyết vụ án dân sự","Quyết định tạm đình chỉ chức vụ Giám đốc chi nhánh","Thông báo của UBCKNN về đình chỉ các kiểm toán viên ký Báo cáo kiểm toán BCTC năm 2024"]) assert.equal(p(t),null,t);
   for(const t of ["Giải trình và biện pháp khắc phục tình trạng cổ phiếu bị cảnh báo","Quyết định về việc hủy niêm yết chứng quyền","Quyết định bổ nhiệm Trưởng Ban Kiểm soát","Thông báo về việc xử lý vi phạm","Báo cáo tài chính quý 3","Thông báo lưu ý khả năng cổ phiếu bị đưa vào diện cảnh báo"]) assert.equal(p(t),null,t);
 });
 const row=(id,c,d,t)=>[String(id),c,"other",d,"10:00:00","HNX",t,null];
@@ -30,6 +34,12 @@ test("Hạn chế riêng của từng mã giữ nguyên qua đợt chuyển sàn
   assert.equal(st(c,"2027-01-15"),"canh-bao"); assert.equal(st(c,"2026-04-09"),null); assert.equal(TS.at(s,"FPT",D28),null);
   assert.equal(TS.text(TS.at(s,c,D28)),"hạn chế giao dịch, cảnh báo");
   assert.ok(TS.at(TS.build([row(9,"ABC",D22,"Quyết định hủy niêm yết cổ phiếu")],X),"ABC",D23).huy,"mã ngoài đợt chuyển: hủy thật");
+});
+test("Trạng thái trái với khớp lệnh thật: bỏ đình chỉ khi mã vẫn giao dịch, giữ hạn chế; mã không giao dịch giữ nguyên",()=>{
+  const s=TS.build([row(1,"AAA","2026-03-02","Quyết định đưa vào diện đình chỉ giao dịch, Quyết định duy trì diện hạn chế giao dịch"),row(2,"AAA","2026-06-01","Quyết định duy trì diện hạn chế giao dịch"),row(3,"BBB","2026-03-02","Quyết định đưa vào diện đình chỉ giao dịch"),
+    row(4,"CCC","2026-03-02","Quyết định đưa vào diện đình chỉ giao dịch"),row(5,"CCC","2026-09-01","Quyết định đưa vào diện đình chỉ giao dịch")],X);
+  const act={AAA:["2026-04-01","2026-04-02","2026-07-01"],BBB:["2026-03-03","2026-03-04","2026-03-05"],CCC:["2026-05-04","2026-05-05"]}, fx=TS.reconcile(s,(c,d)=>act[c].filter(x=>x>d)), st=(c,d)=>TS.at(s,c,d).st.join();
+  assert.deepEqual(fx,["AAA","CCC"]); assert.deepEqual([st("AAA","2026-03-10"),st("AAA","2026-04-02"),st("AAA",D23)],["han-che,dinh-chi","han-che","han-che"]); assert.equal(st("BBB",D23),"dinh-chi"); assert.deepEqual([st("CCC","2026-06-01"),st("CCC",D23)],["","dinh-chi"]);
 });
 test("Phân loại phiên: không có giao dịch, tạm ngừng, đình chỉ và thiếu dữ liệu là bốn loại khác nhau",()=>{
   const dc={st:["dinh-chi"]}, f=o=>TS.session(o);
@@ -89,6 +99,30 @@ test("Chạy cả bước trên tệp thật: ghi vào kho và manifest, giữ t
     assert.equal(Object.keys(a.codes).length,299); assert.deepEqual(a.codes[NX[0]].st,["han-che"]); assert.equal(rd("status-now.json").s[NX[0]][0][0],"han-che"); assert.equal(a.codes[MV[100]].w.pre60.ret,null,"mã không có giá: để trống");
     run(); const b=rd("xfer/"+T.id+".json"); a.at=b.at=0; assert.deepEqual(b,a);
   } finally{ fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
+/* ---------- công cụ đối chiếu từng mã ---------- */
+async function recon(day,o={}){
+  const http=require("http"), {execFile}=require("child_process"), L=[...upTo(D23,3),D24,D25,D28,D29].filter(d=>d<=day), hs=d=>T.hs.has(d), code=u=>decodeURIComponent(u), price=(c,d)=>10+(c.charCodeAt(1)%7);
+  const px=d=>[...MV.filter(c=>!hs(d)&&!(o.lost||[]).includes(c)).map(c=>({code:c,floor:d>=D28?"HOSE":"HNX",basicPrice:price(c)+((o.ref||[]).includes(c)&&d===D28?1:0),ceilingPrice:(price(c)+((o.ref||[]).includes(c)&&d===D28?1:0))*1.07,floorPrice:1,close:price(c),nmVolume:(o.quiet||[]).includes(c)?0:1000,ptVolume:(o.put||[]).includes(c)&&d===D28||d===D29?500:0})),...HO.concat(Array.from({length:300},(_,i)=>"Z"+i)).map(c=>({code:c,floor:"HOSE",close:10,nmVolume:1,ptVolume:0}))];
+  const site=(p)=>{ if(/universe/.test(p)) return {dates:L.map(d=>Date.parse(d+"T00:00:00Z")/1000),stocks:MV.map(c=>({c,f:X.floorAt(c,day,"HNX")}))};
+    if(/status-now/.test(p)) return {s:{[MV[5]]:[["dinh-chi"],"2026-01-05","1"]}}; if(/floor\.json/.test(p)) return {d:day,h:day>=D28?Object.fromEntries(MV.map(c=>[c,[["2021-01-29","HNX"],[D28,"HOSE"]]])):{}};
+    const m=p.match(/h-(.)\.json/); if(m) return Object.fromEntries(MV.filter(c=>c[0]===m[1]).map(c=>[c,{s:0,c:L.map(d=>price(c)+((o.web||[]).includes(c)?1:0)),v:L.map(d=>hs(d)?null:(o.quiet||[]).includes(c)?0:1000)}])); return null; };
+  const srv=http.createServer((q,r)=>{ const u=code(q.url), d=(u.match(/date:([\d-]+)/)||[])[1]; let j=null;
+    if(u.includes("/securities/stock")) j={data:{list:MV.concat(HO).map(c=>({code:c,ftdate:MV.includes(c)?Date.parse(D28+"T00:00:00Z")/1000:1e9}))}}; else if(u.includes("/stock_prices")) j={data:px(d)}; else if(u.includes("/stocks")) j={data:MV.map(c=>({code:c,floor:day>=D28&&!(o.late||[]).includes(c)?"HOSE":"HNX"}))}; else if(u.endsWith("/stats")) j={transfer:{groups:{sau:{events:3,missed:0,onlyVnd:1,offHome:0}},latency:{}}}; else j=site(u);
+    r.writeHead(j?200:404,{"Content-Type":"application/json"}); r.end(JSON.stringify(j)); });
+  await new Promise(z=>srv.listen(0,"127.0.0.1",z)); const b="http://127.0.0.1:"+srv.address().port, cwd=fs.mkdtempSync(path.join(os.tmpdir(),"vs-dc-"));
+  try{ return await new Promise(z=>execFile(process.execPath,[path.join(ROOT,"tools","doi-chieu-chuyen-san.js"),day],{cwd,timeout:60000,env:{...process.env,SITE_URL:b,VND_URL:b,HOSE_URL:b,WORKER_URL:b,GITHUB_STEP_SUMMARY:path.join(cwd,"sum.md")}},(e,out)=>z({code:e?e.code:0,out:String(out),csv:fs.readFileSync(path.join(cwd,"doi-chieu-"+day+".csv"),"utf8"),sum:fs.readFileSync(path.join(cwd,"sum.md"),"utf8")}))); }
+  finally{ srv.close(); fs.rmSync(cwd,{recursive:true,force:true}); }
+}
+test("Đối chiếu từng mã 23, 24, 25, 28, 29/12: dữ liệu đúng thì không có sai lệch, đủ 299 dòng",async()=>{
+  const R=await Promise.all([D23,D24,D25,D28,D29].map(d=>recon(d))); R.forEach((r,i)=>{ assert.equal(r.code,0,r.out); assert.match(r.out,/0 cảnh báo, 0 sai lệch/,r.out); assert.equal(r.csv.trim().split("\n").length,300); assert.match(r.out,/299 dòng, 0 mã có sai lệch/); });
+  assert.match(R[1].out,/tạm ngừng 299/); assert.match(R[3].out,/phiên đầu không có thỏa thuận, đúng quy định/); assert.match(R[4].out,/Thỏa thuận ngày 2026-12-29: 299 mã/); assert.match(R[3].out,/sau chuyển sàn: 3 tin/);
+});
+test("Đối chiếu 28/12 có lỗi: liệt kê đúng từng mã và lý do; mã không ai mua bán không phải sai lệch",async()=>{
+  const r=await recon(D28,{lost:[MV[5],MV[7]],quiet:MV.slice(20,60),ref:[MV[8]],put:[MV[9]],web:[MV[10],MV[11],MV[12],MV[13]],late:[MV[14]]}), line=c=>r.csv.split("\n").find(l=>l.startsWith(c+","));
+  assert.equal(r.code,1,r.out); assert.match(line(MV[7]),/SAI: không có bản ghi phiên/); assert.match(line(MV[5]),/đình chỉ/); assert.doesNotMatch(line(MV[5]),/SAI/); assert.match(line(MV[20]),/không ai mua bán/); assert.doesNotMatch(line(MV[20]),/SAI|lưu ý/);
+  assert.match(line(MV[8]),/giá tham chiếu/); assert.match(line(MV[9]),/có thỏa thuận trong phiên đầu/); assert.match(line(MV[10]),/SAI: giá đóng cửa trên trang/); assert.match(line(MV[14]),/VNDirect báo sàn HNX/); assert.match(r.sum,new RegExp("\\| "+MV[7]+" \\|"));
 });
 
 /* ---------- dòng tiền ---------- */
