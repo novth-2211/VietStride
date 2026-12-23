@@ -79,6 +79,8 @@ Bản 2, lập ngày 15/12/2026, sau khi Giai đoạn 1 được chấp thuận 
 
 ## 2D. Market Intelligence — Dữ liệu giao dịch và dòng tiền
 
+Kế hoạch chi tiết: [ke-hoach-2d.md](ke-hoach-2d.md).
+
 | # | Hạng mục | Nguồn | Tiêu chí đạt |
 |---|---|---|---|
 | 2D.1 | Thanh khoản khớp lệnh và thỏa thuận theo mã, theo sàn | Dữ liệu sở / VNDirect (đã có `v`, `pv`, `val` trong `a/p`) | Lệch tổng sàn ≤ 0,5% so với số sở công bố; có thỏa thuận cho ≥ 95% phiên |

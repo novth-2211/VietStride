@@ -1,6 +1,6 @@
 # Chuyển 299 cổ phiếu từ HNX sang HOSE
 
-Cập nhật 22/12/2026. Lịch và danh sách nằm ở `exchange-transfer.json`. Nếu Sở lùi ngày, chỉ sửa tệp này.
+Cập nhật 23/12/2026. Lịch và danh sách nằm ở `exchange-transfer.json`. Nếu Sở lùi ngày, chỉ sửa tệp này.
 
 ## Lịch
 
@@ -8,7 +8,8 @@ Cập nhật 22/12/2026. Lịch và danh sách nằm ở `exchange-transfer.json
 |---|---|
 | 23/12/2026 | Phiên cuối trên HNX |
 | 24 và 25/12/2026 | Tạm ngừng giao dịch để chuyển dữ liệu. HOSE và UPCoM giao dịch bình thường |
-| 28/12/2026 | Phiên đầu trên HOSE, biên độ 7%, giá tham chiếu là giá đóng cửa cuối trên HNX, chỉ khớp lệnh |
+| 28/12/2026 | Phiên đầu trên HOSE, biên độ 7%, giá tham chiếu là giá đóng cửa cuối trên HNX, chỉ khớp lệnh lô chẵn, tối đa 500.000 cổ phiếu một lệnh |
+| 29/12/2026 | Quy định thông thường của HOSE: thêm thỏa thuận, lô lẻ và lô lớn |
 
 Danh sách 299 mã khớp hoàn toàn giữa ba nguồn: tệp PDF đính kèm thông báo (đăng tại BVSC), trang niêm yết của HNX, và VNDirect.
 
@@ -23,7 +24,25 @@ Danh sách 299 mã khớp hoàn toàn giữa ba nguồn: tệp PDF đính kèm t
 
 **Sàn theo ngày hiệu lực.** `exchange.js` và `exchange.ps1` trả sàn của một mã tại một ngày bất kỳ. Lịch sử HNX không bị ghi đè. `exchange-history.json` có thêm các lần đổi sàn từ năm 2021 (180 mã). Kho ghi nối tiếp vào `data/a/floor.json`.
 
-**Cổng chất lượng.** Ngưỡng độ phủ 85% giữ nguyên, tính trên mã được phép giao dịch. Mã tạm ngừng không tính vào mẫu số. HNX-Index chỉ được miễn cập nhật sau 23/12. Từ 28/12, 299 mã còn phải tự đạt 85% như một nhóm riêng. Đo trên 240 phiên gần nhất, độ phủ thấp nhất của nhóm này là 88,3%, nên ngưỡng không chặn nhầm.
+**Cổng chất lượng.** Ngưỡng độ phủ 85% giữ nguyên, tính trên mã được phép giao dịch. Mã tạm ngừng không tính vào mẫu số. HNX-Index chỉ được miễn cập nhật sau 23/12. Cổng tách ba kiểm tra:
+
+| Kiểm tra | Đo gì | Khi không đạt |
+|---|---|---|
+| Danh mục | Đủ 299 mã, đúng sàn | Thiếu hơn 10% hoặc sai sàn thì chặn; thiếu ít hơn thì cảnh báo |
+| Độ phủ dữ liệu | Mã đủ điều kiện giao dịch có bản ghi của phiên | Dưới 85% ở bất kỳ sàn nào thì chặn |
+| Hoạt động khớp lệnh | Số mã có khớp lệnh so với trung vị 5 phiên | HOSE và toàn thị trường dưới 85% thì chặn. HNX, UPCoM, nhóm chuyển sàn dưới 85% thì cảnh báo nếu dữ liệu đủ, dưới 70% thì chặn |
+
+Lý do nới riêng kiểm tra thứ ba: lúc đóng cửa 22/12, HNX chỉ đạt 86% dù dữ liệu đủ. Nhận định trước đây rằng ngưỡng 85% không thể chặn nhầm nhóm này là chưa chắc chắn.
+
+**Trạng thái từng mã.** Mỗi mã trong một phiên thuộc một loại: có khớp lệnh, không ai mua bán, tạm ngừng, đình chỉ, hoặc thiếu dữ liệu. `trade-status.js` đọc trạng thái cảnh báo, kiểm soát, hạn chế, đình chỉ từ tiêu đề văn bản của Sở kể từ 01/2024. Ngày ghi là ngày công bố, có thể sớm hơn ngày hiệu lực. Đối chiếu ngày 23/12: 22 mã đang bị đình chỉ đều không có khớp lệnh trong 20 phiên. Trạng thái này không đổi khi mã chuyển sàn.
+
+**Mã vắng khỏi nguồn.** Hệ thống giữ mã, ghi ngày bắt đầu vắng và cảnh báo. Mã chỉ bị bỏ khi nguồn ghi rõ đã hủy niêm yết. Riêng 299 mã vẫn được giữ trong thời gian chuyển giao, vì hủy niêm yết ở HNX lúc này là thủ tục.
+
+**Phiên đầu.** Ngày 28/12 không có thỏa thuận và lô lẻ là đúng quy định, không phải lỗi. Nếu nguồn ghi có thỏa thuận thì công cụ đối chiếu nêu tên mã. Từ 29/12 kiểm tra theo quy định thường.
+
+**Thanh khoản.** `data/a/xfer/hnx-hose-2026-liq.json` lưu riêng HOSE cũ, nhóm 299 mã, HOSE theo sàn, UPCoM và toàn thị trường, cùng một tập mã cố định để so trước và sau. Trang ghi rõ phần HOSE cũ và phần từ HNX trong 30 ngày sau chuyển sàn.
+
+**Nghiên cứu sự kiện.** Sổ sự kiện có nhóm `hnx-hose-2026` với năm mốc. `data/a/xfer/hnx-hose-2026.json` lưu từng mã 60 phiên trước và 60 phiên sau: giá, khối lượng, thanh khoản, biến động, hiệu suất so với VN-Index và so với ngành. Phiên đầu có cờ hạn chế. Số chưa có thì để trống.
 
 **Hai ngày tạm ngừng.** Khối lượng để trống, không ghi 0. Giá 23/12 được giữ để tính lợi nhuận, không có giá mở cửa nên không vào lệnh được.
 
@@ -40,7 +59,7 @@ Danh sách 299 mã khớp hoàn toàn giữa ba nguồn: tệp PDF đính kèm t
 
 ## Đối chiếu dữ liệu thật
 
-Workflow "Đối chiếu chuyển sàn" tự chạy khoảng 17:20 các ngày 23, 24, 25, 28 và 29/12. Nó so danh sách chính thức với danh sách niêm yết của HOSE, VNDirect và dữ liệu trên trang, và báo lỗi khi có sai lệch. Có thể bấm chạy tay với ngày bất kỳ.
+Workflow "Đối chiếu chuyển sàn" tự chạy khoảng 17:20 các ngày 23, 24, 25, 28 và 29/12. Nó so danh sách chính thức với danh sách niêm yết của HOSE, VNDirect và dữ liệu trên trang, và báo lỗi khi có sai lệch. Mỗi lần chạy có danh sách sai lệch theo mã trong phần tóm tắt và tệp CSV 299 dòng, giữ 90 ngày. Có thể bấm chạy tay với ngày bất kỳ.
 
 ## Nếu Sở lùi ngày
 
