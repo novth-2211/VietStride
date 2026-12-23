@@ -5,7 +5,7 @@
    Chống bỏ sót: chồng lấn ngày, phân trang tới khi gặp tin đã biết; sau thời gian gián đoạn thì đọc lại từ ngày của lần chạy cuối;
    đối chiếu cuối ngày với toàn bộ danh sách của từng sở (tin thiếu được nạp, đánh dấu bổ sung, tính vào tỷ lệ bỏ sót).
    Không ghi đè lịch sử: bản ghi nguồn chỉ thêm; sự kiện đổi tiêu đề thì tăng phiên bản và giữ tiêu đề cũ trong revs. */
-import { parseHose, parseHnx, parseVnd, parseRss, classify, matchEvent, matchRevision, tokens, latencyStats, vnDay, VN, ORIGIN, SRC_NAME, DIR_TEXT, REV_RE, cohort, homeExch } from "./events.js";
+import { parseHose, parseHnx, parseVnd, parseRss, classify, matchEvent, matchRevision, tokens, latencyStats, vnDay, VN, ORIGIN, SRC_NAME, DIR_TEXT, REV_RE, cohort, homeExch, GROUPS, groupOf } from "./events.js";
 import { parseFomcCalendar, parseBeaSchedule, parseBlsIcs, blsSeries, blsValues, parseFomcStatement, putActual, addCons, parseBeaNipa, IND } from "./calendar.js";
 
 export const SITE = "https://vietstride.pages.dev";
@@ -47,6 +47,8 @@ export class EventStore {
       "CREATE TABLE IF NOT EXISTS cal(cid TEXT PRIMARY KEY, data TEXT)",
       "CREATE TABLE IF NOT EXISTS tick(at INTEGER PRIMARY KEY, ms INTEGER, n INTEGER, err TEXT)",
       "CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, data TEXT, at INTEGER)",
+      "CREATE TABLE IF NOT EXISTS evg(gid TEXT PRIMARY KEY, data TEXT, upd INTEGER)",                              // nhóm sự kiện (đợt chuyển sàn)
+      "CREATE TABLE IF NOT EXISTS evm(gid TEXT, eid TEXT, phase TEXT, PRIMARY KEY(gid, eid))",                    // tin của mã thuộc nhóm, theo giai đoạn
     ]) this.q(q);
     // cột thêm sau 2C: thời điểm lên trang (t_push), lý do nạp bổ sung (bfw); số dòng đọc/ghi và số lượt gọi ra ngoài của mỗi lần chạy
     for (const [t, c] of [["ev", "t_push INTEGER"], ["ev", "bfw TEXT"], ["tick", "rr INTEGER"], ["tick", "rw INTEGER"], ["tick", "sub INTEGER"]])
@@ -100,6 +102,7 @@ export class EventStore {
       this.q("UPDATE ev SET t_pub=(SELECT pub FROM src WHERE src.eid=ev.eid AND s='hose' ORDER BY seen LIMIT 1) WHERE EXISTS(SELECT 1 FROM src WHERE src.eid=ev.eid AND s='hose')");
       this.put("fix-hose-tz", now);
     }
+    try { this.groups(now); } catch (e) { console.log("nhóm sự kiện: " + e.message); }
     const cp = this.get("cp", { started: now, last: {}, err: {}, lastTick: null, n: 0 });
     const first = !cp.lastTick, hourVN = new Date(now + VN).getUTCHours(), dow = new Date(now + VN).getUTCDay();
     const dayMode = hourVN >= 6 && hourVN < 23 && dow >= 1 && dow <= 5;
@@ -153,6 +156,24 @@ export class EventStore {
     this.q("INSERT OR REPLACE INTO tick(at,ms,n,err,rr,rw,sub) VALUES(?,?,?,?,?,?,?)", now, Date.now() - t0, out.new, Object.keys(out.err).length ? JSON.stringify(out.err) : null, M.rr, M.rw + 1, M.sub);
     out.meter = M;
     return out;
+  }
+  /* nhóm sự kiện: ghi lại khi lịch trong exchange-transfer.json đổi; gắn một lần các tin đã có từ trước khi có bảng này */
+  groups(now) {
+    if (this.grpOk) return;
+    for (const g of GROUPS) {
+      const data = JSON.stringify(g), old = this.q("SELECT data FROM evg WHERE gid=?", g.gid)[0];
+      if (old && old.data === data) continue;
+      this.q("DELETE FROM evm WHERE gid=?", g.gid);
+      for (const e of this.q("SELECT eid, code, t_pub, t_ingest FROM ev WHERE code IS NOT NULL AND t_ingest >= ?", Date.parse(g.start) - 86400e3)) this.member(e.eid, e.code, Date.parse(e.t_pub || "") || e.t_ingest);
+      this.q("INSERT OR REPLACE INTO evg(gid,data,upd) VALUES(?,?,?)", g.gid, data, now);
+    }
+    this.grpOk = true;
+  }
+  member(eid, code, ms) { const m = groupOf(code, ms); if (m) this.q("INSERT OR IGNORE INTO evm(gid,eid,phase) VALUES(?,?,?)", m.gid, eid, m.phase); }
+  groupStats() {
+    return this.q("SELECT gid, data FROM evg").map(r => { const g = JSON.parse(r.data), ph = {}; delete g.codes;
+      for (const x of this.q("SELECT m.phase p, e.type='chuyen-san' c, e.prio, COUNT(*) n FROM evm m JOIN ev e ON e.eid=m.eid WHERE m.gid=? GROUP BY m.phase, c, e.prio", r.gid)) { const o = ph[x.p] = ph[x.p] || { thuTuc: 0, tinRieng: 0, prio: {} }; o[x.c ? "thuTuc" : "tinRieng"] += x.n; o.prio[x.prio] = (o.prio[x.prio] || 0) + x.n; }
+      return Object.assign(g, { events: ph }); });
   }
   async pull(s, S, pg, now, from) {
     const init = { headers: { "User-Agent": UA, Accept: "*/*" }, timeout: 15000 };
@@ -208,6 +229,7 @@ export class EventStore {
       if (bf) this.q("UPDATE ev SET bfw=? WHERE eid=?", opt.bfWhy || "bo-sung", skey);
       this.addSrc(skey, skey, it, now, "moi", bf);
       if (!ORIGIN.has(it.s) && it.pub) this.q("UPDATE ev SET t_pub=? WHERE eid=?", it.pub, skey);   // chỉ có nguồn bổ sung: dùng giờ của nguồn đó, ghi rõ chưa xác minh
+      if (it.code) this.member(skey, it.code, Date.parse(it.pub || "") || tIngest);
       c.new++;
       if (!bf && this.wantAlert(k, it.code, uni, watch)) { this.alert(skey, 1, this.clock(), "moi"); c.alerts++; }
     }
@@ -313,7 +335,7 @@ export class EventStore {
       title: e.title, verify: e.verify, ver: e.ver, revs: JSON.parse(e.revs || "[]"),
       t: { event: e.t_event, pub: e.t_pub, pubPrecision: e.prec, ingest: t(e.t_ingest), classify: t(e.t_class), site: t(e.t_push), signal: t(e.t_signal), alert: t(e.t_alert), sent: t(e.t_sent) },
       latencySec: { pubToIngest: e.t_pub ? Math.round((e.t_ingest - Date.parse(e.t_pub)) / 1000) : null, pubToAlert: e.t_pub && e.t_alert ? Math.round((e.t_alert - Date.parse(e.t_pub)) / 1000) : null },
-      bf: e.bf, bfWhy: e.bfw || null, gap: e.gap,
+      bf: e.bf, bfWhy: e.bfw || null, gap: e.gap, group: groupOf(e.code, Date.parse(e.t_pub || "") || e.t_ingest),
       sources: S.map(x => ({ src: x.s, name: SRC_NAME[x.s], id: x.sid, title: x.title, url: x.url, pub: x.pub, seen: t(x.seen), how: x.how })) }, extra || {});
   }
   events(sp) {
@@ -378,7 +400,7 @@ export class EventStore {
     const q = (a, p) => a.length ? Math.round(a[Math.min(a.length - 1, Math.floor((a.length - 1) * p + 0.5))] * 10) / 10 : null;
     return { from: isoS(from), to: isoS(to), events: E.length, backfill: E.filter(e => e.bf).length, gapEvents: E.filter(e => e.gap).length, latency: lat,
       pubToEmail: { n: sentSec.length, med: q(sentSec, .5), p95: q(sentSec, .95) }, coverage: cs, missBySourcePrio: miss, alerts: { created: A.length, sent: sentAlerts, suspectedDuplicates: dupA, dupRate: A.length ? Math.round(dupA / A.length * 10000) / 10000 : null, by: dupBy },
-      transfer: { groups: mv, latency: mvLat },
+      transfer: { groups: mv, latency: mvLat }, eventGroups: this.groupStats(),
       uptime: this.health() };
   }
   /* bảng theo ngày (giờ VN): số liệu đo của ngày và tài nguyên thật đã dùng (từ nhật ký lần chạy); chốt ngày hôm trước từ 00:05 (đủ 1.440 phút) */
@@ -389,7 +411,7 @@ export class EventStore {
     if (cp.daily === day) return;
     const from = Date.parse(day + "T00:00:00+07:00"), to = from + 86400e3 - 1;
     if ((cp.started || now) > to) { cp.daily = day; return; }
-    const s = this.stats(new URLSearchParams("from=" + isoS(from) + "&to=" + isoS(to))); delete s.uptime;
+    const s = this.stats(new URLSearchParams("from=" + isoS(from) + "&to=" + isoS(to))); delete s.uptime; delete s.eventGroups;
     const T = this.q("SELECT ms, err, rr, rw, sub FROM tick WHERE at BETWEEN ? AND ?", from, to), ms = T.map(t => t.ms).sort((a, b) => a - b);
     const sum = k => T.reduce((a, t) => a + (t[k] || 0), 0);
     s.resources = { ticks: T.length, expectedTicks: 1440, errTicks: T.filter(t => t.err).length, wallMsMedian: ms.length ? ms[Math.floor(ms.length / 2)] : null, wallMsP95: ms.length ? ms[Math.min(ms.length - 1, Math.floor(ms.length * .95))] : null,

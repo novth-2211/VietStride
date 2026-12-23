@@ -433,6 +433,11 @@ test("Chuyển sàn: đo riêng nhóm mã chuyển, tách trước và sau; sau 
   assert.equal(t.groups.sau.bySource.hose, 1); assert.equal(t.groups.sau.onlyVnd, 1); assert.equal(t.groups.sau.offHome, 0);
   assert.ok(t.latency["mv:truoc"].pubToIngest.n >= 1 && t.latency["mvs:sau|hose"].pubToIngest.n === 1);
   assert.equal(ev(st, "WHERE code='PVS' AND t_alert IS NOT NULL").length, 0, "thông báo chuyển sàn không gửi email");
+  const g = st.stats(new URLSearchParams()).eventGroups[0];
+  assert.deepEqual([g.gid, g.n, g.codes], ["hnx-hose-2026", 299, undefined]); assert.deepEqual([g.events.truoc.thuTuc, g.events.truoc.tinRieng, g.events["phien-dau"].tinRieng], [1, 1, 2]);
+  assert.deepEqual(st.view(ev(st, "WHERE code='PVS'")[0]).group, { gid: "hnx-hose-2026", phase: "truoc" });
+  st.q("DELETE FROM evg"); st.q("DELETE FROM evm"); st.grpOk = false; st.groups(T2);   // sổ đã có tin từ trước khi có bảng nhóm: gắn lại một lần
+  assert.deepEqual(st.groupStats()[0].events, g.events);
   st.q("INSERT INTO src(skey,eid,s,sid,code,title,pub,prec,seen,how,bf) VALUES('hnx:950','hose:900','hnx','950','SHS','x','2026-12-28T02:00:00Z','min',?,'thu',0)", T2);
   st.refreshPub("hose:900"); assert.equal(ev(st, "WHERE eid='hose:900'")[0].t_pub, "2026-12-28T03:11:00Z", "giờ công bố theo HOSE");
 });

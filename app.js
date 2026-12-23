@@ -19,6 +19,9 @@ const ls = { get(k,d){ try{ const v=localStorage.getItem(LS+":"+k); return v==nu
 
 /* Sàn theo ngày hiệu lực và đợt chuyển sàn (exchange.js); boot() nạp lịch từ exchange-transfer.json và lịch sử sàn từ data/a/floor.json */
 let XF=VSExchange;
+/* mã đang cảnh báo, kiểm soát, hạn chế, đình chỉ giao dịch (data/a/status-now.json, theo văn bản của Sở); không đổi khi mã chuyển sàn */
+let STAT={};
+const statNote=code=>{ const x=STAT[code]; return x&&x[0].length?" · "+VSStatus.text({st:x[0]})+" (văn bản "+dmy(x[1])+")":""; };
 let U=null, D=[], SER={}, INFO={}, A={}, BAND={}, bandDate=null;
 let selected = ls.get("sel","FPT"), sortKey="score", sortDir=-1, sig="all", floorF="all", page=0, indMode="rsi";
 let style = ls.get("style","balanced"); if(!STYLES[style]) style="balanced";
@@ -486,7 +489,9 @@ const inGroup=(code,g)=>{ const inf=INFO[code]; if(!inf) return false; if(g==="a
 const floorGone=f=>XF.T.some(t=>t.all&&t.from===f&&todayIso()>=t.first);   // sàn không còn cổ phiếu niêm yết
 /* ghi chú chuyển sàn của một mã: trong đợt chuyển và 30 ngày sau đó */
 function moveNote(code){ const t=XF.find(code), d=todayIso(); if(!t||d>new Date(Date.parse(t.first)+30*864e5).toISOString().slice(0,10)) return "";
-  return d<t.halt[0]?" · chuyển sang "+t.to+" từ "+dmy(t.first)+" (tạm ngừng "+t.halt.map(dm).join(", ")+")":d<t.first?" · tạm ngừng để chuyển sang "+t.to+", giao dịch lại "+dmy(t.first):" · chuyển từ "+t.from+" ngày "+dmy(t.first); }
+  return d<t.halt[0]?" · chuyển sang "+t.to+" từ "+dmy(t.first)+" (tạm ngừng "+t.halt.map(dm).join(", ")+")":d<t.first?" · tạm ngừng để chuyển sang "+t.to+", giao dịch lại "+dmy(t.first):" · chuyển từ "+t.from+" ngày "+dmy(t.first)+(t.full&&d<t.full?", phiên đầu chỉ khớp lệnh lô chẵn, chưa có thỏa thuận và lô lẻ":""); }
+/* trong 30 ngày sau ngày chuyển: ghi riêng phần của nhóm chuyển sàn, để số của HOSE tăng do thêm mã không bị hiểu là dòng tiền mới */
+const moved30=d=>XF.T.some(t=>d>=t.first&&(Date.parse(d)-Date.parse(t.first))/864e5<=30);
 function computeLiq(){
   const n=D.length, L={HOSE:new Float64Array(n),HNX:new Float64Array(n),UPCOM:new Float64Array(n),VN30:new Float64Array(n)};
   /* mỗi phiên tính vào sàn của mã tại chính phiên đó; mv: phần của mã chuyển sàn, off: phiên các mã đó tạm ngừng */
@@ -715,7 +720,7 @@ function renderLiq(){
   $("liqStats").replaceChildren(
     kv("Toàn thị trường "+dm(iso(D[i]))+(live?(phase()==="lunch"?" (phiên sáng)":" (đang GD)"):""),f0.format(T[i]/1e9)+" tỷ",live?"ước cả phiên "+f0.format(q.proj/1e9)+" tỷ, "+pct(q.r,0)+" so với TB20":pct(q.r,0)+" so với TB20",cls(q.r)),
     kv("Bình quân 20 phiên",f0.format(q.ma/1e9)+" tỷ","phiên trước "+f0.format(T[i-1]/1e9)+" tỷ"),
-    kv("HOSE",f0.format(H[i]/1e9)+" tỷ",f0.format(H[i]/T[i]*100)+"% thị trường"),
+    kv("HOSE",f0.format(H[i]/1e9)+" tỷ",f0.format(H[i]/T[i]*100)+"% thị trường"+(moved30(iso(D[i]))?"; HOSE cũ "+f0.format((H[i]-LIQ.mv[i])/1e9)+" tỷ, mã từ HNX "+f0.format(LIQ.mv[i]/1e9)+" tỷ":"")),
     floorGone("HNX")?"":kv("HNX",f0.format(X[i]/1e9)+" tỷ",X[i]||XF.floorOpen("HNX",iso(D[i]))?f0.format(X[i]/T[i]*100)+"%":"tạm ngừng để chuyển sang HOSE"),
     kv("UPCoM",f0.format(P[i]/1e9)+" tỷ",f0.format(P[i]/T[i]*100)+"%"),
     kv("VN30",f0.format(LIQ.VN30[i]/1e9)+" tỷ",f0.format(LIQ.VN30[i]/H[i]*100)+"% HOSE"));
@@ -837,9 +842,9 @@ async function loadForeign(mode,quiet){
     rows=((await browse(VND+"foreigns?q=type:STOCK~tradingDate:gte:"+from+"&size=60000"+fields)).data||[]).filter(x=>x.tradingDate<=lastSess);
     to=rows.reduce((m,x)=>x.tradingDate>m?x.tradingDate:m,from);
   }
-  const agg={}, tot={buy:0,sell:0,net:0,HOSE:0,HNX:0,UPCOM:0};
+  const agg={}, tot={buy:0,sell:0,net:0,HOSE:0,HNX:0,UPCOM:0,mv:0};
   for(const x of rows){ if(!INFO[x.code]) continue; const a=agg[x.code]||(agg[x.code]={code:x.code,buy:0,sell:0,net:0}); a.buy+=x.buyVal||0; a.sell+=x.sellVal||0; a.net+=x.netVal||0;
-    tot.buy+=x.buyVal||0; tot.sell+=x.sellVal||0; tot.net+=x.netVal||0; const fl=XF.floorAt(x.code,x.tradingDate,INFO[x.code].f); if(tot[fl]!=null) tot[fl]+=x.netVal||0; }
+    tot.buy+=x.buyVal||0; tot.sell+=x.sellVal||0; tot.net+=x.netVal||0; const fl=XF.floorAt(x.code,x.tradingDate,INFO[x.code].f); if(tot[fl]!=null) tot[fl]+=x.netVal||0; if(fl==="HOSE"&&XF.find(x.code)) tot.mv+=x.netVal||0; }
   const res={mode,from,to,rows:Object.values(agg),tot,map:agg};
   if(mode==="1") FOREIGN1=res;
   if(mode===OV.fMode) FOREIGN=res;
@@ -853,9 +858,9 @@ function renderForeign(){
   const item=x=>({code:x.code,v:x.net,title:"Mua "+ty(x.buy)+" · Bán "+ty(x.sell)});
   $("fBuy").replaceChildren(barList(buy.map(item),mx,tyS,"Không có mã mua ròng."));
   $("fSell").replaceChildren(barList(sell.map(item),mx,tyS,"Không có mã bán ròng."));
-  const t=F.tot, kv=(k,v,c)=>el("div",null,el("span",{class:"label",text:k}),el("b",{class:c||"",text:v}));
+  const t=F.tot, kv=(k,v,c,sub)=>el("div",null,el("span",{class:"label",text:k}),el("b",{class:c||"",text:v}),sub?el("small",{text:sub}):null);
   $("fSum").replaceChildren(el("div",{class:"kv"},kv("Ròng toàn thị trường",tyS(t.net),cls(t.net)),kv("Mua",ty(t.buy)),kv("Bán",ty(t.sell)),
-    kv("HOSE",tyS(t.HOSE),cls(t.HOSE)),floorGone("HNX")&&!t.HNX?"":kv("HNX",tyS(t.HNX),cls(t.HNX)),kv("UPCoM",tyS(t.UPCOM),cls(t.UPCOM))));
+    kv("HOSE",tyS(t.HOSE),cls(t.HOSE),moved30(F.to)?"HOSE cũ "+tyS(t.HOSE-t.mv)+", mã từ HNX "+tyS(t.mv):""),floorGone("HNX")&&!t.HNX?"":kv("HNX",tyS(t.HNX),cls(t.HNX)),kv("UPCoM",tyS(t.UPCOM),cls(t.UPCOM))));
   $("fDate").textContent=F.from===F.to?"Phiên "+dmy(F.to):dmy(F.from)+" – "+dmy(F.to);
 }
 function foreignUI(){
@@ -1646,7 +1651,7 @@ function fillCharts(a){
 function renderDossier(){
   const inf=INFO[selected]; if(!inf) return;
   $("dSym").textContent=selected; $("dName").textContent=inf.n;
-  $("dSect").textContent=(inf.i||"Chưa phân ngành")+" · "+(inf.f==="UPCOM"?"UPCoM":inf.f)+(inf.x?" · "+inf.x:"")+moveNote(selected);
+  $("dSect").textContent=(inf.i||"Chưa phân ngành")+" · "+(inf.f==="UPCOM"?"UPCoM":inf.f)+(inf.x?" · "+inf.x:"")+statNote(selected)+moveNote(selected);
   $("dStar").setAttribute("aria-pressed",String(stars.has(selected)));
   if(!SER[selected]){ $("dPill").textContent="Đang tải"; $("dPill").className="pill p-wait"; $("dWhy").textContent="Đang tải lịch sử giá của mã này…"; return; }
   const a=analyse(selected,true); if(!a) return;
@@ -2260,6 +2265,7 @@ async function boot(){
   LC=window.LightweightCharts||null;
   try{ U=await (await fetch("data/universe.json")).json(); }catch(e){ say("Không đọc được dữ liệu đi kèm trang."); return; }
   try{ const [cfg,h]=await Promise.all(["exchange-transfer.json","data/a/floor.json"].map(p=>fetch(p,{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null))); XF=VSExchange.create(cfg,h); }catch(e){ console.error(e); }
+  fetch("data/a/status-now.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.s){ STAT=j.s; if(selected&&INFO[selected]) $("dSect").textContent=(INFO[selected].i||"Chưa phân ngành")+" · "+(INFO[selected].f==="UPCOM"?"UPCoM":INFO[selected].f)+(INFO[selected].x?" · "+INFO[selected].x:"")+statNote(selected)+moveNote(selected); } }).catch(()=>{});
   if(floorGone("HNX")){ document.querySelectorAll('[data-v="HNX"],[data-v="HNX30"]').forEach(b=>b.remove()); document.querySelectorAll('#movFloor [data-v="all"]').forEach(b=>{ b.textContent="Tất cả"; }); $("floors").textContent="HOSE · UPCoM";
     if(/^HNX/.test(BRD.floor)){ BRD.floor="HOSE"; ls.set("bfloor","HOSE"); document.querySelectorAll("#bFloor button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v==="HOSE"))); } }
   D=U.dates.slice(); bandDate=Date.parse(U.bandDate+"T00:00:00Z")/1000;

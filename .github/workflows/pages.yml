@@ -68,7 +68,7 @@ jobs:
             if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               changed=$(git diff --name-only "$BEFORE" HEAD)
               echo "Tệp thay đổi:"; echo "$changed"
-              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|exchange\.(js|ps1)|exchange-(transfer|history)\.json|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
+              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|exchange\.(js|ps1)|trade-status\.js|transfer-study\.js|exchange-(transfer|history)\.json|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
                 if echo "$changed" | grep -qE '^(index\.html|model\.js|app\.js|functions/|lib/)'; then mode=code; else mode=skip; fi
               fi
             fi
@@ -158,6 +158,12 @@ jobs:
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         continue-on-error: true
         run: node run-signals.js 3
+      # Trạng thái giao dịch từng mã (a/status.json) và dữ liệu nghiên cứu đợt chuyển sàn (a/xfer), transfer-study.js. Chạy trước cổng để cổng biết mã đang đình chỉ.
+      # Lỗi ở bước này không chặn việc xuất bản: kho giữ bản của lần trước.
+      - name: Trạng thái giao dịch và dữ liệu nghiên cứu chuyển sàn
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
+        continue-on-error: true
+        run: node transfer-study.js
       # Cổng chất lượng: lỗi nặng thì dừng ở đây, không xuất bản. data = lần tải dữ liệu mới (có cổng cuối ngày), copy = chỉ đổi giao diện.
       - name: Kiểm tra chất lượng dữ liệu
         if: steps.mode.outputs.mode != 'skip'
@@ -168,7 +174,7 @@ jobs:
         if: steps.mode.outputs.mode != 'skip'
         run: |
           mkdir -p _site
-          cp index.html model.js signals.js quarantine.js exchange.js exchange-transfer.json app.js _site/
+          cp index.html model.js signals.js quarantine.js exchange.js trade-status.js exchange-transfer.json app.js _site/
           cp -r data _site/
       - name: Tạo dự án Cloudflare Pages nếu chưa có
         if: steps.mode.outputs.mode != 'skip'

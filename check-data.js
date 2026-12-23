@@ -8,14 +8,18 @@
             số mã có khớp lệnh ≥ 85% trung vị 5 phiên trước (toàn thị trường và từng sàn); rổ VN30 đủ giá.
             Đợt chuyển sàn (exchange-transfer.json): mã tạm ngừng để chuyển sàn không tính vào độ phủ của ngày đó; độ phủ tính theo sàn đang
             áp dụng và theo các phiên mã thật sự được giao dịch; chỉ số đã dừng theo thông báo chính thức thì không đòi điểm mới.
-            Mọi điều kiện khác, kể cả ngưỡng 85%, giữ nguyên.
+            Ba kiểm tra tách riêng (ngưỡng 85% giữ nguyên):
+            (a) danh mục: đủ mã trong danh sách chuyển sàn; mã vắng khỏi nguồn chỉ là "vắng", không phải đã hủy niêm yết;
+            (b) độ phủ dữ liệu: mã đủ điều kiện giao dịch (không tạm ngừng, không đình chỉ) có bản ghi phiên hôm nay ≥ 85%, theo từng sàn;
+            (c) hoạt động khớp lệnh: HOSE và toàn thị trường ≥ 85% trung vị 5 phiên. HNX, UPCoM, nhóm chuyển sàn có nhiều mã ít giao dịch: dưới 85%
+                chỉ cảnh báo khi (b) đạt, dưới 70% vẫn chặn. Kho chưa có phiên hôm nay (không phân biệt được không giao dịch với thiếu dữ liệu): chặn từ 85%.
      copy : lần chạy không tải dữ liệu thị trường (code = chỉ đổi giao diện, fc-backlog = chỉ thêm kết quả đọc PDF):
             dữ liệu chép từ trang phải trùng phiên với bản đang xuất bản; không được ghi dấu đủ dữ liệu cuối ngày mới.
    Dùng: node check-data.js   (biến môi trường: CHECK_MODE, SITE_URL; DATA_DIR và VS_NOW chỉ dùng khi kiểm thử) */
 "use strict";
 const fs=require("fs"), path=require("path");
 const {isTradingDay}=require("./market-brief.js");
-const X0=require("./exchange.js"), XF=process.env.VS_XFER?X0.create(JSON.parse(fs.readFileSync(process.env.VS_XFER,"utf8")),null):X0;   // VS_XFER chỉ dùng khi kiểm thử
+const TS=require("./trade-status.js"), X0=require("./exchange.js"), XF=process.env.VS_XFER?X0.create(JSON.parse(fs.readFileSync(process.env.VS_XFER,"utf8")),null):X0;   // VS_XFER chỉ dùng khi kiểm thử
 const SITE=(process.env.SITE_URL||"https://vietstride.pages.dev").replace(/\/$/,"");
 const DIR=process.env.DATA_DIR||"data", MODE=(process.env.CHECK_MODE||"data").toLowerCase(), errs=[], warns=[];
 if(!["data","copy"].includes(MODE)){ console.log("::error::CHECK_MODE phải là data hoặc copy, nhận được: "+MODE); process.exit(1); }
@@ -25,7 +29,15 @@ const num=x=>typeof x==="number"&&isFinite(x);
 const isoU=t=>new Date((+t+7*3600)*1000).toISOString().slice(0,10);
 const NOW=process.env.VS_NOW?Date.parse(process.env.VS_NOW):Date.now();
 const vnNow=new Date(NOW+7*3600e3), today=vnNow.toISOString().slice(0,10), hm=vnNow.getUTCHours()*60+vnNow.getUTCMinutes();
-const EOD_FROM=15*60+15, COV_MIN=.85;
+const EOD_FROM=15*60+15, COV_MIN=.85, ACT_MIN=.70;   // ACT_MIN: 241 phiên năm 2026, thấp nhất HNX 88%, UPCoM 86%, HOSE 95%
+const THIN=new Set(["HNX","UPCOM","nhóm mã chuyển sàn"]);
+/* khối lượng khớp lệnh của phiên d trong kho a/p (0 = có phiên, không ai mua bán; không có khóa = nguồn không có bản ghi); null: kho chưa có phiên đó */
+function recOf(d){
+  const P=path.join(DIR,"a","p"), M=new Map(); if(!d||!fs.existsSync(P)) return null; let seen=false;
+  for(const f of fs.readdirSync(P)){ if(!f.startsWith(d.slice(0,4)+"-")||!f.endsWith(".json")) continue; let j; try{ j=JSON.parse(fs.readFileSync(path.join(P,f),"utf8").replace(/^\uFEFF/,"")); }catch(e){ continue; }
+    const i=(j.t||[]).indexOf(d); if(i<0) continue; for(const c in j.s||{}){ const v=j.s[c].v&&j.s[c].v[i]; if(num(v)){ M.set(c,v); seen=true; } } }
+  return seen?M:null;
+}
 const med=a=>{ const s=a.slice().sort((x,y)=>x-y); return s.length?s[Math.floor((s.length-1)/2)]:0; };
 
 function load(rel,required=true){
@@ -66,6 +78,8 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
       IX[k]={d:Array.isArray(X.t)&&X.t.length?isoU(X.t[X.t.length-1]):last, c:b, c0:a, v:v[n-1], v0:v[n-2]};
     }
     const codes=new Set(st.map(s=>s.c)); if(codes.size!==st.length) warn(`universe.json có ${st.length-codes.size} mã trùng (một mã ở hai sàn?): độ phủ chỉ tính một lần`);
+    /* 1a. mã vắng khỏi danh sách của nguồn: vẫn giữ, chưa kết luận hủy niêm yết khi chưa có bằng chứng */
+    const away=st.filter(s=>s.ms); if(away.length) warn(`danh mục: ${away.length} mã vắng khỏi danh sách của nguồn, chưa có bằng chứng hủy niêm yết nên vẫn giữ: ${away.slice(0,10).map(s=>s.c+" (từ "+s.ms+")").join(", ")}`);
     /* 1b. đợt chuyển sàn: sàn trong bảng giá phải theo lịch chính thức; nguồn chậm, sớm hoặc thiếu mã thì cảnh báo */
     for(const t of XF.T){ if(!last||last<t.halt[0]) continue;
       const cur=new Map(st.map(s=>[s.c,s])), miss=t.codes.filter(c=>!cur.has(c)), wrong=t.codes.filter(c=>cur.has(c)&&XF.effective(c,cur.get(c).f,last).st);
@@ -74,6 +88,7 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
       if(wrong.length) bad(`${wrong.length} mã chuyển sàn đang mang sai sàn ở phiên ${last}: ${wrong.slice(0,10).join(", ")}`);
       if(late.length>t.codes.length/2) warn(`quá nửa số mã chuyển sàn (${late.length}) vẫn được nguồn báo ở ${t.from}: kiểm tra lịch chuyển sàn có bị lùi không (sửa exchange-transfer.json)`);
       if(last<=t.halt[t.halt.length-1]&&early.length>t.codes.length/2) warn(`nguồn đã báo ${early.length} mã ở ${t.to} trước ngày ${t.first}: kiểm tra lịch chuyển sàn`);
+      console.log(`Danh mục chuyển sàn: ${t.codes.length-miss.length}/${t.codes.length} mã có trong bảng giá (kiểm tra riêng, không phụ thuộc mã có khớp lệnh hay không)`);
       const recent=(Date.parse(last)-Date.parse(t.first))/864e5<=30;
       if(recent&&miss.length>t.codes.length*.1) bad(`thiếu ${miss.length}/${t.codes.length} mã chuyển sàn trong danh sách mã: ${miss.slice(0,10).join(", ")}`); else if(recent&&miss.length) warn(`thiếu ${miss.length} mã chuyển sàn trong danh sách mã: ${miss.slice(0,10).join(", ")}`);
     }
@@ -86,11 +101,15 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     const act=[0,0,0,0,0,0], actF={};   // act[k]: số mã có khớp lệnh ở phiên thứ k tính từ cuối (toàn thị trường, từng sàn)
     /* mã tạm ngừng để chuyển sàn: ngày ngừng không phải phiên của mã đó, nên lùi thêm để so với các phiên mã thật sự được giao dịch */
     const iso6=D.slice(-20).map(isoU), nL=iso6.length; let halted=0, haltVol=0;
+    const recs=recOf(last), sf=path.join(DIR,"a","status.json"), SX=fs.existsSync(sf)?(load("a/status.json")||{}).s||{}:{};
+    const cls={}, lost=[], add=(g,k)=>{ const o=cls[g]=cls[g]||{}; o[k]=(o[k]||0)+1; };
+    const seenC=new Set(), classify=(c,v,grp)=>{ const s=TS.session({rec:recs?recs.get(c):null,v,halted:XF.halted(c,last),status:TS.at(SX,c,last)}); for(const g of grp) add(g,s); if(s==="lech"||s==="thieu") lost.push(c+(s==="lech"?" (nguồn có khớp lệnh, bảng giá chưa có)":" (không có bản ghi)")); };
     const actX=[0,0,0,0,0,0]; let nX=0;   // riêng nhóm mã đã chuyển sàn, để thiếu cả nhóm không bị sàn mới che khuất
     for(const f of shards){ const S=load(f); if(!S) continue;
       for(const c in S){ const s=S[c]; n++;
-        if(!s||!Array.isArray(s.c)||!s.c.length||["o","h","l","v"].some(k=>!Array.isArray(s[k])||s[k].length!==s.c.length)){ badArr++; continue; }
+        seenC.add(c); if(!s||!Array.isArray(s.c)||!s.c.length||["o","h","l","v"].some(k=>!Array.isArray(s[k])||s[k].length!==s.c.length)){ badArr++; continue; }
         const fl=floorOf.get(c)||"?", af=actF[fl]=actF[fl]||[0,0,0,0,0,0], tr=XF.find(c), moved=tr&&last>=tr.first; if(moved) nX++;
+        if(recs&&fl!=="?") classify(c,s.v[s.v.length-1],["tất cả",fl,...(tr?["nhóm mã chuyển sàn"]:[])]);
         if(tr&&XF.halted(c,last)){ halted++; if(s.v[s.v.length-1]>0) haltVol++; }
         else for(let k=0,b=0;k<6;b++){ if(b>=nL) break; if(tr&&XF.halted(c,iso6[nL-1-b])) continue;
           const v=s.v[s.v.length-1-b]; if(num(v)&&v>0){ act[k]++; af[k]++; if(moved) actX[k]++; } k++; }
@@ -107,6 +126,11 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     cov={n:act[0],ref,r:ref?act[0]/ref:0,fl:{},vn30:{ok:vn30ok,n:vn30.size}};
     for(const fl of ["HOSE","HNX","UPCOM"]){ const a=actF[fl]||[0,0,0,0,0,0], rf=med(a.slice(1)); cov.fl[fl]={n:a[0],ref:rf,r:rf?a[0]/rf:0}; }
     if(nX){ const rf=med(actX.slice(1)); cov.fl["nhóm mã chuyển sàn"]={n:actX[0],ref:rf,r:rf?actX[0]/rf:0}; }
+    if(recs){ for(const s of st) if(!seenC.has(s.c)) classify(s.c,null,["tất cả",s.f,...(XF.find(s.c)?["nhóm mã chuyển sàn"]:[])]);
+      cov.data={}; for(const g in cls){ const o=cls[g], ok=(o.khop||0)+(o["khong-khop"]||0), el=ok+(o.lech||0)+(o.thieu||0); cov.data[g]={ok,el,r:el?ok/el:1};
+        console.log(`Phân loại phiên ${last}, ${g==="UPCOM"?"UPCoM":g}: ${o.khop||0} có khớp lệnh, ${o["khong-khop"]||0} không ai mua bán, ${o["tam-ngung"]||0} tạm ngừng, ${o["dinh-chi"]||0} đình chỉ, ${(o.lech||0)+(o.thieu||0)} thiếu dữ liệu; độ phủ mã đủ điều kiện ${ok}/${el} (${(cov.data[g].r*100).toFixed(0)}%)`); }
+      if(lost.length) warn(`${lost.length} mã thiếu dữ liệu phiên ${last}: ${lost.slice(0,15).join(", ")}`);
+    } else console.log(`Kho chưa có khối lượng phiên ${last}: chưa phân biệt được không giao dịch với thiếu dữ liệu, dùng ngưỡng chặt 85% cho mọi sàn`);
     if(halted) console.log(`Tạm ngừng để chuyển sàn ngày ${last}: ${halted} mã, không tính vào độ phủ`);
     if(haltVol>halted*.1) warn(`${haltVol} mã trong danh sách tạm ngừng vẫn có khớp lệnh ngày ${last}: kiểm tra lịch chuyển sàn`);
     console.log(`Phiên cuối ${last}: ${act[0]} mã có khớp lệnh, trung vị 5 phiên trước ${ref} (${(cov.r*100).toFixed(0)}%); `+
@@ -152,7 +176,9 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     }
     if(cov){
       if(cov.r<COV_MIN) e(`chỉ ${cov.n} mã có khớp lệnh phiên hôm nay, bằng ${(cov.r*100).toFixed(0)}% trung vị 5 phiên trước (${cov.ref}); cần từ ${COV_MIN*100}%`);
-      for(const [fl,o] of Object.entries(cov.fl)) if(o.ref>=20&&o.r<COV_MIN) e(`sàn ${fl}: ${o.n} mã có khớp lệnh, bằng ${(o.r*100).toFixed(0)}% bình thường (${o.ref})`);
+      for(const [g,o] of Object.entries(cov.data||{})) if(o.el>=20&&o.r<COV_MIN) e(`độ phủ dữ liệu ${g}: ${o.ok}/${o.el} mã đủ điều kiện giao dịch có bản ghi phiên hôm nay (${(o.r*100).toFixed(0)}%); cần từ ${COV_MIN*100}%`);
+      for(const [fl,o] of Object.entries(cov.fl)){ if(!(o.ref>=20&&o.r<COV_MIN)) continue; const d=cov.data&&cov.data[fl], m=`sàn ${fl}: ${o.n} mã có khớp lệnh, bằng ${(o.r*100).toFixed(0)}% bình thường (${o.ref})`;
+        if(THIN.has(fl)&&d&&d.r>=COV_MIN&&o.r>=ACT_MIN) warn(m+`; dữ liệu đủ ${d.ok}/${d.el} mã nên đây là phiên ít giao dịch, không phải thiếu dữ liệu`); else e(m); }
       if(cov.vn30.n>=25&&cov.vn30.ok<cov.vn30.n-2) e(`rổ VN30: chỉ ${cov.vn30.ok}/${cov.vn30.n} mã có giá và khớp lệnh phiên hôm nay`);
     }
     for(const m of eodErr) bad("cổng cuối ngày: "+m);

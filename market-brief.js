@@ -93,7 +93,8 @@ async function build(o){
   try{ const j=await get(VND+"/foreigns?q=type:STOCK~tradingDate:"+last+"&size=5000&fields=code,floor,netVal,buyVal,sellVal");
     const L=((j&&j.data)||[]).filter(x=>INFO[x.code]);
     if(L.length){ const net=L.reduce((p,x)=>p+(x.netVal||0),0), srt=L.slice().sort((a,b)=>(b.netVal||0)-(a.netVal||0));
-      fo={hose:L.filter(x=>XF.floorAt(x.code,last,x.floor)==="HOSE").reduce((p,x)=>p+(x.netVal||0),0),net,buy:L.reduce((p,x)=>p+(x.buyVal||0),0),sell:L.reduce((p,x)=>p+(x.sellVal||0),0),top:srt.slice(0,5).filter(x=>x.netVal>0),bot:srt.slice(-5).reverse().filter(x=>x.netVal<0)}; }
+      const mvd=XF.T.some(t=>last>=t.first&&(Date.parse(last)-Date.parse(t.first))/864e5<=30)?L.filter(x=>XF.find(x.code)).reduce((p,x)=>p+(x.netVal||0),0):null;   // phần của mã vừa chuyển sang HOSE
+      fo={mvd,hose:L.filter(x=>XF.floorAt(x.code,last,x.floor)==="HOSE").reduce((p,x)=>p+(x.netVal||0),0),net,buy:L.reduce((p,x)=>p+(x.buyVal||0),0),sell:L.reduce((p,x)=>p+(x.sellVal||0),0),top:srt.slice(0,5).filter(x=>x.netVal>0),bot:srt.slice(-5).reverse().filter(x=>x.netVal<0)}; }
     else notes.push("chưa có số liệu khối ngoại phiên "+dm(last));
   }catch(e){ notes.push("không đọc được khối ngoại"); }
 
@@ -274,7 +275,7 @@ function morning(d){
   const lead2=lead&&(up?lead.up:lead.dn), s2=[];
   if(lead2&&lead2.length) s2.push(`${lead2.slice(0,4).map(x=>x.c).join(", ")} ${up?"dẫn dắt đà tăng":"gây áp lực lớn nhất"} (ước tính ${lead2.slice(0,4).map(x=>(x.pt>0?"+":"")+nf(x.pt,1)).join(", ")} điểm).`);
   if(secL&&secL.length>=6) s2.push(`Ngành tăng mạnh nhất: ${secL.slice(0,3).map(x=>x.n+" "+pct(x.r)).join(", ")}; yếu nhất: ${secL.slice(-3).reverse().map(x=>x.n+" "+pct(x.r)).join(", ")}.`);
-  if(fo){ const sf=`Khối ngoại ${fo.hose>=0?"mua":"bán"} ròng khoảng ${ty(Math.abs(fo.hose))} đồng trên HOSE`+((fo.hose>=0?fo.top:fo.bot).length?`, tập trung vào ${(fo.hose>=0?fo.top:fo.bot).slice(0,4).map(x=>x.code).join(", ")}`:"")+"."; s2.push(sf); }
+  if(fo){ const sf=`Khối ngoại ${fo.hose>=0?"mua":"bán"} ròng khoảng ${ty(Math.abs(fo.hose))} đồng trên HOSE`+(num(fo.mvd)?` (nhóm chuyển từ HNX ${fo.mvd>=0?"mua":"bán"} ròng ${ty(Math.abs(fo.mvd))} đồng, HOSE cũ ${fo.hose-fo.mvd>=0?"mua":"bán"} ròng ${ty(Math.abs(fo.hose-fo.mvd))} đồng)`:"")+((fo.hose>=0?fo.top:fo.bot).length?`, tập trung vào ${(fo.hose>=0?fo.top:fo.bot).slice(0,4).map(x=>x.code).join(", ")}`:"")+"."; s2.push(sf); }
   if(s2.length){ const t=s2.join(" "); para(esc(t),t); }
   if(lh.v){ let t=`Về thanh khoản: giá trị khớp lệnh trên HOSE đạt khoảng ${ty(lh.v)} đồng`+(ld!=null?`, ${ld>=0?"tăng":"giảm"} ${pct(Math.abs(ld),0).replace("+","")} so với phiên trước`:"")+(lr!=null?` và ${lr>=1?"cao":"thấp"} hơn ${pct(Math.abs(lr-1),0).replace("+","")} so với bình quân 20 phiên`:"")+".";
     if(big&&up&&lr<1.1) t+=" Chỉ số tăng mạnh nhưng thanh khoản chỉ quanh mức bình quân, cho thấy dòng tiền lớn chưa thực sự nhập cuộc.";

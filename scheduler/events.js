@@ -124,6 +124,14 @@ export function classify(item) {
 export const DIR_TEXT = { "tich-cuc": "nghiêng tích cực (không phải khuyến nghị mua)", "tieu-cuc": "nghiêng tiêu cực", "trung-tinh": "trung tính", "chua-ro": "chưa rõ chiều tác động" };
 
 /* nhóm đo riêng cho đợt chuyển sàn: "truoc" | "nghi" | "sau" theo ngày công bố (giờ VN); "" nếu mã không thuộc đợt chuyển */
+/* Nhóm sự kiện: một đợt chuyển sàn là MỘT sự kiện có nhiều mốc, tách khỏi tin riêng của từng mã. Tin của mã trong nhóm được gắn vào nhóm
+   kèm giai đoạn (truoc, nghi, phien-dau, sau) đến hết khoảng 60 phiên sau chuyển sàn, để nghiên cứu phản ứng giá (Giai đoạn 2D) tách được tin riêng khỏi việc đổi sàn. */
+export const GROUPS = XF.T.map(t => ({ gid: t.id, type: "chuyen-san", name: `Chuyển ${t.codes.length} cổ phiếu ${t.from} sang ${t.to}`, from: t.from, to: t.to, n: t.codes.length,
+  start: t.noticeFrom, end: new Date(Date.parse(t.first) + 100 * 86400e3).toISOString().slice(0, 10), rules: t.rules || null, legal: t.legal, src: t.src, study: `data/a/xfer/${t.id}.json`,
+  milestones: [{ d: t.last, k: "phien-cuoi", text: "Phiên cuối trên " + t.from }, ...t.halt.map(d => ({ d, k: "tam-ngung", text: "Tạm ngừng giao dịch để chuyển sàn" })),
+    { d: t.first, k: "phien-dau", restricted: true, text: `Phiên đầu trên ${t.to}, chỉ khớp lệnh lô chẵn` }, ...(t.full ? [{ d: t.full, k: "quy-dinh-thuong", text: "Áp dụng quy định giao dịch thông thường, có thỏa thuận và lô lẻ" }] : [])], codes: t.codes }));
+export const groupOf = (code, ms) => { const t = code && XF.find(code); if (!t) return null; const d = vnDay(ms), g = GROUPS.find(x => x.gid === t.id);
+  return d >= g.start && d <= g.end ? { gid: g.gid, phase: d === t.first ? "phien-dau" : XF.period(code, d) } : null; };
 export const cohort = (code, ms) => code ? XF.period(code, vnDay(ms)) : "";
 /* sở phụ trách công bố của một mã tại một ngày, để biết nguồn nào phải có tin trước */
 export const homeExch = (code, ms, floor) => { const f = XF.floorAt(code, vnDay(ms), floor); return f === "HOSE" ? "hose" : f ? "hnx" : null; };

@@ -145,12 +145,23 @@ for ($i = 0; $i -lt $N5; $i++) {
 $mIdx = @($mIdx | Select-Object -Last 60)
 $monthDates = @($mIdx | % { IsoOf $D5[$_] })
 # Danh sách mã theo sàn chính thức tại phiên cuối: bỏ mã trùng hai sàn, sửa sàn nguồn báo chậm, giữ mã chuyển sàn nguồn chưa trả
-$rs = Resolve-Stocks $XF $stocks $(if ($pubU) { $pubU.stocks } else { $null }) (IsoOf $D[-1])
+# Mã có trên trang nhưng nguồn không trả: hỏi lại nguồn từng mã. Chỉ khi nguồn ghi rõ "delisted" và không còn dòng "listed" nào mới coi là đã hủy niêm yết
+$gone = @{}
+if ($pubU) {
+  $have = @{}; foreach ($s in $stocks) { $have[[string]$s.code] = 1 }; $lost = @($pubU.stocks | ? { -not $have[[string]$_.c] } | % { [string]$_.c })
+  if ($lost.Count) {
+    try {
+      $st1 = @{}; for ($b = 0; $b -lt $lost.Count; $b += 100) { foreach ($x in (Get-Json "$VN/stocks?q=type:stock~code:$(($lost[$b..([Math]::Min($b + 99, $lost.Count - 1))]) -join ',')&size=1000&fields=code,status,floor,delistedDate").data) { $st1[[string]$x.code] = @($st1[[string]$x.code]) + @([string]$x.status) } }
+      foreach ($c in $lost) { $q = @($st1[$c] | ? { $_ }); if ($q.Count -and -not ($q -contains "listed") -and ($q -contains "delisted")) { $gone[$c] = "nguồn ghi delisted" } }
+    } catch { "Không hỏi được trạng thái $($lost.Count) mã vắng ($($_.Exception.Message)): giữ nguyên các mã này" }
+  }
+}
+$rs = Resolve-Stocks $XF $stocks $(if ($pubU) { $pubU.stocks } else { $null }) (IsoOf $D[-1]) $gone
 $stocks = $rs.stocks
 $codes = @($stocks | % { $_.code })
 "Mã: $($stocks.Count) (" + ((@($stocks | Group-Object floor | Sort-Object Name | % { "$($_.Name) $($_.Count)" })) -join ", ") + ")"
-foreach ($k in @(@("dup", "trùng ở hai sàn, giữ một dòng"), @("late", "nguồn chưa đổi sàn, dùng sàn chính thức"), @("early", "nguồn đổi sàn trước ngày hiệu lực, dùng sàn chính thức"), @("kept", "chuyển sàn nhưng nguồn chưa trả, giữ theo bản đang xuất bản"))) {
-  $L = @($rs.log[$k[0]]); if ($L.Count) { "Chuyển sàn: $($L.Count) mã $($k[1]): " + (($L | Select-Object -First 15) -join ",") }
+foreach ($k in @(@("dup", "trùng ở hai sàn, giữ một dòng"), @("late", "nguồn chưa đổi sàn, dùng sàn chính thức"), @("early", "nguồn đổi sàn trước ngày hiệu lực, dùng sàn chính thức"), @("kept", "chuyển sàn nhưng nguồn chưa trả, giữ theo bản đang xuất bản"), @("absent", "vắng khỏi danh sách của nguồn, chưa có bằng chứng hủy niêm yết, vẫn giữ"), @("gone", "nguồn xác nhận đã hủy niêm yết, bỏ khỏi danh sách"))) {
+  $L = @($rs.log[$k[0]]); if ($L.Count) { "Danh mục: $($L.Count) mã $($k[1]): " + (($L | Select-Object -First 15) -join ",") }
 }
 
 if (-not $Only -or $Only -eq "prices") {
@@ -216,7 +227,7 @@ if ($ws -ge 0) {
   }
 } else { foreach ($c in $codes) { $full.Add($c) } }
 # 3c. Tải đủ 5 năm cho các mã còn lại (song song 16 yêu cầu một lúc)
-$recBad = @()
+$recBad = @(); $kept0 = @()
 for ($b = 0; $b -lt $full.Count; $b += 16) {
   $batch = $full.GetRange($b, [Math]::Min(16, $full.Count - $b))
   $tasks = @{}
@@ -224,7 +235,11 @@ for ($b = 0; $b -lt $full.Count; $b += 16) {
   foreach ($c in $batch) {
     $f = $null; try { $f = Build-Full $cx ($tasks[$c].GetAwaiter().GetResult() | ConvertFrom-Json) } catch { }
     $ri = $recInc[$c]
-    if (-not $f) { if ($ri) { $hist[$c] = $ri.hist; $week[$c] = $ri.week; $nInc++ }; continue }   # tải đủ lỗi: dùng bản ghép
+    if (-not $f) {   # tải đủ lỗi: dùng bản ghép; nguồn không còn trả lịch sử thì giữ lịch sử đã xuất bản (phiên mới lấp giá cũ, khối lượng 0; cổng dữ liệu sẽ ghi là thiếu bản ghi)
+      if ($ri) { $hist[$c] = $ri.hist; $week[$c] = $ri.week; $nInc++ }
+      elseif ($ws -ge 0 -and $old.h[$c] -and $old.wc[$c]) { try { $x = $old.h[$c]; $r = Merge-Inc $cx $x $old.wc[$c] ([pscustomobject]@{ t = @($old.D[[int]$x.s + $x.c.Count - 1]); o = @($x.o[-1]); h = @($x.h[-1]); l = @($x.l[-1]); c = @($x.c[-1]); v = @($x.v[-1]) }); if ($r.ok) { $hist[$c] = $r.hist; $week[$c] = $r.week; $kept0 += $c } } catch { } }
+      continue
+    }
     if ($ri) { $dif = Compare-Hist $cx $ri $f; if ($dif.days -or $dif.weeks) { $recBad += "$c ($($dif.days) phiên, $($dif.weeks) tuần)" } }
     if ($f.hist) { $hist[$c] = $f.hist }; $week[$c] = $f.week
   }
@@ -280,6 +295,7 @@ foreach ($st in ($stocks | Sort-Object code)) {
   $shards[$sh][$c] = $hist[$c]
   $nm = if ($st.shortName) { $st.shortName } else { $st.companyName }
   $row = [ordered]@{ c = $c; n = ([string]$nm).Trim(); f = $st.floor; i = $ind[$c]; i4 = $ind4[$c]; x = $st.indexCode; fu = $fund[$c]; b = $band[$c] }
+  if ($st.ms) { $row.ms = $st.ms }               # ngày bắt đầu vắng khỏi danh sách của nguồn
   if ($st.srcFloor) { $row.fs = $st.srcFloor }   # sàn nguồn đang báo khi khác lịch chính thức
   $list += , $row
 }

@@ -11,18 +11,25 @@ function Row($c, $f) { [pscustomobject]@{ code = $c; companyName = "CTCP $c"; sh
 $old = @([pscustomobject]@{ c = "SHS"; n = "SHS"; f = "HNX"; x = "HNX30" }, [pscustomobject]@{ c = "MBS"; n = "MBS"; f = "HNX"; x = $null }, [pscustomobject]@{ c = "XYZ"; n = "x"; f = "HOSE"; x = $null })
 foreach ($d in @("2026-12-23", "2026-12-24", "2026-12-25")) {
   $r = Resolve-Stocks $X @((Row "SHS" "HNX"), (Row "MBS" "HNX"), (Row "FPT" "HOSE"), (Row "ACV" "UPCOM")) $old $d
-  Check "$d vẫn là HNX, không thêm mã" (($r.stocks | % { "$($_.code):$($_.floor)" }) -join " " -eq "SHS:HNX MBS:HNX FPT:HOSE ACV:UPCOM") (($r.stocks | % { "$($_.code):$($_.floor)" }) -join " ")
+  Check "$d vẫn là HNX, không thêm mã" ((($r.stocks | ? { -not $_.ms }) | % { "$($_.code):$($_.floor)" }) -join " " -eq "SHS:HNX MBS:HNX FPT:HOSE ACV:UPCOM") (($r.stocks | % { "$($_.code):$($_.floor)" }) -join " ")
 }
 $r = Resolve-Stocks $X @((Row "SHS" "HNX"), (Row "SHS" "HOSE"), (Row "FPT" "HOSE"), (Row "ACV" "UPCOM")) $old "2026-12-28"
 $s = @($r.stocks | ? { $_.code -eq "SHS" })
 Check "28/12 mã ở hai sàn: một dòng, sàn HOSE" ($s.Count -eq 1 -and $s[0].floor -eq "HOSE" -and -not $s[0].srcFloor -and $r.log.dup.Count -eq 1)
-Check "28/12 nguồn thiếu mã: giữ doanh nghiệp cũ ở HOSE, không giữ mã ngoài danh sách" ($r.log.kept.Count -eq 1 -and @($r.stocks | ? { $_.code -eq "MBS" })[0].floor -eq "HOSE" -and -not @($r.stocks | ? { $_.code -eq "XYZ" }).Count)
+$ms = @($r.stocks | ? { $_.code -eq "MBS" })[0]; $xy = @($r.stocks | ? { $_.code -eq "XYZ" })
+Check "28/12 nguồn thiếu mã: giữ doanh nghiệp cũ ở HOSE, ghi ngày bắt đầu vắng" ($r.log.kept.Count -eq 1 -and $ms.floor -eq "HOSE" -and $ms.ms -eq "2026-12-28")
+Check "mã khác vắng khỏi nguồn: vẫn giữ, không coi là hủy niêm yết" ($xy.Count -eq 1 -and $xy[0].floor -eq "HOSE" -and $xy[0].ms -eq "2026-12-28" -and $r.log.absent.Count -eq 1 -and $r.log.gone.Count -eq 0)
+$old2 = @($old | % { $_ }) + @([pscustomobject]@{ c = "ABC"; n = "a"; f = "UPCOM"; x = $null; ms = "2026-12-21" })
+$r2 = Resolve-Stocks $X @((Row "SHS" "HOSE"), (Row "FPT" "HOSE")) $old2 "2026-12-28" @{ XYZ = "nguồn ghi delisted"; MBS = "nguồn ghi delisted" }
+Check "nguồn xác nhận hủy: bỏ mã thường; mã chuyển sàn vẫn giữ (hủy ở HNX là thủ tục); ngày vắng không bị ghi lại" ($r2.log.gone.Count -eq 1 -and $r2.log.gone[0] -eq "XYZ" -and @($r2.stocks | ? { $_.code -eq "MBS" }).Count -eq 1 -and @($r2.stocks | ? { $_.code -eq "ABC" })[0].ms -eq "2026-12-21")
 $r = Resolve-Stocks $X @((Row "SHS" "HNX"), (Row "MBS" "HOSE")) $null "2026-12-28"
 Check "28/12 nguồn chậm: sửa thành HOSE, ghi sàn nguồn" ($r.stocks[0].floor -eq "HOSE" -and $r.stocks[0].srcFloor -eq "HNX" -and $r.log.late.Count -eq 1)
 $r = Resolve-Stocks $X @(, (Row "SHS" "HOSE")) $null "2026-12-24"
 Check "24/12 nguồn đổi sớm: vẫn HNX" ($r.stocks[0].floor -eq "HNX" -and $r.log.early.Count -eq 1)
 $r = Resolve-Stocks $X @(, (Row "FPT" "HOSE")) $old "2027-03-01"
-Check "ngoài thời gian chuyển: không giữ mã nguồn đã bỏ" ($r.stocks.Count -eq 1)
+Check "ngoài thời gian chuyển: mã vắng vẫn giữ khi chưa có bằng chứng" ($r.stocks.Count -eq 4 -and $r.log.absent.Count -eq 3)
+$r = Resolve-Stocks $X @(, (Row "FPT" "HOSE")) $old "2027-03-01" @{ SHS = "x"; MBS = "x"; XYZ = "x" }
+Check "ngoài thời gian chuyển: nguồn xác nhận hủy thì bỏ" ($r.stocks.Count -eq 1 -and $r.log.gone.Count -eq 3)
 
 # ghép giá qua đợt chuyển: 22, 23, (24, 25 ngừng), 28/12
 function U($d) { [DateTimeOffset]::new([datetime]::SpecifyKind([datetime]$d, 'Utc')).ToUnixTimeSeconds() }

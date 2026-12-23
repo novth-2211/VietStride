@@ -21,19 +21,22 @@ function Get-IndexLast($X, [string]$sym) { foreach ($t in $X.T) { if ($t.idx -an
 #   - mã xuất hiện ở hai sàn: giữ một dòng (dòng đúng sàn theo lịch, nếu không có thì dòng đầu)
 #   - sàn theo lịch chính thức; srcFloor giữ sàn nguồn báo khi khác
 #   - mã trong danh sách chuyển sàn mà nguồn chưa trả: giữ dòng của bản đã xuất bản (chỉ trong 30 ngày quanh ngày chuyển)
-function Resolve-Stocks($X, $rows, $oldStocks, [string]$date) {
-  $log = @{ dup = @(); late = @(); early = @(); kept = @() }; $seen = [ordered]@{}
+#   - mã khác biến mất khỏi nguồn: KHÔNG coi là đã hủy niêm yết. Chỉ bỏ khi nguồn nói rõ đã hủy ($delisted: mã → bằng chứng);
+#     còn lại giữ dòng cũ, ghi ngày bắt đầu vắng (ms) để cổng dữ liệu cảnh báo
+function Resolve-Stocks($X, $rows, $oldStocks, [string]$date, $delisted = @{}) {
+  $log = @{ dup = @(); late = @(); early = @(); kept = @(); absent = @(); gone = @() }; $seen = [ordered]@{}
   foreach ($r in $rows) {
     $c = [string]$r.code; $e = Get-EffFloor $X $c ([string]$r.floor) $date
-    $n = [pscustomobject]@{ code = $c; companyName = $r.companyName; shortName = $r.shortName; floor = $e.f; indexCode = $r.indexCode; srcFloor = $(if ($e.st) { [string]$r.floor } else { $null }); st = $e.st }
+    $n = [pscustomobject]@{ code = $c; companyName = $r.companyName; shortName = $r.shortName; floor = $e.f; indexCode = $r.indexCode; srcFloor = $(if ($e.st) { [string]$r.floor } else { $null }); st = $e.st; ms = $null }
     if ($seen.Contains($c)) { $log.dup += $c; if ($seen[$c].st -and -not $e.st) { $seen[$c] = $n } } else { $seen[$c] = $n }
   }
   foreach ($n in $seen.Values) { if ($n.st -eq "late") { $log.late += $n.code } elseif ($n.st -eq "early") { $log.early += $n.code } }
   if ($oldStocks) {
     foreach ($o in $oldStocks) {
-      $c = [string]$o.c; $t = $X.by[$c]; if (-not $t -or $seen.Contains($c)) { continue }
-      $gap = ([datetime]$date - [datetime](DayStr $t.first)).TotalDays; if ($gap -lt -7 -or $gap -gt 30) { continue }
-      $seen[$c] = [pscustomobject]@{ code = $c; companyName = $o.n; shortName = $o.n; floor = (Get-EffFloor $X $c ([string]$o.f) $date).f; indexCode = $o.x; srcFloor = $null; st = "" }; $log.kept += $c
+      $c = [string]$o.c; $t = $X.by[$c]; if (-not $c -or $seen.Contains($c)) { continue }
+      $gap = if ($t) { ([datetime]$date - [datetime](DayStr $t.first)).TotalDays } else { 999 }; $inMove = $t -and $gap -ge -7 -and $gap -le 30
+      if ($delisted[$c] -and -not $inMove) { $log.gone += $c; continue }
+      $seen[$c] = [pscustomobject]@{ code = $c; companyName = $o.n; shortName = $o.n; floor = (Get-EffFloor $X $c ([string]$o.f) $date).f; indexCode = $o.x; srcFloor = $null; st = ""; ms = $(if ($o.ms) { DayStr $o.ms } else { $date }) }; if ($inMove) { $log.kept += $c } else { $log.absent += $c }
     }
   }
   @{ stocks = @($seen.Values); log = $log }

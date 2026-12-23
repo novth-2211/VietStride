@@ -28,6 +28,14 @@ function create(cfg,hist){
   const floorOpen=(floor,date)=>!T.some(t=>t.all&&t.from===floor&&date>t.last);
   const indexOn=(sym,date)=>!T.some(t=>t.idx&&t.idx[sym]&&date>t.idx[sym].last);
   const period=(code,date)=>{ const t=by[code]; return !t?"":date<=t.last?"truoc":date<t.first?"nghi":"sau"; };
+  /* Quy định giao dịch theo ngày của mã chuyển sàn: phiên đầu chỉ khớp lệnh lô chẵn; từ ngày full theo quy định thông thường của sàn mới.
+     null: mã không thuộc đợt chuyển, hoặc trước ngày chuyển (theo quy định sàn cũ). Hạn chế riêng của từng mã nằm ở trade-status.js, không bị phần này ghi đè. */
+  function rules(code,date){
+    const t=by[code]; if(!t||!t.rules||date<t.last||date===t.last) return null;
+    if(date<t.first) return {phase:"nghi",trade:false,put:false,odd:false};
+    const f=!t.full||date<t.full, r=f?t.rules.firstDay:t.rules.after;
+    return {phase:f?"phien-dau":"thuong",trade:true,put:r.methods.includes("thoa-thuan"),odd:r.lots.includes("le"),lot:r.lot,maxOrder:r.maxOrder,band:t.rules.band};
+  }
   /* Thông báo thủ tục chuyển sàn. "ro": tiêu đề nói rõ chuyển sàn; "ngo": hủy niêm yết, tạm ngừng của mã trong danh sách, trong thời gian
      chuyển giao, không nêu lý do; "": tin khác. Đình chỉ, kiểm soát, vi phạm, bắt buộc luôn là tin khác (giữ mức rủi ro). */
   const TO=/HOSE|HSX|SGDCK (TP|thành phố)|Hồ Chí Minh|TP\.? ?HCM/i, FROM=/HNX|Hà Nội/i;
@@ -40,7 +48,7 @@ function create(cfg,hist){
     if((MOVE.test(s)&&(TO.test(s)||(FROM.test(s)&&/sàn|niêm yết/i.test(s))||/chuyển sàn/i.test(s)))||(LAW.test(s)&&(MOVE.test(s)||SOFT.test(s)))) return "ro";
     return SOFT.test(s)?"ngo":"";
   }
-  return {T,H,find,halted,effective,floorAt,floorOpen,indexOn,period,notice,create};
+  return {T,H,find,halted,effective,floorAt,floorOpen,indexOn,period,rules,notice,create};
 }
 if(typeof module==="object"&&module.exports) module.exports=create(require("./exchange-transfer.json"),require("./exchange-history.json"));
 else root.VSExchange=create(null,null);

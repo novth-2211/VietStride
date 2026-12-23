@@ -4,7 +4,7 @@
 "use strict";
 const test=require("node:test"), assert=require("node:assert/strict");
 const fs=require("fs"), path=require("path"), os=require("os"), http=require("http"), {execFile}=require("child_process");
-const {isTradingDay,build:brief}=require("../market-brief.js"), X=require("../exchange.js"), S=require("../signals.js"), SB=require("../scorebt.js");
+const D29="2026-12-29", {isTradingDay,build:brief}=require("../market-brief.js"), X=require("../exchange.js"), S=require("../signals.js"), SB=require("../scorebt.js");
 const ROOT=path.join(__dirname,".."), TR=X.T[0], MV=TR.codes, D23="2026-12-23", D24="2026-12-24", D25="2026-12-25", D28="2026-12-28";
 const tOf=iso=>Date.parse(iso+"T00:00:00Z")/1000;
 function days(end,n){ const a=[]; let d=Date.parse(end+"T00:00:00Z"); while(a.length<n){ const s=new Date(d).toISOString().slice(0,10); if(isTradingDay(s)) a.unshift(s); d-=864e5; } return a; }
@@ -54,13 +54,20 @@ function data(dir,last,o={}){
   const ix=k=>{ let t=T.slice(); if(k==="HNX"&&!o.hnxStale) t=t.filter((_,j)=>L[j]<=D23); const c=t.map((_,j)=>1000+j+k.length), v=t.map((_,j)=>1e8+j*1000);
     if(o.ixSame===k){ c[c.length-1]=c[c.length-2]; v[v.length-1]=v[v.length-2]; } return {t,o:c,h:c,l:c,c,v}; };
   const indices={VNINDEX:ix("VNINDEX"),VN30:ix("VN30"),HNX:ix("HNX"),UPCOM:ix("UPCOM")}; if(o.noHnxIx) delete indices.HNX;
-  fs.mkdirSync(path.join(dir,"a"),{recursive:true}); fs.writeFileSync(path.join(dir,"universe.json"),JSON.stringify({dates:T,indices,stocks}));
+  fs.mkdirSync(path.join(dir,"a"),{recursive:true}); fs.writeFileSync(path.join(dir,"universe.json"),JSON.stringify({dates:T,indices,stocks:o.away?stocks.map((s,i)=>i>=500&&i<500+o.away?Object.assign({},s,{ms:last}):s):stocks}));
+  const RC={}, ST={};
   stocks.forEach((s,j)=>{ const m=12, c=Array(m).fill(10), v=Array(m).fill(1000), dd=L.slice(-m), mvd=MV.includes(s.c);
     if(s.f==="UPCOM"&&rnd(j)<45) v.fill(0);                                        // UPCoM: nhiều mã không khớp lệnh, giống thực tế
     dd.forEach((d,k)=>{ if(mvd&&TR.halt.includes(d)) v[k]=o.haltZero?0:null; });
     if((o.dead==="chuyen"&&mvd)||(o.dead&&o.dead===s.f&&!mvd)) v[m-1]=0;
     if(o.gap&&mvd) for(let k=m-5;k<m-1;k++) if(v[k]>0&&rnd(j)<o.gap) v[k]=0;       // lịch sử gần đây bị thiếu phiên
+    /* kho a/p và trạng thái: quiet = có phiên nhưng không ai mua bán; lost = nguồn không có bản ghi; lag = nguồn có khớp lệnh, bảng giá chưa có; susp = đang đình chỉ */
+    const g=mvd?"chuyen":s.f, k=mvd?MV.indexOf(s.c):+s.c.slice(1), hit=x=>x&&x[0]===g&&(k*37)%100<x[1]; let q=v[m-1];
+    if(hit(o.quiet)) q=v[m-1]=0; if(hit(o.lag)){ q=v[m-1]||1000; v[m-1]=0; } if(hit(o.lost)){ q=null; v[m-1]=0; }
+    if(o.susp&&mvd&&k<o.susp){ v.fill(0); q=null; ST[s.c]=[["2026-05-04",["dinh-chi"],"1","Quyết định đình chỉ giao dịch"]]; }
+    if(o.noRec&&mvd&&k<o.noRec) q=null; RC[s.c]={v:[q]};
     H[s.c]={o:c,h:c,l:c,c,v}; });
+  if(o.rec){ fs.mkdirSync(path.join(dir,"a","p"),{recursive:true}); fs.writeFileSync(path.join(dir,"a","p",last.slice(0,4)+"-A.json"),JSON.stringify({t:[last],s:RC})); fs.writeFileSync(path.join(dir,"a","status.json"),JSON.stringify({s:ST})); }
   fs.writeFileSync(path.join(dir,"h-A.json"),JSON.stringify(H));
   for(const f of ["w5.json","fq.json","recs.json"]) fs.writeFileSync(path.join(dir,f),"{}");
   fs.writeFileSync(path.join(dir,"macro.json"),JSON.stringify({com:{USD_VND:1}}));
@@ -95,6 +102,31 @@ test("28/12: thiếu vài mã thì cảnh báo, thiếu hơn 10% thì chặn; m�
   assert.equal(many.code,1,many.out); assert.match(many.out,/thiếu 40\/299/);
   assert.equal(dup.code,0,dup.out); assert.match(dup.out,/20 mã trùng/); assert.match(dup.out,/HOSE 711\/711/);
   assert.equal(gap.code,0,gap.out); assert.equal(zero.code,0,zero.out); assert.match(zero.out,/HOSE 711\/711/);
+});
+
+/* ---------- cổng: tách danh mục, độ phủ dữ liệu và hoạt động khớp lệnh ---------- */
+for(const d of [D23,D24,D25,D28,D29])
+  test(`Phân loại phiên ${d}: đủ dữ liệu thì đạt, ngày tạm ngừng không tính là thiếu`,async()=>{ const r=await gate(d,{rec:true}); assert.equal(r.code,0,r.out); assert.equal(r.eod,d);
+    const halt=TR.halt.includes(d); assert.match(r.out,halt?/nhóm mã chuyển sàn: 0 có khớp lệnh, 0 không ai mua bán, 299 tạm ngừng, 0 đình chỉ, 0 thiếu dữ liệu/:/nhóm mã chuyển sàn: 299 có khớp lệnh, 0 không ai mua bán, 0 tạm ngừng, 0 đình chỉ, 0 thiếu dữ liệu/);
+    if(d>D23) assert.match(r.out,/Danh mục chuyển sàn: 299\/299 mã/); });
+test("Phiên ít giao dịch khác với thiếu dữ liệu: 20% mã không ai mua bán thì cảnh báo và vẫn đạt; cùng số đó nhưng không có bản ghi thì chặn",async()=>{
+  const [quiet,lost,lag,strict]=await Promise.all([gate(D28,{rec:true,quiet:["chuyen",20]}),gate(D28,{rec:true,lost:["chuyen",20]}),gate(D28,{rec:true,lag:["chuyen",20]}),gate(D28,{quiet:["chuyen",20]})]);
+  assert.equal(quiet.code,0,quiet.out); assert.match(quiet.out,/phiên ít giao dịch, không phải thiếu dữ liệu/); assert.equal(quiet.eod,D28);
+  assert.equal(lost.code,1,lost.out); assert.match(lost.out,/độ phủ dữ liệu nhóm mã chuyển sàn/); assert.match(lost.out,/không có bản ghi/);
+  assert.equal(lag.code,1,lag.out); assert.match(lag.out,/nguồn có khớp lệnh, bảng giá chưa có/);
+  assert.equal(strict.code,1,strict.out); assert.match(strict.out,/dùng ngưỡng chặt 85%/);
+});
+test("Ngưỡng 85% vẫn chặn HOSE; nhóm ít giao dịch xuống dưới 70% vẫn chặn dù đủ bản ghi",async()=>{
+  const [h,x,u]=await Promise.all([gate(D29,{rec:true,quiet:["HOSE",40]}),gate(D28,{rec:true,quiet:["chuyen",40]}),gate(D23,{rec:true,quiet:["chuyen",20]})]);
+  assert.equal(h.code,1,h.out); assert.match(h.out,/sàn HOSE/); assert.equal(x.code,1,x.out); assert.match(x.out,/nhóm mã chuyển sàn/);
+  assert.equal(u.code,0,u.out); assert.match(u.out,/Cảnh báo: sàn HNX/);
+});
+test("Mã đình chỉ không tính vào mẫu số độ phủ; không có văn bản đình chỉ mà không có bản ghi thì là thiếu dữ liệu",async()=>{
+  const [s,n]=await Promise.all([gate(D28,{rec:true,susp:60}),gate(D28,{rec:true,lost:["chuyen",20]})]);
+  assert.equal(s.code,0,s.out); assert.match(s.out,/nhóm mã chuyển sàn: 239 có khớp lệnh, 0 không ai mua bán, 0 tạm ngừng, 60 đình chỉ, 0 thiếu dữ liệu; độ phủ mã đủ điều kiện 239\/239/); assert.equal(n.code,1);
+});
+test("Mã vắng khỏi nguồn: cảnh báo vắng, không kết luận hủy niêm yết, không chặn",async()=>{
+  const r=await gate(D28,{rec:true,away:3}); assert.equal(r.code,0,r.out); assert.match(r.out,/3 mã vắng khỏi danh sách của nguồn, chưa có bằng chứng hủy niêm yết/);
 });
 
 /* ---------- tín hiệu ---------- */

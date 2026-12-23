@@ -1,0 +1,67 @@
+/* VietStride: trạng thái giao dịch của từng mã theo ngày, đọc từ tiêu đề quyết định, thông báo của Sở trong kho công bố thông tin
+   (data/a/disc, từ 01/2024), và phân loại phiên của một mã cho cổng dữ liệu.
+   Trạng thái: "canh-bao", "kiem-soat", "han-che", "tam-ngung", "dinh-chi". Một mã có thể mang nhiều trạng thái cùng lúc.
+   - Chỉ dùng văn bản của Sở (quyết định, thông báo). Giải trình, biện pháp khắc phục của doanh nghiệp không đổi trạng thái.
+   - Ngày ghi là ngày công bố văn bản; ngày hiệu lực trong văn bản có thể sau đó vài ngày (tiêu đề không nêu).
+   - Mã không có văn bản nào từ 01/2024: để trống (không suy ra là bình thường trước thời điểm đó).
+   - Đổi sàn theo lịch chuyển giao KHÔNG xóa trạng thái: mã đang hạn chế, đình chỉ ở HNX vẫn giữ trạng thái đó khi sang HOSE cho tới khi có văn bản mới.
+   Node: require; trình duyệt: VSStatus. Kiểm thử: tests/transfer.test.js */
+(function(root){
+"use strict";
+const NAME={"canh-bao":"cảnh báo","kiem-soat":"kiểm soát","han-che":"hạn chế giao dịch","tam-ngung":"tạm ngừng giao dịch","dinh-chi":"đình chỉ giao dịch"};
+const ORDER=["canh-bao","kiem-soat","han-che","tam-ngung","dinh-chi"];
+const OFFICIAL=/^(hose|hnx|sgdck[^:]*)?[:\s]*(ngày [\d/.]+,?\s*)?(quyết định|thông báo|v\/v|về việc)/;
+const SKIP=/chứng quyền|trái phiếu|hoán đ[ổố]i|giải trình|khắc phục|lưu ý|khả năng|nguy cơ|nhận được|ban kiểm soát|kiểm soát (viên|nội bộ)|chứng chỉ quỹ|công văn|xin |đề nghị|kiến nghị/;
+const TOK=/ra khỏi|chấm dứt|gỡ bỏ|dỡ bỏ|hủy bỏ|huỷ bỏ|duy trì|giữ nguyên|sang(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|vào|từ(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|đình chỉ|hạn chế giao dịch|tạm ngừng giao dịch|kiểm soát|cảnh báo/g;
+const STATE={"đình chỉ":"dinh-chi","hạn chế giao dịch":"han-che","tạm ngừng giao dịch":"tam-ngung","kiểm soát":"kiem-soat","cảnh báo":"canh-bao"};
+const BELOW={"kiem-soat":"canh-bao","han-che":"kiem-soat","dinh-chi":"han-che"};
+/* tiêu đề → {add:[…], del:[…]} | {huy:true} (hủy niêm yết, hủy đăng ký giao dịch cổ phiếu) | null (không phải văn bản về trạng thái) */
+function parse(title){
+  const t=String(title||"").normalize("NFC").toLowerCase().replace(/^\s*[a-z0-9]{3}\s*:\s*/,"").replace(/\s+/g," ").trim();
+  if(!OFFICIAL.test(t)||SKIP.test(t)) return null;
+  if(/(hủy|huỷ) (bỏ )?(niêm yết|đăng ký giao dịch)/.test(t)&&!/điều chỉnh ngày|bổ sung|một phần/.test(t)) return {huy:true};
+  const add=new Set(), del=new Set(); let verb="vao", from=false, sang=null;
+  for(const m of t.matchAll(TOK)){ const w=m[0], s=STATE[w];
+    if(!s){ if(/ra khỏi|chấm dứt|bỏ/.test(w)) verb="ra"; else if(w==="từ"){ verb="ra"; from=true; } else { verb="vao"; if(w==="sang") sang=[]; else sang=null; } continue; }
+    if(verb==="ra"){ if(!add.has(s)) del.add(s); } else { add.add(s); del.delete(s); if(sang) sang.push(s); } }
+  if(!add.size&&!del.size) return null;
+  /* "chuyển sang diện X" không nói từ diện nào: bỏ mức ngay dưới X, trừ khi cùng văn bản nói vẫn duy trì */
+  if(!from&&/chuyển/.test(t)&&/sang/.test(t)) for(const s of add){ const b=BELOW[s]; if(b&&!add.has(b)&&new RegExp("sang (diện |điện )?(bị )?"+NAME[s]).test(t)) del.add(b); }
+  return {add:[...add],del:[...del]};
+}
+/* rows: các dòng của a/disc [id, mã, loại, ngày, giờ, sàn, tiêu đề, …]; X: mô-đun exchange (thông báo hủy niêm yết để chuyển sàn không phải hủy thật).
+   Trả {mã: [[ngày, [trạng thái], id, tiêu đề, huy?], …]}, chỉ ghi khi trạng thái đổi hoặc được duy trì bằng văn bản mới. */
+function build(rows,X){
+  const L=rows.filter(r=>r&&r[1]&&r[3]).slice().sort((a,b)=>a[3]<b[3]?-1:a[3]>b[3]?1:String(a[4]||"")<String(b[4]||"")?-1:String(a[4]||"")>String(b[4]||"")?1:(+a[0]||0)-(+b[0]||0)), S={};
+  for(const r of L){ if(!/^[A-Z0-9]{3}$/.test(r[1])) continue; const p=parse(r[6]); if(!p) continue;
+    if(X&&X.notice(r[1],r[6],r[3])) continue;                                                      // thủ tục chuyển sàn: giữ nguyên trạng thái riêng của mã
+    const h=S[r[1]]=S[r[1]]||[], cur=new Set(h.length?h[h.length-1][1]:[]);
+    if(p.huy){ h.push([r[3],[],String(r[0]),r[6],1]); continue; }
+    for(const s of p.del) cur.delete(s); for(const s of p.add) cur.add(s);
+    h.push([r[3],ORDER.filter(s=>cur.has(s)),String(r[0]),r[6]]); }
+  return S;
+}
+/* trạng thái tại cuối ngày date: {st:[…], since, id, title} hoặc null nếu chưa có văn bản nào */
+function at(S,code,date){ const h=S&&S[code]; if(!h) return null; let x=null, since=null;
+  for(const e of h){ if(e[0]>date) break; if(!x||e[1].join()!==x[1].join()) since=e[0]; x=e; }
+  return x?{st:x[1],since,id:x[2],title:x[3],huy:!!x[4]}:null; }
+const blocked=s=>!!(s&&(s.st.includes("dinh-chi")||s.st.includes("tam-ngung")));
+/* Phân loại phiên của một mã:
+     khop       có khớp lệnh (cả nguồn và bảng giá)
+     khong-khop nguồn có bản ghi đúng ngày, khối lượng khớp lệnh bằng 0: phiên có thật nhưng không ai mua bán
+     tam-ngung  ngày tạm ngừng để chuyển sàn, hoặc Sở tạm ngừng giao dịch
+     dinh-chi   đang bị đình chỉ giao dịch và không có khớp lệnh
+     lech       nguồn có khớp lệnh nhưng bảng giá của trang chưa có: dữ liệu thiếu
+     thieu      nguồn không có bản ghi của ngày đó: dữ liệu thiếu
+   rec: khối lượng khớp lệnh trong kho (null = không có bản ghi); v: khối lượng trong bảng giá của trang */
+function session(o){
+  const has=typeof o.rec==="number"&&isFinite(o.rec), traded=o.v>0||(has&&o.rec>0);
+  if(!traded){ if(o.halted) return "tam-ngung"; if(o.status&&o.status.st.includes("dinh-chi")) return "dinh-chi"; if(o.status&&o.status.st.includes("tam-ngung")) return "tam-ngung"; }
+  if(o.v>0) return "khop";
+  if(has) return o.rec>0?"lech":"khong-khop";
+  return "thieu";
+}
+const text=s=>s&&s.st.length?s.st.slice().reverse().map(x=>NAME[x]).join(", "):"";
+const api={NAME,ORDER,parse,build,at,blocked,session,text};
+if(typeof module==="object"&&module.exports) module.exports=api; else root.VSStatus=api;
+})(typeof globalThis!=="undefined"?globalThis:this);
