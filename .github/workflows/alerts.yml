@@ -43,6 +43,7 @@ jobs:
             market-brief.js
             quarantine.js
             exchange.js
+            coverage.js
             exchange-transfer.json
             exchange-history.json
           sparse-checkout-cone-mode: false

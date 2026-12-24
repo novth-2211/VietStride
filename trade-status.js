@@ -2,7 +2,8 @@
    (data/a/disc, từ 01/2024), và phân loại phiên của một mã cho cổng dữ liệu.
    Trạng thái: "canh-bao", "kiem-soat", "han-che", "tam-ngung", "dinh-chi". Một mã có thể mang nhiều trạng thái cùng lúc.
    - Chỉ dùng văn bản của Sở (quyết định, thông báo). Giải trình, biện pháp khắc phục của doanh nghiệp không đổi trạng thái.
-   - Ngày ghi là ngày công bố văn bản; ngày hiệu lực trong văn bản có thể sau đó vài ngày (tiêu đề không nêu).
+   - Mỗi văn bản có hai ngày: ngày công bố (vị trí 0) và ngày hiệu lực (vị trí 5, chỉ khi nội dung công bố của Sở ghi "kể từ ngày …").
+     Không ghi ngày hiệu lực thì để trống và nói rõ là chưa rõ, tạm áp dụng từ ngày công bố; không tự suy ra. HOSE thường ghi; HNX, UPCoM chỉ có bản chụp PDF nên chưa đọc được.
    - Mã không có văn bản nào từ 01/2024: để trống (không suy ra là bình thường trước thời điểm đó).
    - Đổi sàn theo lịch chuyển giao KHÔNG xóa trạng thái: mã đang hạn chế, đình chỉ ở HNX vẫn giữ trạng thái đó khi sang HOSE cho tới khi có văn bản mới.
    Node: require; trình duyệt: VSStatus. Kiểm thử: tests/transfer.test.js */
@@ -15,6 +16,14 @@ const SKIP=/chứng quyền|trái phiếu|(^|\s)hoán đ[ổố]i|giải trình|
 const TOK=/khỏi|chấm dứt|gỡ bỏ|dỡ bỏ|hủy bỏ|huỷ bỏ|duy trì|giữ nguyên|sang(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|vào|từ(?= (diện|điện|bị|cảnh|kiểm|hạn|đình|tạm))|đình chỉ giao dịch|(?<=diện (bị )?)đình chỉ|hạn chế giao dịch|tạm ngừng giao dịch|kiểm soát|cảnh báo/g;
 const STATE={"đình chỉ":"dinh-chi","đình chỉ giao dịch":"dinh-chi","hạn chế giao dịch":"han-che","tạm ngừng giao dịch":"tam-ngung","kiểm soát":"kiem-soat","cảnh báo":"canh-bao"};
 const BELOW={"kiem-soat":"canh-bao","han-che":"kiem-soat","dinh-chi":"han-che"};
+/* nội dung công bố của Sở → ngày hiệu lực yyyy-mm-dd hoặc null. Chỉ nhận "kể từ ngày d/m/yyyy" (lấy lần cuối), không quá 30 ngày trước hoặc 90 ngày sau ngày công bố */
+function effective(html,pub){
+  const t=String(html||"").normalize("NFC").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").replace(/\s+/g," "); let d=null;
+  for(const m of t.matchAll(/kể từ ngày (\d{1,2})\/(\d{1,2})\/(\d{4})/gi)) d=m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");
+  if(!d||isNaN(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d) return null; const k=(Date.parse(d)-Date.parse(pub))/864e5; return k>=-30&&k<=90?d:null;
+}
+/* gắn ngày hiệu lực vào lịch sử trạng thái. E: {id văn bản: ngày | 0}; trả số văn bản đã có ngày */
+function applyEff(S,E){ let n=0; for(const c in S) for(const e of S[c]){ const d=E&&E[e[2]]; if(d){ if(e.length<5) e[4]=0; e[5]=d; n++; } } return n; }
 /* tiêu đề → {add:[…], del:[…]} | {huy:true} (hủy niêm yết, hủy đăng ký giao dịch cổ phiếu) | null (không phải văn bản về trạng thái) */
 function parse(title){
   const t=String(title||"").normalize("NFC").toLowerCase().replace(/^\s*[a-z0-9]{3}\s*:\s*/,"").replace(/\s+/g," ").replace(/giao dich/g,"giao dịch").trim();
@@ -42,16 +51,19 @@ function build(rows,X){
     h.push([r[3],ORDER.filter(s=>cur.has(s)),String(r[0]),r[6]]); }
   return S;
 }
-/* trạng thái tại cuối ngày date: {st:[…], since, id, title} hoặc null nếu chưa có văn bản nào */
-function at(S,code,date){ const h=S&&S[code]; if(!h) return null; let x=null, since=null;
-  for(const e of h){ if(e[0]>date) break; if(!x||e[1].join()!==x[1].join()) since=e[0]; x=e; }
-  return x?{st:x[1],since,id:x[2],title:x[3],huy:!!x[4]}:null; }
+/* trạng thái ĐANG HIỆU LỰC tại cuối ngày date: {st:[…], since, pub, eff, id, title, next} hoặc null nếu chưa có văn bản nào có hiệu lực.
+   since: ngày bắt đầu trạng thái (ngày hiệu lực, hoặc ngày công bố khi chưa rõ); pub, eff: hai ngày của văn bản đã tạo ra trạng thái này, eff null = chưa rõ;
+   next: văn bản đã công bố nhưng chưa tới ngày hiệu lực {st, pub, eff}. Người dùng biết tin từ ngày công bố, còn quy định giao dịch đổi từ ngày hiệu lực. */
+function at(S,code,date){ const h=S&&S[code]; if(!h) return null; let x=null, b=null, next=null;
+  for(const e of h){ if(e[0]>date) break; if(e[5]&&e[5]>date){ next={st:e[1],pub:e[0],eff:e[5]}; continue; } if(!x||e[1].join()!==x[1].join()) b=e; x=e; next=null; }
+  if(!x) return next?{st:[],since:null,pub:null,eff:null,id:"",title:"",huy:false,next}:null;
+  const o={st:x[1],since:b[5]||b[0],pub:b[0],eff:b[5]||null,id:x[2],title:x[3],huy:!!x[4]}; if(next) o.next=next; return o; }
 /* Thực tế khớp lệnh thắng tiêu đề: mã ghi đình chỉ, tạm ngừng nhưng sau văn bản đó vẫn khớp lệnh từ 2 phiên trở lên thì trạng thái này đã hết (thiếu văn bản
-   gỡ bỏ trong kho, hoặc tiêu đề bị đọc sai): bỏ hai trạng thái đó kể từ phiên khớp lệnh thứ hai, các trạng thái khác giữ nguyên. days(mã, từ ngày): các phiên có khớp lệnh. Bỏ qua 14 ngày đầu
-   sau văn bản, vì ngày hiệu lực thường muộn hơn ngày công bố và mã vẫn được giao dịch trong khoảng đó. */
+   gỡ bỏ trong kho, hoặc tiêu đề bị đọc sai): bỏ hai trạng thái đó kể từ phiên khớp lệnh thứ hai, các trạng thái khác giữ nguyên. days(mã, từ ngày): các phiên có khớp lệnh sau ngày đó.
+   Đã biết ngày hiệu lực thì xét từ ngày đó; chưa biết thì bỏ qua 14 ngày đầu sau văn bản, vì mã vẫn được giao dịch cho tới ngày hiệu lực. */
 function reconcile(S,days){
   const fixed=[];
-  for(const c in S){ const h=S[c]; for(let i=0;i<h.length;i++){ if(!blocked({st:h[i][1]})) continue; const end=i+1<h.length?h[i+1][0]:"9999", from=new Date(Date.parse(h[i][0])+14*864e5).toISOString().slice(0,10), d=days(c,from).filter(x=>x<=end); if(d.length<2) continue;
+  for(const c in S){ const h=S[c]; for(let i=0;i<h.length;i++){ if(!blocked({st:h[i][1]})) continue; const end=i+1<h.length?h[i+1][0]:"9999", from=h[i][5]?new Date(Date.parse(h[i][5])-864e5).toISOString().slice(0,10):new Date(Date.parse(h[i][0])+14*864e5).toISOString().slice(0,10), d=days(c,from).filter(x=>x<=end); if(d.length<2) continue;
     const rm=s=>s.filter(x=>x!=="dinh-chi"&&x!=="tam-ngung"), ref=h[i]; let j=i+1; for(;j<h.length&&!TS_NEW(h[j]);j++) h[j][1]=rm(h[j][1]);
     h.splice(i+1,0,[d[1],rm(ref[1]),"","suy ra: vẫn khớp lệnh từ "+d[0]+", không thấy văn bản gỡ bỏ"]); fixed.push(c); i++; } }
   return [...new Set(fixed)];
@@ -74,6 +86,6 @@ function session(o){
   return "thieu";
 }
 const text=s=>s&&s.st.length?s.st.slice().reverse().map(x=>NAME[x]).join(", "):"";
-const api={NAME,ORDER,parse,build,reconcile,at,blocked,session,text};
+const api={NAME,ORDER,effective,applyEff,parse,build,reconcile,at,blocked,session,text};
 if(typeof module==="object"&&module.exports) module.exports=api; else root.VSStatus=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

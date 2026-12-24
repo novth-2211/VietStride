@@ -1,6 +1,7 @@
 /* VietStride: dữ liệu nghiên cứu đợt chuyển sàn (đầu vào cho Event–Price Reaction Engine, Giai đoạn 2D). Chạy sau archive.ps1, trước cổng chất lượng.
    Ghi thêm vào kho (có trong manifest.files nên lần chạy sau archive.ps1 chép lại):
-     a/status-now.json    mã đang bị cảnh báo, kiểm soát, hạn chế, đình chỉ (bản gọn cho trang)
+     a/status-now.json    mã đang bị cảnh báo, kiểm soát, hạn chế, đình chỉ (bản gọn cho trang): [trạng thái, từ ngày, văn bản, ngày công bố, ngày hiệu lực | null, sắp đổi]
+     a/status-eff.json    ngày hiệu lực đọc từ nội dung công bố của Sở {id văn bản: ngày | 0 = nội dung không ghi}; mỗi văn bản chỉ hỏi một lần
      a/status.json        trạng thái giao dịch từng mã theo ngày, từ văn bản của Sở (trade-status.js)
      a/xfer/<id>.json     từng mã: 61 phiên trước và 60 phiên sau khi chuyển; giá gốc c, giá điều chỉnh ac, khối lượng v, GTGD khớp lệnh val (triệu đồng),
                           khối lượng thỏa thuận pv; chỉ số tổng hợp theo cửa sổ -60, -20, -5, +1, +5, +20, +60 phiên
@@ -11,7 +12,7 @@
    - Phiên +1 chỉ khớp lệnh lô chẵn: ghi cờ restricted; so sánh thanh khoản chỉ dùng khớp lệnh (thỏa thuận để riêng).
    - Hiệu suất tương đối: trừ VN-Index, và trừ trung vị ngành của các mã KHÔNG chuyển sàn (nhóm đối chứng không bị chính sự kiện tác động).
    - Từ ngày chuyển, VN-Index gồm cả nhóm chuyển sàn; vì vậy lưu thêm so sánh với ngành đối chứng.
-   Chạy: node transfer-study.js. Không gọi mạng. Kiểm thử: tests/transfer.test.js */
+   Chạy: node transfer-study.js. Chỉ gọi mạng để đọc nội dung văn bản trạng thái chưa đọc (VNDirect news); không đọc được thì để trống, lần sau hỏi lại (VS_OFFLINE=1: không gọi). Kiểm thử: tests/transfer.test.js */
 "use strict";
 const fs=require("fs"), path=require("path");
 const X0=require("./exchange.js"), TS=require("./trade-status.js");
@@ -87,22 +88,34 @@ function liquidity(D,t){
     t:T,phase:ph,...o,cmp:{n:cmp.length,nChuyen:cmp.filter(c=>S.has(c)).length,codes:cmp,val:cv.map(x=>r(x,0))},
     mean:Object.fromEntries(K.map(k=>[k,{truoc:mean(k,["truoc"]),nghi:k==="chuyen"?null:mean(k,["nghi"]),sau:mean(k,["phien-dau","sau"])}]))};
 }
-module.exports={PRE,POST,WIN,series,calendar,windows,study,liquidity};
+/* đọc ngày hiệu lực của các văn bản chưa hỏi. get(danh sách id) → các dòng tin của VNDirect; E được ghi thêm tại chỗ, lỗi thì dừng, giữ phần đã đọc */
+async function readEff(S,E,get){
+  const pub={}; for(const c in S) for(const e of S[c]) if(e[2]&&!(e[2] in E)) pub[e[2]]=e[0]; const ids=Object.keys(pub); let n=0;
+  for(let i=0;i<ids.length;i+=100){ const part=ids.slice(i,i+100); let L; try{ L=await get(part); }catch(e){ return {asked:ids.length,read:n,err:e.message}; } if(!Array.isArray(L)) return {asked:ids.length,read:n,err:"sai cấu trúc"};
+    for(const x of L){ const id=String(x.newsId); if(id in pub){ E[id]=TS.effective(x.newsContent,pub[id])||0; n++; } } }
+  return {asked:ids.length,read:n,err:null};
+}
+module.exports={PRE,POST,WIN,series,calendar,windows,study,liquidity,readEff};
 
-if(require.main===module){
+if(require.main===module) (async()=>{
   const DIR=process.env.DATA_DIR||path.join(__dirname,"data"), A=path.join(DIR,"a"), rd=p=>JSON.parse(fs.readFileSync(path.join(A,p),"utf8").replace(/^\uFEFF/,"")), has=p=>fs.existsSync(path.join(A,p));
   const wr=(p,o)=>{ const f=path.join(A,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); return fs.statSync(f).size; };
   const man=rd("manifest.json"), files=Object.keys(man.files||{}), uni=JSON.parse(fs.readFileSync(path.join(DIR,"universe.json"),"utf8").replace(/^\uFEFF/,""));
   const XF=X0.create({transfers:X0.T},has("floor.json")?rd("floor.json"):{h:X0.H}), at=new Date().toISOString().slice(0,16).replace("T"," ")+"Z";
   const rows=[].concat(...files.filter(f=>/^disc\//.test(f)&&has(f)).map(f=>rd(f).r||[])), status=TS.build(rows,XF);
+  /* ngày hiệu lực: tách khỏi ngày công bố */
+  const eff=has("status-eff.json")?rd("status-eff.json").e||{}:{};
+  if(!process.env.VS_OFFLINE){ const q=await readEff(status,eff,async L=>{ const x=await fetch("https://api-finfo.vndirect.com.vn/v4/news?q=newsId:"+L.join(",")+"&size=200",{headers:{"User-Agent":"Mozilla/5.0 (compatible; VietStride)"},signal:AbortSignal.timeout(30000)}); if(!x.ok) throw new Error("HTTP "+x.status); return (await x.json()).data; });
+    if(q.asked) console.log(`Ngày hiệu lực: hỏi ${q.asked} văn bản, đọc được ${q.read}${q.err?"; dừng vì "+q.err:""}`); }
+  man.files["status-eff.json"]=wr("status-eff.json",{v:1,at,note:"Ngày hiệu lực ghi trong nội dung công bố của Sở; 0 = nội dung không ghi (HNX, UPCoM chỉ có bản chụp PDF).",e:eff}); const nEff=TS.applyEff(status,eff);
   /* đối chiếu với khớp lệnh thật trong kho */
   const act={}; for(const f of files){ if(!/^p\/202[4-9]/.test(f)||!has(f)) continue; const s=rd(f); for(const c in s.s) if(status[c]&&status[c].some(e=>TS.blocked({st:e[1]}))) s.t.forEach((d,i)=>{ if(s.s[c].v&&s.s[c].v[i]>0) (act[c]=act[c]||[]).push(d); }); }
   for(const c in act) act[c].sort(); const fixed=TS.reconcile(status,(c,d)=>(act[c]||[]).filter(x=>x>d));
   if(fixed.length) console.log(`Trạng thái: ${fixed.length} mã ghi đình chỉ, tạm ngừng nhưng vẫn khớp lệnh, đã bỏ trạng thái này: ${fixed.slice(0,20).join(", ")}`);
-  man.files["status.json"]=wr("status.json",{v:1,at,from:"2024-01-01",note:"Trạng thái giao dịch theo văn bản của Sở, ngày công bố. Mã không có dòng: chưa thấy văn bản nào từ 01/2024.",s:status});
-  const today=man.lastDate, cnt={}, cur={}; for(const c in status){ const x=TS.at(status,c,today); if(x&&x.st.length) cur[c]=[x.st,x.since,x.id]; if(x) for(const s of x.st) cnt[s]=(cnt[s]||0)+1; }
+  man.files["status.json"]=wr("status.json",{v:1,at,from:"2024-01-01",note:"Trạng thái giao dịch theo văn bản của Sở: [ngày công bố, trạng thái, id, tiêu đề, hủy, ngày hiệu lực]. Không có ngày hiệu lực = nội dung công bố không ghi. Mã không có dòng: chưa thấy văn bản nào từ 01/2024.",s:status});
+  const today=man.lastDate, cnt={}, cur={}; for(const c in status){ const x=TS.at(status,c,today); if(x&&(x.st.length||x.next)){ cur[c]=[x.st,x.since,x.id,x.pub,x.eff]; if(x.next) cur[c].push([x.next.st,x.next.pub,x.next.eff]); } if(x) for(const s of x.st) cnt[s]=(cnt[s]||0)+1; }
   man.files["status-now.json"]=wr("status-now.json",{v:1,at,asOf:today,s:cur});                 // bản gọn cho trang: chỉ mã đang mang trạng thái
-  console.log(`Trạng thái giao dịch: ${rows.length} công bố, ${Object.keys(status).length} mã có văn bản; hiện tại ${JSON.stringify(cnt)}`);
+  console.log(`Trạng thái giao dịch: ${rows.length} công bố, ${Object.keys(status).length} mã có văn bản; hiện tại ${JSON.stringify(cnt)}; ${nEff} văn bản có ngày hiệu lực; trong ${Object.keys(cur).length} mã đang mang trạng thái, ${Object.values(cur).filter(x=>x[4]).length} mã rõ ngày hiệu lực`);
   const ix=rd("ix.json").VNINDEX, idx=new Map(ix.t.map((d,i)=>[d,ix.c[i]])), dates=ix.t.filter(d=>d<=today);
   for(const t of XF.T){ const c0=calendar(dates,t); if(!c0.nPre) continue;
     const f="xfer/"+t.id+".json"; if(has(f)&&c0.nPost>=POST&&rd(f).done){ console.log(`Đợt ${t.id}: đã đủ ${POST} phiên sau chuyển sàn, giữ nguyên`); continue; }
@@ -110,4 +123,4 @@ if(require.main===module){
     const s=study(D,t), l=liquidity(D,t); man.files[f]=wr(f,s); man.files["xfer/"+t.id+"-liq.json"]=wr("xfer/"+t.id+"-liq.json",l);
     console.log(`Đợt ${t.id}: ${Object.keys(s.codes).length} mã, ${c0.nPre-1} phiên trước, ${c0.nPost} phiên sau; tập so sánh ${l.cmp.n} mã (${l.cmp.nChuyen} mã chuyển sàn); ${Math.round(man.files[f]/1024)} KB`); }
   (man.status=man.status||{}).xfer="ok: "+at; wr("manifest.json",man);
-}
+})().catch(e=>{ console.log("::warning::Trạng thái giao dịch, nghiên cứu chuyển sàn: "+e.message); process.exit(1); });

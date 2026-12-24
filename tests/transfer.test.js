@@ -93,12 +93,38 @@ test("Chạy cả bước trên tệp thật: ghi vào kho và manifest, giữ t
     const files={"ix.json":1,"disc/2026-04.json":1}, last=w.dates[w.dates.length-1];
     for(const y of ["2026"]){ const t=w.dates.filter(d=>d.startsWith(y)), s={}; for(const c in w.P){ const g=k=>t.map(d=>{ const x=w.P[c].get(d); return x?x[k]:null; }); s[c]={c:g("c"),ac:g("ac"),v:g("v"),val:g("val"),pv:g("pv")}; } wr("a/p/"+y+"-A.json",{t,s}); files["p/"+y+"-A.json"]=1; }
     wr("universe.json",w.uni); wr("a/ix.json",{VNINDEX:{t:w.dates,c:w.dates.map(d=>w.idx.get(d))}}); wr("a/disc/2026-04.json",{r:[row(1,NX[0],"2026-04-10","Quyết định đưa vào diện hạn chế giao dịch")]}); wr("a/manifest.json",{lastDate:last,files,status:{sig:"ok"}});
-    const run=()=>execFileSync(process.execPath,[path.join(ROOT,"transfer-study.js")],{env:{...process.env,DATA_DIR:dir}}).toString();
+    const run=()=>execFileSync(process.execPath,[path.join(ROOT,"transfer-study.js")],{env:{...process.env,DATA_DIR:dir,VS_OFFLINE:"1"}}).toString();
     const out=run(), m=rd("manifest.json"), a=rd("xfer/"+T.id+".json"); assert.match(out,/60 phiên trước, 2 phiên sau/);
     assert.ok(["ix.json","disc/2026-04.json","p/2026-A.json","status.json","status-now.json","xfer/"+T.id+".json","xfer/"+T.id+"-liq.json"].every(f=>m.files[f]>0)); assert.equal(m.status.sig,"ok");
     assert.equal(Object.keys(a.codes).length,299); assert.deepEqual(a.codes[NX[0]].st,["han-che"]); assert.equal(rd("status-now.json").s[NX[0]][0][0],"han-che"); assert.equal(a.codes[MV[100]].w.pre60.ret,null,"mã không có giá: để trống");
     run(); const b=rd("xfer/"+T.id+".json"); a.at=b.at=0; assert.deepEqual(b,a);
   } finally{ fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
+/* ---------- ngày công bố và ngày hiệu lực ---------- */
+test("Ngày hiệu lực: đọc đúng câu của Sở; không ghi, sai định dạng hoặc quá xa ngày công bố thì để trống",()=>{
+  const f=(t,p="2026-04-08")=>TS.effective(t,p);
+  assert.equal(f("<p>Sở Giao dịch Chứng khoán TP.HCM công bố Quyết định về việc đưa cổ phiếu vào diện cảnh báo (do LNST chưa phân phối âm) kể từ ngày 14/04/2026 như sau:</p>"),"2026-04-14");
+  assert.equal(f("kể từ ngày&nbsp;9/4/2026&nbsp;như sau"),"2026-04-09"); assert.equal(f("Quyết định số 12 ngày 01/04/2026 về việc giữ nguyên diện cảnh báo"),null);
+  assert.equal(f("kể từ ngày 31/02/2026"),null); assert.equal(f("kể từ ngày 14/04/2027"),null); assert.equal(f("<div class=\"news-content\"></div>"),null); assert.equal(f(null),null);
+});
+test("Công bố khác hiệu lực: chưa tới ngày hiệu lực thì trạng thái cũ còn áp dụng, ghi rõ văn bản sắp có hiệu lực",()=>{
+  const c="AAA", s=TS.build([row(1,c,"2026-03-02","Quyết định đưa vào diện cảnh báo"),row(2,c,"2026-04-08","Quyết định chuyển từ diện cảnh báo sang diện kiểm soát"),row(3,"BBB","2026-04-08","Quyết định đưa vào diện đình chỉ giao dịch")],X);
+  assert.equal(TS.applyEff(s,{2:"2026-04-14",3:"2026-04-14",1:0}),2);
+  const a=TS.at(s,c,"2026-04-10"), b=TS.at(s,c,"2026-04-14"); assert.deepEqual([a.st.join(),a.since,a.eff,a.next.st.join(),a.next.eff],["canh-bao","2026-03-02",null,"kiem-soat","2026-04-14"]);
+  assert.deepEqual([b.st.join(),b.since,b.pub,b.eff,b.next],["kiem-soat","2026-04-14","2026-04-08","2026-04-14",undefined]);
+  const d=TS.at(s,"BBB","2026-04-10"); assert.equal(TS.blocked(d),false,"mã vẫn giao dịch tới ngày hiệu lực"); assert.equal(TS.blocked(TS.at(s,"BBB","2026-04-14")),true); assert.equal(TS.at(s,"BBB","2026-04-07"),null);
+  assert.equal(TS.session({rec:null,v:0,status:d}),"thieu","chưa đình chỉ mà thiếu bản ghi vẫn là thiếu dữ liệu");
+});
+test("Đối chiếu với khớp lệnh: đã biết ngày hiệu lực thì xét ngay từ ngày đó, không chờ 14 ngày",()=>{
+  const mk=()=>TS.build([row(1,"AAA","2026-04-08","Quyết định đưa vào diện đình chỉ giao dịch")],X), days=["2026-04-10","2026-04-13","2026-04-15","2026-04-16"], f=(c,d)=>days.filter(x=>x>d);
+  const a=mk(), b=mk(); TS.applyEff(b,{1:"2026-04-14"}); assert.deepEqual([TS.reconcile(a,f),TS.reconcile(b,f)],[[],["AAA"]]);
+});
+test("Đọc ngày hiệu lực theo lô: mỗi văn bản hỏi một lần, nguồn lỗi thì giữ phần đã đọc và hỏi lại lần sau",async()=>{
+  const S={}; for(let i=0;i<150;i++) S["C"+i]=[["2026-04-08",["canh-bao"],String(1000+i),"x"]]; const F={}; let k=0;
+  const get=async L=>{ if(++k===2) throw new Error("HTTP 503"); return L.map(id=>({newsId:id,newsContent:+id%2?"kể từ ngày 14/04/2026":""})); };
+  const a=await E.readEff(S,F,get); assert.deepEqual([a.asked,a.read,a.err],[150,100,"HTTP 503"]); const b=await E.readEff(S,F,get); assert.deepEqual([b.asked,b.read,b.err],[50,50,null]); assert.equal((await E.readEff(S,F,get)).asked,0);
+  assert.equal(Object.values(F).filter(Boolean).length,75);
 });
 
 /* ---------- công cụ đối chiếu từng mã ---------- */

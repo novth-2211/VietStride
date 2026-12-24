@@ -7,7 +7,7 @@
    Đóng góp điểm vào VN-Index là ước tính: vốn hóa hiện tại × % thay đổi, không có số cổ phiếu tính chỉ số (free float).
    Giai đoạn 2B: số vĩ mô (macro.json) được bỏ các điểm INVALID, SUSPECT theo data/a/quarantine.json của trang (quarantine.js) trước khi dùng. */
 "use strict";
-const QZ=require("./quarantine.js"), X0=require("./exchange.js");
+const QZ=require("./quarantine.js"), X0=require("./exchange.js"), CV=require("./coverage.js");
 const VND="https://api-finfo.vndirect.com.vn/v4";
 const BAND={HOSE:.07,HNX:.10,UPCOM:.15};
 const IDX=[["VNINDEX","VN-Index"],["VN30","VN30"],["HNX","HNX-Index"],["UPCOM","UPCoM-Index"]];
@@ -48,6 +48,8 @@ async function build(o){
   /* sàn của từng mã tại phiên đang tóm tắt (không phải sàn hôm nay); ngày tạm ngừng để chuyển sàn không phải phiên của mã */
   const XF=o.xf||X0.create({transfers:X0.T},await get(SITE+"/data/a/floor.json").catch(()=>null)||{h:X0.H});
   const isoD=j=>isoU(uni.dates[N-1-j]), dayIso=[]; for(let j=0;j<Math.min(N,31);j++) dayIso.push(isoD(j));
+  /* mã thiếu dữ liệu (a/cov.json): chỉ tiêu nào thiếu quá ngưỡng thì không nêu trong bản tin (coverage.js) */
+  const miss=CV.missing(await get(SITE+"/data/a/cov.json").catch(()=>null),last), avgOf={}, lackMsg=[], enough=(what,codes,w)=>{ const c=CV.of(codes,miss,w), t=CV.text(c,what); if(t) lackMsg.push(t); return c.ok; };
   const FL={}, base={HOSE:0,HNX:0,UPCOM:0}, prevB={HOSE:0,HNX:0,UPCOM:0}; let nHalt=0;
   for(const c in SER){
     const s=SER[c], inf=INFO[c]; if(!inf) continue;
@@ -55,7 +57,7 @@ async function build(o){
     if(XF.halted(c,last)){ nHalt++; continue; }
     /* bình quân 20 phiên trước, trên đúng nhóm mã đang giao dịch ở sàn đó hôm nay: mã mới chuyển sang không làm thanh khoản sàn tăng giả */
     for(let j=0,n=0;j<dayIso.length&&n<=20;j++){ if(XF.halted(c,dayIso[j])) continue; const i=at(s,N-1-j), x=i>=0&&s.v[i]>0?s.c[i]*s.v[i]*1000:0;
-      if(n===0) day[0][f1]+=x; else base[f1]+=x; if(n===1) prevB[f1]+=x; n++; }
+      if(n===0) day[0][f1]+=x; else { base[f1]+=x; avgOf[c]=(avgOf[c]||0)+x; } if(n===1) prevB[f1]+=x; n++; }
     const i1=at(s,N-1), i0=at(s,N-2); if(i1<0||i0<0||!(s.c[i0]>0)) continue;
     const r=s.c[i1]/s.c[i0]-1, F=fl[f1], b=BAND[f1];
     if(!(s.v[i1]>0)){ F.z++; continue; }
@@ -66,6 +68,9 @@ async function build(o){
     rows.push({c,f:f1,i:inf.i,r,px:s.c[i1],val:s.c[i1]*s.v[i1]*1000,mc});
   }
   const liq={}; for(const f in fl){ const avg=base[f]/20; liq[f]={v:day[0][f],avg,r:avg?day[0][f]/avg-1:null}; }
+  const capOf=c=>INFO[c].fu&&INFO[c].fu.mcap, inF=f=>Object.keys(FL).filter(c=>FL[c]===f&&!XF.halted(c,last));
+  if(miss.size){ if(!enough("so sánh thanh khoản",Object.keys(FL).filter(c=>!XF.halted(c,last)),c=>avgOf[c])) for(const f in liq){ liq[f].avg=0; liq[f].r=null; }
+    else for(const f in liq) if(liq[f].avg&&!enough("so sánh thanh khoản "+f,inF(f),c=>avgOf[c])){ liq[f].avg=0; liq[f].r=null; } }
   day[1]=prevB;
   for(const f in fl) if(!XF.floorOpen(f,last)) delete fl[f];                                   // sàn không còn cổ phiếu niêm yết giao dịch
   const nFl=Object.keys(fl).length, moveMsg=[];
@@ -81,13 +86,15 @@ async function build(o){
 
   /* ngành: bình quân theo vốn hóa */
   const sec={}; for(const x of rows){ if(!x.i||!x.mc) continue; const s=sec[x.i]=sec[x.i]||{w:0,rw:0,n:0}; s.w+=x.mc; s.rw+=x.mc*x.r; s.n++; }
-  const secL=Object.entries(sec).filter(([,s])=>s.n>=3).map(([k,s])=>({n:k,r:s.rw/s.w})).sort((a,b)=>b.r-a.r);
+  const secBad=new Set(); if(miss.size) for(const k in sec) if(!CV.of(Object.keys(FL).filter(c=>INFO[c].i===k&&!XF.halted(c,last)),miss,capOf).ok) secBad.add(k); if(secBad.size) lackMsg.push("Không tính ngành "+[...secBad].join(", ")+" vì thiếu dữ liệu.");
+  const secL=Object.entries(sec).filter(([k,s])=>s.n>=3&&!secBad.has(k)).map(([k,s])=>({n:k,r:s.rw/s.w})).sort((a,b)=>b.r-a.r);
 
   /* đóng góp điểm vào VN-Index (ước tính) */
   let lead=null;
-  if(vni){ const H=rows.filter(x=>x.f==="HOSE"&&x.mc), base=H.reduce((p,x)=>p+x.mc/(1+x.r),0), ix0=vni.v-vni.ch;
+  if(vni&&(!miss.size||enough("mã kéo, đè VN-Index",inF("HOSE"),capOf))){ const H=rows.filter(x=>x.f==="HOSE"&&x.mc), base=H.reduce((p,x)=>p+x.mc/(1+x.r),0), ix0=vni.v-vni.ch;
     if(base>0){ for(const x of H) x.pt=ix0*(x.mc/(1+x.r))/base*x.r; const srt=H.slice().sort((a,b)=>b.pt-a.pt); lead={up:srt.slice(0,5).filter(x=>x.pt>0),dn:srt.slice(-5).reverse().filter(x=>x.pt<0)}; } }
 
+  notes.push(...lackMsg);
   /* khối ngoại phiên gần nhất */
   let fo=null;
   try{ const j=await get(VND+"/foreigns?q=type:STOCK~tradingDate:"+last+"&size=5000&fields=code,floor,netVal,buyVal,sellVal");

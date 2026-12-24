@@ -25,6 +25,7 @@ const DIR=process.env.DATA_DIR||"data", MODE=(process.env.CHECK_MODE||"data").to
 if(!["data","copy"].includes(MODE)){ console.log("::error::CHECK_MODE phải là data hoặc copy, nhận được: "+MODE); process.exit(1); }
 const bad=m=>errs.push(m), warn=m=>warns.push(m);
 let cov=null;   // độ đủ của phiên cuối (mục 2)
+const lostC=[];   // mã thiếu dữ liệu phiên cuối (mục 2b)
 const num=x=>typeof x==="number"&&isFinite(x);
 const isoU=t=>new Date((+t+7*3600)*1000).toISOString().slice(0,10);
 const NOW=process.env.VS_NOW?Date.parse(process.env.VS_NOW):Date.now();
@@ -103,7 +104,7 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     const iso6=D.slice(-20).map(isoU), nL=iso6.length; let halted=0, haltVol=0;
     const recs=recOf(last), sf=path.join(DIR,"a","status.json"), SX=fs.existsSync(sf)?(load("a/status.json")||{}).s||{}:{};
     const cls={}, lost=[], add=(g,k)=>{ const o=cls[g]=cls[g]||{}; o[k]=(o[k]||0)+1; };
-    const seenC=new Set(), classify=(c,v,grp)=>{ const s=TS.session({rec:recs?recs.get(c):null,v,halted:XF.halted(c,last),status:TS.at(SX,c,last)}); for(const g of grp) add(g,s); if(s==="lech"||s==="thieu") lost.push(c+(s==="lech"?" (nguồn có khớp lệnh, bảng giá chưa có)":" (không có bản ghi)")); };
+    const seenC=new Set(), classify=(c,v,grp)=>{ const s=TS.session({rec:recs?recs.get(c):null,v,halted:XF.halted(c,last),status:TS.at(SX,c,last)}); for(const g of grp) add(g,s); if(s==="lech"||s==="thieu") lostC.push(c), lost.push(c+(s==="lech"?" (nguồn có khớp lệnh, bảng giá chưa có)":" (không có bản ghi)")); };
     const actX=[0,0,0,0,0,0]; let nX=0;   // riêng nhóm mã đã chuyển sàn, để thiếu cả nhóm không bị sàn mới che khuất
     for(const f of shards){ const S=load(f); if(!S) continue;
       for(const c in S){ const s=S[c]; n++;
@@ -136,6 +137,10 @@ async function live(rel){ try{ const r=await fetch(SITE+"/data/"+rel+"?r="+Date.
     console.log(`Phiên cuối ${last}: ${act[0]} mã có khớp lệnh, trung vị 5 phiên trước ${ref} (${(cov.r*100).toFixed(0)}%); `+
       Object.entries(cov.fl).map(([k,o])=>`${k} ${o.n}/${o.ref} (${(o.r*100).toFixed(0)}%)`).join(", ")+`; VN30 đủ giá ${vn30ok}/${vn30.size}`);
   }
+
+  /* 2b. danh sách mã thiếu, để trang và bản tin bỏ các chỉ tiêu bị ảnh hưởng (coverage.js) */
+  if(U&&last){ const have=new Set(st.map(s=>s.c)), C={v:1,d:last,away:st.filter(s=>s.ms).map(s=>s.c),gone:XF.T.filter(t=>last>=t.halt[0]&&(Date.parse(last)-Date.parse(t.first))/864e5<=30).flatMap(t=>t.codes.filter(c=>!have.has(c))),lost:lostC,g:cov&&cov.data||null};
+    if(fs.existsSync(path.join(DIR,"a"))) fs.writeFileSync(path.join(DIR,"a","cov.json"),JSON.stringify(C)); console.log(`Mã thiếu: ${C.away.length} vắng khỏi nguồn, ${C.gone.length} thiếu trong danh sách chuyển sàn, ${C.lost.length} thiếu dữ liệu phiên ${last}`); }
 
   /* 3. các tệp phụ của trang */
   for(const f of ["w5.json","fq.json","recs.json"]) load(f);

@@ -173,7 +173,7 @@ async function mb(last,o={}){
   for(let i=0;i<50;i++) add("H"+i,"HOSE",1e6); MV.slice(0,30).forEach(c=>add(c,o.src||X.effective(c,"HNX",last).f,1e6)); for(let i=0;i<20;i++) add("U"+i,"UPCOM",1e6);
   const ix=t=>({t,o:t.map(()=>1000),h:t.map(()=>1001),l:t.map(()=>999),c:t.map((_,k)=>1000+k),v:t.map(()=>1e8)});
   const uni={dates:T,shards:["A"],stocks,indices:{VNINDEX:ix(T),VN30:ix(T),HNX:ix(T.filter((_,k)=>L[k]<=D23)),UPCOM:ix(T)}};
-  const get=async u=>/h-A\.json/.test(u)?H:/foreigns/.test(u)?{data:[{code:MV[0],floor:"HNX",netVal:5e9,buyVal:5e9,sellVal:0},{code:"H1",floor:"HOSE",netVal:1e9,buyVal:1e9,sellVal:0}]}:/floor\.json/.test(u)?null:(()=>{ throw new Error("không có mạng"); })();
+  const get=async u=>/h-A\.json/.test(u)?H:/foreigns/.test(u)?{data:[{code:MV[0],floor:"HNX",netVal:5e9,buyVal:5e9,sellVal:0},{code:"H1",floor:"HOSE",netVal:1e9,buyVal:1e9,sellVal:0}]}:/floor\.json/.test(u)?null:/cov\.json/.test(u)&&o.cov?o.cov:(()=>{ throw new Error("không có mạng"); })();
   return brief({kind:o.kind||"post",uni,get,SITE:"x",W:new Set(),hold:{},today:o.today||last,getText:async()=>""});
 }
 test("Bản tin 23/12: đủ ba sàn; 24–25/12: không tính mã tạm ngừng, không báo thanh khoản sụt; 28/12: gộp vào HOSE, bình quân cùng nhóm mã",async()=>{
@@ -181,6 +181,12 @@ test("Bản tin 23/12: đủ ba sàn; 24–25/12: không tính mã tạm ngừng
   assert.match(a.text,/3 sàn/); assert.match(a.text,/HNX: (30|0) tăng/); assert.match(a.text,/HNX-Index/);
   for(const x of [b,c]){ assert.match(x.text,/2 sàn/); assert.doesNotMatch(x.text,/HNX-Index|HNX: \d/); assert.match(x.text,/30 cổ phiếu HNX tạm ngừng giao dịch để chuyển sang HOSE/); assert.match(x.text,/bình quân 20 phiên [01]%/); }
   assert.match(d.text,/HOSE: (80|0) tăng/); assert.doesNotMatch(d.text,/HNX: \d|HNX-Index/); assert.match(d.text,/bình quân 20 phiên [01]%/); assert.match(d.text,/được tính vào VN-Index/);
+});
+test("Bản tin khi danh mục thiếu mã: thiếu ít thì ghi chú, thiếu quá ngưỡng thì không nêu chỉ tiêu bị ảnh hưởng",async()=>{
+  const c=(n,d=D29)=>({v:1,d,away:[],gone:[],lost:Array.from({length:n},(_,i)=>"H"+i)}), [ok,few,many,old]=await Promise.all([mb(D29),mb(D29,{cov:c(1)}),mb(D29,{cov:c(12)}),mb(D29,{cov:c(12,D28)})]);
+  assert.match(ok.text,/bình quân 20 phiên/); assert.doesNotMatch(ok.text,/Thiếu dữ liệu|Không tính/); assert.equal(old.text,ok.text,"mã thiếu của phiên khác không áp dụng cho phiên này");
+  assert.match(few.text,/Thiếu dữ liệu 1 mã \(H0\)/); assert.match(few.text,/bình quân 20 phiên/); assert.match(few.text,/Kéo VN-Index/);
+  assert.match(many.text,/Không tính so sánh thanh khoản/); assert.doesNotMatch(many.text,/hơn bình quân 20 phiên|Kéo VN-Index \(/);
 });
 test("Bản tin 28/12 khi nguồn chưa đổi sàn: vẫn đúng HOSE; bản tin sáng 24/12 và 28/12 nêu sự kiện chuyển sàn",async()=>{
   const [a,m24,m28]=await Promise.all([mb(D28,{src:"HNX"}),mb(D23,{kind:"pre",today:D24}),mb(D25,{kind:"pre",today:D28})]);

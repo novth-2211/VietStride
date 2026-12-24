@@ -166,9 +166,9 @@ function rotAt(D,sec,i){
   const TT=D._tot||(D._tot={});                                  // tổng GTGD toàn thị trường theo phiên, tính một lần
   if(!TT[i]){ let a5=0,a60=0; for(const c in D.px){ const P=D.px[c]; a5+=sumLive(P,P.val,i-4,i+1); a60+=sumLive(P,P.val,i-64,i-4); } TT[i]=[a5,a60]; }
   t5=TT[i][0]; t60=TT[i][1];
-  const L=[];
-  for(const c of D.sectors[sec]||[]){ const P=D.px[c]; if(!liquid(P,i-4)) continue; const a=sumLive(P,P.val,i-4,i+1), b=sumLive(P,P.val,i-64,i-4); s5+=a; s60+=b; const r=ret(P.c,i-5,i); if(r!=null) L.push(r); top.push([c,a]); }
-  if(L.length<5||!t5||!t60||!s60) return null;
+  const L=[]; let lack=0;                                         // GTGD bình quân của mã mất bản ghi đúng phiên i (hôm trước còn): ngành thiếu quá 5% thì không kết luận
+  for(const c of D.sectors[sec]||[]){ const P=D.px[c]; if(!liquid(P,i-4)) continue; const a=sumLive(P,P.val,i-4,i+1), b=sumLive(P,P.val,i-64,i-4); s5+=a; s60+=b; if(!num(P.c[i])&&num(P.c[i-1])&&!(P.hal&&P.hal.has(i))) lack+=b; const r=ret(P.c,i-5,i); if(r!=null) L.push(r); top.push([c,a]); }
+  if(L.length<5||!t5||!t60||!s60||lack>s60*.05) return null;
   const ratio=(s5/t5)/(s60/t60), rs=median(L)-(ret(D.idx,i-5,i)??0);
   const dir=ratio>=1.3&&rs>=.01?1:ratio>=1.3&&rs<=-.01?-1:ratio<=.7&&rs<=-.01?-1:0;
   return dir?{dir,ratio,rs,share:s5/t5,n:L.length,top:top.sort((p,q)=>q[1]-p[1]).slice(0,6).map(x=>x[0])}:null;
