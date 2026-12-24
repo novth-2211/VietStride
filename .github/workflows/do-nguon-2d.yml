@@ -1,0 +1,41 @@
+# Khảo sát nguồn dữ liệu Giai đoạn 2D (bước 1, chỉ đọc nguồn công khai, không dùng khóa bí mật, không ghi vào kho của trang).
+# Bộ hẹn giờ Worker gọi: ca sáng 08:15, ca chiều 12:45 (kéo đến 18:30 để biết số sau phiên về lúc nào), chốt 21:00 các ngày giao dịch đến hết 08/01/2027.
+# tong-hop: gộp các lần đo đã lưu thành một báo cáo, tách phiên chuyển sàn khỏi phiên thường.
+name: Khảo sát nguồn 2D
+on:
+  workflow_dispatch:
+    inputs:
+      ca:
+        description: "sang, chieu, chot, tong-hop"
+        type: choice
+        options: ["sang", "chieu", "chot", "tong-hop"]
+        default: "tong-hop"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: do-nguon-2d-${{ inputs.ca }}
+  cancel-in-progress: false
+jobs:
+  do:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Đo trong phiên
+        if: inputs.ca == 'sang' || inputs.ca == 'chieu'
+        run: node tools/do-nguon-2d.js phien ${{ inputs.ca == 'sang' && '11:35' || '18:30' }}
+      - name: Đo sau phiên
+        if: inputs.ca == 'chot'
+        run: node tools/do-nguon-2d.js chot
+      - name: Gộp các lần đo
+        if: inputs.ca == 'tong-hop'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p gop; for id in $(gh run list -w do-nguon-2d.yml -L 60 --json databaseId,status -q '.[]|select(.status=="completed")|.databaseId'); do gh run download "$id" -D "gop/$id" -p 'do-2d-*' 2>/dev/null || true; done
+          node tools/do-nguon-2d.js tong-hop gop
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.ca != 'tong-hop'
+        with: { name: "do-2d-${{ inputs.ca }}-${{ github.run_id }}", path: do-2d, if-no-files-found: ignore, retention-days: 90 }

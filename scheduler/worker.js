@@ -24,6 +24,8 @@ export function jobsAt(date) {
   else if (h <= 16) { if (m === 0) jobs.push({ wf: "alerts.yml" }); }                  // 19:00–23:00: mỗi giờ
   if (h === 8 && m === 30) jobs.push({ wf: "pages.yml", inputs: { mode: "full" } });   // 15:30 VN: cập nhật và xuất bản
   if (h === 9 && m === 30) jobs.push({ wf: "pages.yml", inputs: { mode: "retry" } });  // 16:30: chạy lại nếu chưa có phiên hôm nay
+  // Khảo sát nguồn 2D (chỉ đọc), đến hết 08/01/2027: ca sáng 08:15, ca chiều 12:45, chốt 21:00 giờ VN; ngày nghỉ lễ do chính công cụ đo bỏ qua
+  if (date.toISOString().slice(0, 10) <= "2027-01-08") { const ca = h === 1 && m === 15 ? "sang" : h === 5 && m === 45 ? "chieu" : h === 14 && m === 0 ? "chot" : null; if (ca) jobs.push({ wf: "do-nguon-2d.yml", inputs: { ca } }); }
   return jobs;
 }
 
@@ -52,7 +54,7 @@ export default {
       store(env).fetch("https://events/tick?now=" + Date.now()).then(r => r.json()).catch(e => ({ error: String(e.message || e) })),
     ]);
     const bad = done.filter((x) => x.status === "rejected").map((x) => x.reason.message);
-    if (jobs.length || bad.length) console.log(`${at.toISOString()}: ${jobs.map((j) => j.wf + (j.inputs ? ":" + j.inputs.mode : "")).join(", ")}${bad.length ? "; lỗi: " + bad.join("; ") : ""}`);
+    if (jobs.length || bad.length) console.log(`${at.toISOString()}: ${jobs.map((j) => j.wf + (j.inputs ? ":" + (j.inputs.mode || j.inputs.ca) : "")).join(", ")}${bad.length ? "; lỗi: " + bad.join("; ") : ""}`);
     if (ev && (ev.new || ev.error || (ev.err && Object.keys(ev.err).length) || ev.dispatch)) console.log("sự kiện: " + JSON.stringify({ new: ev.new, dup: ev.dup, rev: ev.rev, alerts: ev.alerts, err: ev.err, error: ev.error, dispatch: ev.dispatch }));
     if (bad.length) throw new Error(bad.join("; "));
   },
