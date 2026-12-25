@@ -77,7 +77,7 @@ jobs:
       - name: Gom các tệp của trang
         run: |
           mkdir -p _site
-          cp index.html model.js signals.js quarantine.js exchange.js trade-status.js coverage.js exchange-transfer.json app.js _site/
+          cp index.html model.js signals.js quarantine.js exchange.js trade-status.js coverage.js exchange-transfer.json app.js mi-view.js _site/
           cp -r data _site/
       - name: Chống ghi đè trước khi xuất bản
         env:

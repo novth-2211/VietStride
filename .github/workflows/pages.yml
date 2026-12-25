@@ -68,8 +68,8 @@ jobs:
             if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               changed=$(git diff --name-only "$BEFORE" HEAD)
               echo "Tệp thay đổi:"; echo "$changed"
-              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|exchange\.(js|ps1)|trade-status\.js|transfer-study\.js|exchange-(transfer|history)\.json|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
-                if echo "$changed" | grep -qE '^(index\.html|model\.js|app\.js|coverage\.js|functions/|lib/)'; then mode=code; else mode=skip; fi
+              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|exchange\.(js|ps1)|trade-status\.js|transfer-study\.js|gone\.js|market-intel\.js|event-study\.js|scheduler/events\.js|exchange-(transfer|history)\.json|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
+                if echo "$changed" | grep -qE '^(index\.html|model\.js|app\.js|coverage\.js|mi-view\.js|functions/|lib/)'; then mode=code; else mode=skip; fi
               fi
             fi
           elif [ "$EV" = workflow_dispatch ] && [ -n "$INPUT" ] && [ "$INPUT" != retry ]; then
@@ -164,6 +164,12 @@ jobs:
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         continue-on-error: true
         run: node transfer-study.js
+      # Giai đoạn 2D, chỉ mô tả, không vào điểm: mã đã rời danh mục (nạp một lần), sức mạnh tương đối, ngành, độ rộng, trạng thái thị trường, phản ứng giá theo sự kiện (data/a/mi).
+      # Lỗi ở bước này không chặn việc xuất bản: kho giữ bản của lần trước, trang ghi rõ ngày số liệu.
+      - name: Thị trường và phản ứng giá (2D)
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
+        continue-on-error: true
+        run: node gone.js; node market-intel.js; node event-study.js
       # Cổng chất lượng: lỗi nặng thì dừng ở đây, không xuất bản. data = lần tải dữ liệu mới (có cổng cuối ngày), copy = chỉ đổi giao diện.
       - name: Kiểm tra chất lượng dữ liệu
         if: steps.mode.outputs.mode != 'skip'
@@ -174,7 +180,7 @@ jobs:
         if: steps.mode.outputs.mode != 'skip'
         run: |
           mkdir -p _site
-          cp index.html model.js signals.js quarantine.js exchange.js trade-status.js coverage.js exchange-transfer.json app.js _site/
+          cp index.html model.js signals.js quarantine.js exchange.js trade-status.js coverage.js exchange-transfer.json app.js mi-view.js _site/
           cp -r data _site/
       - name: Tạo dự án Cloudflare Pages nếu chưa có
         if: steps.mode.outputs.mode != 'skip'

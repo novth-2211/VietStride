@@ -67,7 +67,7 @@ function boot(v,grp,seed,B=BOOT){ const n=v.length, ord=Array.from(v,(_,i)=>i).s
   out.sort(); return {lo:out[Math.floor(B*.025)],hi:out[Math.ceil(B*.975)-1],p:Math.min(1,2*(Math.min(le,ge)+1)/(B+1)),k:K.length}; }
 /* X: [{e, v}] → thống kê theo cụm; dưới MIN_CL cụm chỉ trả số mẫu */
 function stat(X,h,seed){
-  const o={n:X.length,cl:0}; if(!X.length) return o; const C=clusters(X.map(x=>x.e),h), g={}; C.forEach((c,k)=>{ const q=g[c]=g[c]||{s:0,n:0,i:1e9}; q.s+=X[k].v; q.n++; q.i=Math.min(q.i,X[k].e.i); }); const L=Object.values(g), v=L.map(q=>q.s/q.n), bl=L.map(q=>Math.floor(q.i/Math.max(h,5)));
+  const o={n:X.length,cl:0}; if(!X.length) return o; const C=clusters(X.map(x=>x.e),h), g={}; C.forEach((c,k)=>{ const q=g[c]=g[c]||{v:[],i:1e9}; q.v.push(X[k].v); q.i=Math.min(q.i,X[k].e.i); }); const L=Object.values(g), v=L.map(q=>med(q.v)), bl=L.map(q=>Math.floor(q.i/Math.max(h,5)));
   o.cl=L.length; o.nb=new Set(bl).size; o.codes=new Set(X.map(x=>x.e.c)).size; if(o.cl<MIN_CL) return o; const s=v.slice().sort((a,b)=>a-b), Q=p=>s[Math.min(s.length-1,Math.floor(p*s.length))];
   const a=boot(v,v.map((_,i)=>i),seed), b=boot(v,bl,seed+1), w=b.hi-b.lo>a.hi-a.lo?b:a; o.med=rd4(med(v)); o.q1=rd4(Q(.25)); o.q3=rd4(Q(.75)); o.up=rd4(v.filter(x=>x>0).length/v.length); o.ci=[rd4(w.lo),rd4(w.hi)]; o.p=rd4(Math.max(a.p,b.p)); return o; }
 function bh(T){ const L=T.filter(o=>o.p!=null).sort((a,b)=>a.p-b.p); let k=-1; L.forEach((o,i)=>{ if(o.p<=(i+1)/L.length*FDR) k=i; }); L.forEach((o,i)=>o.sig=i<=k?1:0); return L.length; }
@@ -95,14 +95,19 @@ function summarize(M){
   }
   const tests=bh(T); return {rows:out,tests,sig:T.filter(o=>o.sig).length};
 }
-module.exports={H,HS,MIN_CL,SIM,NAME,keyOf,posOf,eventsOf,simulate,limitsAt,clusters,boot,stat,bh,measure,summarize};
+/* giả dược: 4.000 ngày ngẫu nhiên của các mã đủ thanh khoản, không gắn với tin nào. Kết quả phải quanh 0; phần lệch là sai số nền của phương pháp, luôn hiện cạnh bảng */
+function placebo(D,XF,from,N=4000){ const R=rng(7), cs=Object.keys(D.px).filter(c=>own(D.px[c]).k.length>=100), Z=[]; for(let t=0;Z.length<N&&t<N*60;t++){ const c=cs[Math.floor(R()*cs.length)], O=own(D.px[c]), p0=60+Math.floor(R()*(O.k.length-61)), i=O.k[p0]; if(D.dates[i]<from||!liqAt(O,p0)) continue;
+    Z.push({c,key:"co-tuc",d:D.dates[i],t:"08:00:00",p0,i,sec:(D.info[c]||{}).i||null,fl:XF.floorAt(c,D.dates[i],D.floorCur[c]),intra:false,rec:[D.dates[i],"08:35:00"],ing:null,id:"z"+Z.length}); }
+  const q=summarize(measure(D,Z,XF,null)).rows["co-tuc"].m, o={}; for(const h of H) o[h]={cl:q[h].cl,med:q[h].med??null,ci:q[h].ci||[null,null],ix:q[h].ix.med??null}; return o; }
+module.exports={placebo,H,HS,MIN_CL,SIM,NAME,keyOf,posOf,eventsOf,simulate,limitsAt,clusters,boot,stat,bh,measure,summarize};
 
 if(require.main===module) (async()=>{
   const fs=require("fs"), path=require("path"), DIR=process.env.DATA_DIR||path.join(__dirname,"data"), A=path.join(DIR,"a"), J=f=>JSON.parse(fs.readFileSync(f,"utf8").replace(/^\uFEFF/,"")), rd=p=>J(path.join(A,p)), has=p=>fs.existsSync(path.join(A,p)), t0=Date.now();
   const {classify}=await import("./scheduler/events.js"), man=rd("manifest.json"), F=Object.keys(man.files), uni=J(path.join(DIR,"universe.json")), XF=X0.create({transfers:X0.T},has("floor.json")?rd("floor.json"):{h:X0.H});
   const raw={shards:F.filter(f=>/^p\//.test(f)&&has(f)).map(rd),gone:has("gone.json")?rd("gone.json"):null,uni,ix:rd("ix.json"),xf:XF}, D=MI.load(raw), rows=[].concat(...F.filter(f=>/^disc\//.test(f)&&has(f)).map(f=>rd(f).r||[])), status=has("status.json")?rd("status.json").s:null;
   const {L:E,cnt}=eventsOf(rows,classify,D,XF), M=measure(D,E,XF,status), S=summarize(M), at=new Date().toISOString().slice(0,16).replace("T"," ")+"Z";
-  const o={v:1,at,asOf:D.dates[D.N-1],from:rows.reduce((m,x)=>x[3]&&x[3]<m?x[3]:m,"9999"),events:E.length,cnt,minClusters:MIN_CL,tests:S.tests,sig:S.sig,sim:SIM,names:NAME,rows:S.rows,alertClock:"chưa có: kho chưa lưu giờ cảnh báo của từng tin",
+  const plc=placebo(D,XF,rows.reduce((m,x)=>x[3]&&x[3]<m?x[3]:m,"9999"));
+  const o={v:1,at,placebo:plc,asOf:D.dates[D.N-1],from:rows.reduce((m,x)=>x[3]&&x[3]<m?x[3]:m,"9999"),events:E.length,cnt,minClusters:MIN_CL,tests:S.tests,sig:S.sig,sim:SIM,names:NAME,rows:S.rows,alertClock:"chưa có: kho chưa lưu giờ cảnh báo của từng tin",
     note:"Đây là thống kê mô tả quá khứ. Từ 30 mẫu trở lên chỉ đủ để hiển thị, không phải bằng chứng chắc chắn về hiệu quả đầu tư."};
   const f=path.join(A,"mi/react.json"); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); man.files["mi/react.json"]=fs.statSync(f).size; (man.status=man.status||{}).react="ok: "+at; fs.writeFileSync(path.join(A,"manifest.json"),JSON.stringify(man));
   if(process.env.VERIFY){ let n=0; const bad=[]; for(const q of [.45,.7,.9]){ const t=D.dates[Math.floor(D.N*q)], C=MI.load(raw,t), R=rows.filter(x=>x[3]<=t), Z=measure(C,eventsOf(R,classify,C,XF).L,XF,status), by=new Map(M.map(x=>[x.e.id,x]));
@@ -112,9 +117,7 @@ if(require.main===module) (async()=>{
     console.log(`Cắt dữ liệu tại 3 ngày: so ${n} kết quả đã chốt, sai khác ${bad.length}; lệnh mô phỏng vào trước khi nhận tin: ${early}`); for(const b of bad.slice(0,8)) console.log("  "+JSON.stringify(b)); if(bad.length||early) process.exitCode=1;
     /* 30 sự kiện để tính tay */
     const R=M.filter(x=>x.liq&&x.gd[5]&&x.gd[5].st==="ok"&&x.m[5].st==="ok"); console.log("Mẫu tính tay: mã | loại | công bố | phiên gốc, giá | phiên 5, giá | phản ứng 5 | vào lệnh, giá mở cửa | bán, giá | kết quả ròng"); for(let k=0;k<30&&R.length;k++){ const x=R[Math.floor(k*R.length/30)], P=D.px[x.e.c], O=own(P), a=O.k[x.e.p0-1], b=O.k[x.e.p0+4], s=x.gd[5]; console.log(["MAU",x.e.c,x.e.key,x.e.d+" "+x.e.t,D.dates[a],P.c[a].toFixed(4),D.dates[b],P.c[b].toFixed(4),x.m[5].r.toFixed(5),D.dates[s.a],P.o[s.a].toFixed(4),D.dates[s.b],P.c[s.b].toFixed(4),s.r.toFixed(5)].join(" | ")); } }
-  /* giả dược: ngày ngẫu nhiên của các mã đủ thanh khoản, không gắn tin. Kết quả phải quanh 0 */
-  if(process.env.VERIFY){ const R=rng(7), cs=Object.keys(D.px), Z=[]; while(Z.length<4000){ const c=cs[Math.floor(R()*cs.length)], O=own(D.px[c]); if(O.k.length<100) continue; const p0=60+Math.floor(R()*(O.k.length-61)), i=O.k[p0]; if(D.dates[i]<o.from||!liqAt(O,p0)) continue; Z.push({c,key:"co-tuc",d:D.dates[i],t:"08:00:00",p0,i,sec:(D.info[c]||{}).i||null,fl:XF.floorAt(c,D.dates[i],D.floorCur[c]),intra:false,rec:[D.dates[i],"08:35:00"],ing:null,id:"z"+Z.length}); }
-    const q=summarize(measure(D,Z,XF,null)).rows["co-tuc"]; for(const h of H) console.log(`GIA-DUOC ${h} phiên: ${q.m[h].cl} cụm, so cổ phiếu thông thường ${(q.m[h].med*100).toFixed(2)}% [${q.m[h].ci.map(x=>(x*100).toFixed(2))}], so VN-Index ${(q.m[h].ix.med*100).toFixed(2)}%`); }
+  for(const h of H) console.log(`GIA-DUOC ${h} phiên: ${plc[h].cl} cụm, so cổ phiếu thông thường ${(plc[h].med*100).toFixed(2)}% [${plc[h].ci.map(x=>(x*100).toFixed(2))}], so VN-Index ${(plc[h].ix*100).toFixed(2)}%`);
   console.log(`Phản ứng giá: ${rows.length} công bố, ${E.length} sự kiện (${JSON.stringify(cnt)}); ${S.tests} phép so, ${S.sig} còn ý nghĩa sau hiệu chỉnh; ${Math.round(man.files["mi/react.json"]/1024)} KB, ${Math.round((Date.now()-t0)/1000)} giây`);
   for(const k in S.rows){ const x=S.rows[k]; console.log(["BANG",k,x.n,...H.map(h=>{ const u=x.m[h]; return `${h}p: ${u.cl} cụm/${u.nb||0} khối ${u.med==null?"—":(u.med*100).toFixed(2)+"% ["+u.ci.map(y=>(y*100).toFixed(2))+"]"+(u.sig?"*":"")+" vni "+(u.ix.med*100).toFixed(2)+" nganh "+(u.sec.med*100).toFixed(2)+" "+u.stable}`; }),...HS.map(h=>{ const u=x.gd[h]; return `MP${h}: ${u.n}/${u.tried} ${u.med==null?"—":(u.med*100).toFixed(2)+"%"+(u.sig?"*":"")} ${JSON.stringify(u.fail)}`; })].join(" | ")); }
 })().catch(e=>{ console.log("::warning::Phản ứng giá theo sự kiện: "+e.stack); process.exit(1); });
