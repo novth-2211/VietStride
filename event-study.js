@@ -6,6 +6,8 @@
        Đồng hồ cảnh báo chưa có trong kho: để trống, không suy ra. Mua hôm nay chỉ bán được từ T+2 nên không có kết quả mô phỏng 1 phiên.
    Giá dùng: giá mở cửa, đóng cửa của kho. Kho ngày không có diễn biến khớp lệnh nên không gọi giá nào là VWAP.
    Mẫu độc lập là CỤM: cùng loại sự kiện và (cùng phiên và cùng ngành, hoặc cùng mã có cửa sổ chồng nhau, hoặc cùng một đợt chuyển sàn). Dưới 30 cụm: không nêu kết quả.
+   So sánh với ba chuẩn cùng khoảng thời gian: VN-Index, trung vị ngành, và cổ phiếu thông thường (trung vị mọi mã đủ thanh khoản, trừ các mã có cùng sự kiện).
+   Ý nghĩa thống kê CHỈ xét theo cổ phiếu thông thường: VN-Index tính theo vốn hóa nên vài mã rất lớn có thể kéo chỉ số, khi đó mọi loại tin đều có vẻ "kém VN-Index".
    Khoảng tin cậy 95%: lấy mẫu lại theo cụm và theo khối thời gian, dùng khoảng RỘNG hơn. So nhiều nhóm cùng lúc: Benjamini–Hochberg 10%. */
 "use strict";
 const MI=require("./market-intel.js"), TS=require("./trade-status.js"), X0=require("./exchange.js");
@@ -38,7 +40,7 @@ function eventsOf(rows,classify,D,XF){
 }
 /* trung vị lợi nhuận ngành từ a tới b (giá đóng cửa, hoặc mở cửa → đóng cửa), bỏ các mã trong ex */
 function secBench(D){ const memo=new Map(); return (s,a,b,open,ex)=>{ if(!s) return null; const q=s+"|"+a+"|"+b+(open?"o":""); let L=memo.get(q);
-  if(!L){ L=[]; for(const c of D.sectors[s]||[]){ const P=D.px[c], O=own(P), ja=O.pos[a], jb=O.pos[b]; if(ja<0||jb<0||!liqAt(O,ja)) continue; const p=open?P.o[a]:P.c[a]; if(p>0) L.push([c,P.c[b]/p-1]); } memo.set(q,L); }
+  if(!L){ L=[]; for(const c of s==="*"?Object.keys(D.px):D.sectors[s]||[]){ const P=D.px[c], O=own(P), ja=O.pos[a], jb=O.pos[b]; if(ja<0||jb<0||!liqAt(O,ja)) continue; const p=open?P.o[a]:P.c[a]; if(p>0) L.push([c,P.c[b]/p-1]); } memo.set(q,L); }
   const v=[]; for(const y of L) if(!ex.has(y[0])) v.push(y[1]); return v.length>=MI_MIN?med(v):null; }; }
 const MI_MIN=5;
 /* giá trần, sàn ước tính (kho không lưu giá trần sàn quá khứ): giá tham chiếu = giá đóng cửa trước đó đã điều chỉnh; UPCoM = giá bình quân phiên trước (GTGD khớp / KL khớp) */
@@ -77,18 +79,19 @@ function measure(D,E,XF,status){
   return E.map(e=>{ const P=D.px[e.c], O=own(P), ex=same[e.key+"|"+e.i], o={e,liq:liqAt(O,e.p0),m:{},gd:{},tn:{}}, a=O.k[e.p0-1], st=status?TS.at(status,e.c,D.dates[e.i]):null; o.susp=TS.blocked(st)?(st.eff?1:2):0;
     for(const h of H){ const j=e.p0+h-1; if(j>=O.k.length){ o.m[h]={st:"cho"}; continue; } const b=O.k[j], F=move[e.c]; let q;
       if(O.tr[j+1]-O.tr[e.p0]===0) q={st:"khong-giao-dich"}; else if(e.key!=="chuyen-san"&&F&&D.dates[a]<F&&D.dates[b]>=F) q={st:"qua-chuyen-san"};
-      else { const r=P.c[b]/P.c[a]-1, ix=num(idx[a])&&num(idx[b])?idx[b]/idx[a]-1:null, s=B(e.sec,a,b,false,ex); q={st:"ok",r,ix:ix==null?null:r-ix,sec:s==null?null:r-s}; }
+      else { const r=P.c[b]/P.c[a]-1, ix=num(idx[a])&&num(idx[b])?idx[b]/idx[a]-1:null, s=B(e.sec,a,b,false,ex), k=B("*",a,b,false,ex); q={st:"ok",r,ix:ix==null?null:r-ix,sec:s==null?null:r-s,mk:k==null?null:r-k}; }
       q.ov=by[e.c].some(x=>x!==e&&Math.abs(x.p0-e.p0)<h)?1:0; o.m[h]=q; }
-    for(const [k,rec] of [["gd",e.rec],["tn",e.ing]]) for(const h of HS){ if(!rec){ o[k][h]=null; continue; } const s=simulate(D,e,rec,h,XF); if(s.st==="ok"){ const ix=ido[s.a]>0&&num(idx[s.b])?idx[s.b]/ido[s.a]-1:null; s.ix=ix==null?null:s.r-ix; } o[k][h]=s; }
+    for(const [k,rec] of [["gd",e.rec],["tn",e.ing]]) for(const h of HS){ if(!rec){ o[k][h]=null; continue; } const s=simulate(D,e,rec,h,XF); if(s.st==="ok"){ const ix=ido[s.a]>0&&num(idx[s.b])?idx[s.b]/ido[s.a]-1:null; s.ix=ix==null?null:s.r-ix; const z=B("*",s.a,s.b,true,ex); s.mk=z==null?null:s.r-z; } o[k][h]=s; }
     return o; });
 }
 function summarize(M){
   const out={}, T=[]; for(const key of Object.keys(NAME)){ const L=M.filter(o=>o.e.key===key), Q=L.filter(o=>o.liq), o=out[key]={n:L.length,thin:L.length-Q.length,susp:L.filter(x=>x.susp).length,suspUnk:L.filter(x=>x.susp===2).length,intra:Q.filter(x=>x.e.intra).length,noTime:Q.filter(x=>!x.e.t).length,m:{},gd:{},tn:{}};
-    for(const h of H){ const R=Q.map(x=>[x,x.m[h]]), ok=R.filter(x=>x[1].st==="ok"&&x[1].ix!=null), s=hash(key+h), u=o.m[h]=stat(ok.map(x=>({e:x[0].e,v:x[1].ix})),h,s); T.push(u);
+    for(const h of H){ const R=Q.map(x=>[x,x.m[h]]), ok=R.filter(x=>x[1].st==="ok"&&x[1].mk!=null), s=hash(key+h), u=o.m[h]=stat(ok.map(x=>({e:x[0].e,v:x[1].mk})),h,s); T.push(u);
+      const y=stat(ok.filter(x=>x[1].ix!=null).map(x=>({e:x[0].e,v:x[1].ix})),h,s+3); u.ix={med:y.med,ci:y.ci}; u.raw=stat(ok.map(x=>({e:x[0].e,v:x[1].r})),h,s+5).med??null;
       u.wait=R.filter(x=>x[1].st==="cho").length; u.none=R.filter(x=>x[1].st==="khong-giao-dich").length; u.cross=R.filter(x=>x[1].st==="qua-chuyen-san").length;
-      const c=stat(ok.filter(x=>x[1].sec!=null).map(x=>({e:x[0].e,v:x[1].sec})),h,s+7); u.sec={cl:c.cl,med:c.med,ci:c.ci}; const z=stat(ok.filter(x=>!x[1].ov).map(x=>({e:x[0].e,v:x[1].ix})),h,s+13); u.nov={cl:z.cl,med:z.med,ci:z.ci};
+      const c=stat(ok.filter(x=>x[1].sec!=null).map(x=>({e:x[0].e,v:x[1].sec})),h,s+7); u.sec={cl:c.cl,med:c.med,ci:c.ci}; const z=stat(ok.filter(x=>!x[1].ov).map(x=>({e:x[0].e,v:x[1].mk})),h,s+13); u.nov={cl:z.cl,med:z.med,ci:z.ci};
       u.stable=u.med==null?null:z.med==null?"chua-kiem-duoc":Math.sign(z.med)===Math.sign(u.med)?"on-dinh":"khong-on-dinh"; }
-    for(const k of ["gd","tn"]) for(const h of HS){ const R=Q.map(x=>[x,x[k][h]]).filter(x=>x[1]&&x[1].st!=="cho"), ok=R.filter(x=>x[1].st==="ok"&&x[1].ix!=null), u=o[k][h]=stat(ok.map(x=>({e:x[0].e,v:x[1].ix})),h,hash(key+k+h)); T.push(u); u.tried=R.length; u.late=ok.filter(x=>x[1].late).length; u.fail={}; for(const x of R) if(x[1].st!=="ok") u.fail[x[1].st]=(u.fail[x[1].st]||0)+1; const w=stat(ok.map(x=>({e:x[0].e,v:x[1].r})),h,1); u.net=w.med??null; }
+    for(const k of ["gd","tn"]) for(const h of HS){ const R=Q.map(x=>[x,x[k][h]]).filter(x=>x[1]&&x[1].st!=="cho"), ok=R.filter(x=>x[1].st==="ok"&&x[1].mk!=null), u=o[k][h]=stat(ok.map(x=>({e:x[0].e,v:x[1].mk})),h,hash(key+k+h)); T.push(u); u.tried=R.length; u.late=ok.filter(x=>x[1].late).length; u.fail={}; for(const x of R) if(x[1].st!=="ok") u.fail[x[1].st]=(u.fail[x[1].st]||0)+1; const w=stat(ok.map(x=>({e:x[0].e,v:x[1].r})),h,1); u.net=w.med??null; u.ix=stat(ok.filter(x=>x[1].ix!=null).map(x=>({e:x[0].e,v:x[1].ix})),h,1).med??null; }
   }
   const tests=bh(T); return {rows:out,tests,sig:T.filter(o=>o.sig).length};
 }
@@ -109,6 +112,9 @@ if(require.main===module) (async()=>{
     console.log(`Cắt dữ liệu tại 3 ngày: so ${n} kết quả đã chốt, sai khác ${bad.length}; lệnh mô phỏng vào trước khi nhận tin: ${early}`); for(const b of bad.slice(0,8)) console.log("  "+JSON.stringify(b)); if(bad.length||early) process.exitCode=1;
     /* 30 sự kiện để tính tay */
     const R=M.filter(x=>x.liq&&x.gd[5]&&x.gd[5].st==="ok"&&x.m[5].st==="ok"); console.log("Mẫu tính tay: mã | loại | công bố | phiên gốc, giá | phiên 5, giá | phản ứng 5 | vào lệnh, giá mở cửa | bán, giá | kết quả ròng"); for(let k=0;k<30&&R.length;k++){ const x=R[Math.floor(k*R.length/30)], P=D.px[x.e.c], O=own(P), a=O.k[x.e.p0-1], b=O.k[x.e.p0+4], s=x.gd[5]; console.log(["MAU",x.e.c,x.e.key,x.e.d+" "+x.e.t,D.dates[a],P.c[a].toFixed(4),D.dates[b],P.c[b].toFixed(4),x.m[5].r.toFixed(5),D.dates[s.a],P.o[s.a].toFixed(4),D.dates[s.b],P.c[s.b].toFixed(4),s.r.toFixed(5)].join(" | ")); } }
+  /* giả dược: ngày ngẫu nhiên của các mã đủ thanh khoản, không gắn tin. Kết quả phải quanh 0 */
+  if(process.env.VERIFY){ const R=rng(7), cs=Object.keys(D.px), Z=[]; while(Z.length<4000){ const c=cs[Math.floor(R()*cs.length)], O=own(D.px[c]); if(O.k.length<100) continue; const p0=60+Math.floor(R()*(O.k.length-61)), i=O.k[p0]; if(D.dates[i]<o.from||!liqAt(O,p0)) continue; Z.push({c,key:"co-tuc",d:D.dates[i],t:"08:00:00",p0,i,sec:(D.info[c]||{}).i||null,fl:XF.floorAt(c,D.dates[i],D.floorCur[c]),intra:false,rec:[D.dates[i],"08:35:00"],ing:null,id:"z"+Z.length}); }
+    const q=summarize(measure(D,Z,XF,null)).rows["co-tuc"]; for(const h of H) console.log(`GIA-DUOC ${h} phiên: ${q.m[h].cl} cụm, so cổ phiếu thông thường ${(q.m[h].med*100).toFixed(2)}% [${q.m[h].ci.map(x=>(x*100).toFixed(2))}], so VN-Index ${(q.m[h].ix.med*100).toFixed(2)}%`); }
   console.log(`Phản ứng giá: ${rows.length} công bố, ${E.length} sự kiện (${JSON.stringify(cnt)}); ${S.tests} phép so, ${S.sig} còn ý nghĩa sau hiệu chỉnh; ${Math.round(man.files["mi/react.json"]/1024)} KB, ${Math.round((Date.now()-t0)/1000)} giây`);
-  for(const k in S.rows){ const x=S.rows[k]; console.log(["BANG",k,x.n,...H.map(h=>{ const u=x.m[h]; return `${h}p: ${u.cl} cụm/${u.nb||0} khối ${u.med==null?"—":(u.med*100).toFixed(2)+"% ["+u.ci.map(y=>(y*100).toFixed(2))+"]"+(u.sig?"*":"")}`; }),...HS.map(h=>{ const u=x.gd[h]; return `MP${h}: ${u.n}/${u.tried} ${u.med==null?"—":(u.med*100).toFixed(2)+"%"+(u.sig?"*":"")} ${JSON.stringify(u.fail)}`; })].join(" | ")); }
+  for(const k in S.rows){ const x=S.rows[k]; console.log(["BANG",k,x.n,...H.map(h=>{ const u=x.m[h]; return `${h}p: ${u.cl} cụm/${u.nb||0} khối ${u.med==null?"—":(u.med*100).toFixed(2)+"% ["+u.ci.map(y=>(y*100).toFixed(2))+"]"+(u.sig?"*":"")+" vni "+(u.ix.med*100).toFixed(2)+" nganh "+(u.sec.med*100).toFixed(2)+" "+u.stable}`; }),...HS.map(h=>{ const u=x.gd[h]; return `MP${h}: ${u.n}/${u.tried} ${u.med==null?"—":(u.med*100).toFixed(2)+"%"+(u.sig?"*":"")} ${JSON.stringify(u.fail)}`; })].join(" | ")); }
 })().catch(e=>{ console.log("::warning::Phản ứng giá theo sự kiện: "+e.stack); process.exit(1); });
