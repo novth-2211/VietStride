@@ -1001,6 +1001,7 @@ function renderComment(){
   const mid=m200==null?(px>m50?"tăng":"giảm"):(px>m50&&m50>m200)?"tăng":(px<m50&&m50<m200)?"giảm":"đi ngang, giằng co";
   const shortT=(px>m20&&H>0)?"tích cực":(px<m20&&H<0)?"tiêu cực":"giằng co";
   const b=breadthOf("all"), agg=aggregate("VNINDEX"), all=aggregate("all");
+  const ms=covMiss(), maOk=covOf(c=>A[c]?A[c].gt>=1e9:ms.has(c)); if(!maOk.ok) all.a50=all.a200=null;                  // thiếu mã quá ngưỡng: không dùng tỷ lệ trên MA50 trong nhận xét
   const lq_=liqToday(), liqR=lq_?lq_.r:null, liqLive=lq_&&lq_.f<1;
   let sc=0; sc+=mid==="tăng"?1:mid==="giảm"?-1:0; sc+=shortT==="tích cực"?1:shortT==="tiêu cực"?-1:0;
   if(all.a50!=null) sc+=all.a50>.55?1:all.a50<.4?-1:0;
@@ -1030,7 +1031,7 @@ function renderComment(){
       "RSI 14 ở "+f1.format(R)+(R>70?": quá mua, dễ có nhịp điều chỉnh.":R<30?": quá bán, có thể hồi kỹ thuật.":": trung tính.")+" Biến động 1 tuần "+pct(px/c[i-5]-1,1)+", 1 tháng "+pct(px/c[i-21]-1,1)+"."),
     ...sec("Độ rộng và dòng tiền",
       !bOk.ok?VSCov.text(bOk,"độ rộng toàn thị trường"):"Toàn thị trường "+b.up+" mã tăng, "+b.dn+" mã giảm, "+b.fl+" mã đứng giá ("+b.ce+" trần, "+b.fo+" sàn).",
-      all.a50!=null?f0.format(all.a50*100)+"% cổ phiếu thanh khoản nằm trên MA50, "+f0.format((all.a200||0)*100)+"% trên MA200"+(all.a50>.6?": sức khỏe thị trường tốt.":all.a50<.4?": số đông cổ phiếu còn yếu.":"."):null,
+      VSCov.maText(maOk,all.a50,all.a200),
       liqTxt),
     ...sec("Khối ngoại",
       F?"Phiên "+dmy(F.to)+" khối ngoại "+(F.tot.net>=0?"mua ròng ":"bán ròng ")+ty(Math.abs(F.tot.net))+". Mua nhiều nhất: "+F.rows.filter(x=>x.net>0).sort((a,b)=>b.net-a.net).slice(0,3).map(x=>x.code).join(", ")+"; bán nhiều nhất: "+F.rows.filter(x=>x.net<0).sort((a,b)=>a.net-b.net).slice(0,3).map(x=>x.code).join(", ")+".":"Đang tải dữ liệu khối ngoại."),

@@ -20,3 +20,8 @@ test("Luân chuyển ngành: mã lớn mất bản ghi đúng phiên thì không
     return S.build({shards:[{t,s}],uni:{stocks:Object.keys(s).map((c,k)=>({c,f:"HOSE",i:k<8?"A":"B"}))},ix:{VNINDEX:{t,c:t.map(()=>1000),o:t.map(()=>1000)}},xf:{T:[]}}); };
   const a=S.rotAt(mk(false),"A",99), b=S.rotAt(mk(true),"A",99); assert.ok(a&&a.dir===1,JSON.stringify(a)); assert.equal(b,null);
 });
+test("Câu nhận xét MA50: thiếu mã quá ngưỡng thì không nêu tỷ lệ; đủ thì nêu; thiếu số MA200 không ghi thành 0%",()=>{
+  const L=Array.from({length:100},(_,i)=>"M"+i), bad=C.of(L,new Set(L.slice(0,20))), few=C.of(L,new Set(L.slice(0,3))), ok=C.of(L,new Set());
+  const t=C.maText(bad,.3,.2); assert.match(t,/^Không tính tỷ lệ cổ phiếu trên MA50/); assert.doesNotMatch(t,/30%|yếu/);
+  assert.equal(C.maText(ok,.3,.2),"30% cổ phiếu thanh khoản nằm trên MA50, 20% trên MA200: số đông cổ phiếu còn yếu."); assert.doesNotMatch(C.maText(ok,.5,null),/MA200/); assert.match(C.maText(few,.5,.5),/Thiếu dữ liệu 3 mã/); assert.equal(C.maText(ok,null,null),null);
+});

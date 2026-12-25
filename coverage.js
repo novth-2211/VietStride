@@ -24,6 +24,9 @@ const vnp=x=>(Math.floor(x*1000)/10).toFixed(1).replace(".",",")+"%";
 const names=L=>L.slice(0,8).join(", ")+(L.length>8?" và "+(L.length-8)+" mã khác":"");
 /* câu cảnh báo; chuỗi rỗng khi đủ mã */
 const text=(o,what)=>!o.miss.length?"":o.ok?`Thiếu dữ liệu ${o.miss.length} mã (${names(o.miss)}); độ phủ ${vnp(o.r)}, vẫn đủ để tính ${what}.`:`Không tính ${what}: thiếu dữ liệu ${o.miss.length} mã (${names(o.miss)}), độ phủ chỉ ${vnp(o.r)}.`;
-const api={MIN,missing,of,text};
+/* câu nhận xét tỷ lệ mã trên MA50, MA200: áp dụng cùng ngưỡng độ phủ. o: độ phủ của nhóm mã thanh khoản; a50, a200: tỷ lệ 0–1 hoặc null */
+const pc0=x=>Math.round(x*100)+"%";
+function maText(o,a50,a200){ if(!o.ok) return text(o,"tỷ lệ cổ phiếu trên MA50, MA200"); if(a50==null) return null; return pc0(a50)+" cổ phiếu thanh khoản nằm trên MA50"+(a200!=null?", "+pc0(a200)+" trên MA200":"")+(a50>.6?": sức khỏe thị trường tốt.":a50<.4?": số đông cổ phiếu còn yếu.":".")+(o.miss.length?" "+text(o,"tỷ lệ này"):""); }
+const api={MIN,missing,of,text,maText};
 if(typeof module==="object"&&module.exports) module.exports=api; else root.VSCov=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

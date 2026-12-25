@@ -32,6 +32,18 @@ jobs:
       - name: Chẩn đoán M9
         if: matrix.phan != 'chinh'
         run: PART=${{ matrix.phan }} node tools/m9-diag.js
+      # Giả dược của ĐÚNG mã m9-1 (commit 43a2f42) với nhiều hạt giống: con số +0,78% là của riêng hạt giống 7
+      - name: Giả dược m9-1 nhiều hạt giống
+        if: matrix.phan != 'chinh'
+        run: |
+          git fetch -q --depth 1 origin 43a2f42afa2dd1539c7f4b1dbb6b36345a578424; mkdir -p cu; git archive 43a2f42afa2dd1539c7f4b1dbb6b36345a578424 | tar -x -C cu
+          sed -i 's/R=rng(7)/R=rng(+process.env.SEED)/; s/const BOOT=1000/const BOOT=300/; s/BOOT=1000/BOOT=300/' cu/event-study.js; grep -c 'process.env.SEED' cu/event-study.js
+          cat > cu/chay.js <<'X'
+          const fs=require("fs"),MI=require("./market-intel.js"),E=require("./event-study.js"),X0=require("./exchange.js"),rd=f=>JSON.parse(fs.readFileSync("data/"+f,"utf8").replace(/^\uFEFF/,""));
+          const man=rd("a/manifest.json"),XF=X0.create({transfers:X0.T},rd("a/floor.json")),D=MI.load({shards:Object.keys(man.files).filter(f=>/^p\//.test(f)).map(f=>rd("a/"+f)),gone:rd("a/gone.json"),uni:rd("universe.json"),ix:rd("a/ix.json"),xf:XF});
+          for(const s of process.argv.slice(2)){ process.env.SEED=s; const p=E.placebo(D,XF,"2024-01-02"); console.log("CU",s,[1,5,20,60].map(h=>h+": "+(p[h].med*100).toFixed(2)+" ["+p[h].ci.map(x=>(x*100).toFixed(2))+"]").join(" | ")); }
+          X
+          p=${{ matrix.phan }}; if [ $p = 0 ]; then node cu/chay.js 7 101 102 103 104 105; else node cu/chay.js $(seq $((p*10+101)) $((p*10+105))); fi
       - name: Sức mạnh tương đối, ngành, độ rộng, trạng thái
         if: matrix.phan == 'chinh'
         run: VERIFY=12 node market-intel.js
