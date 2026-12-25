@@ -1,6 +1,6 @@
 # Kế hoạch Giai đoạn 2D: Market Intelligence (bản 2)
 
-Bản 1 ngày 23/12/2026, bản 2 ngày 25/12/2026. Đã duyệt: bước 1 (khảo sát nguồn, chỉ đọc) và ngưỡng 30 mẫu độc lập. **Các module ở mục 4 chưa triển khai, chờ duyệt bản này.**
+Bản 1 ngày 23/12/2026, bản 2 ngày 25/12/2026. **Chiều 25/12/2026 bản 2 đã được duyệt kèm điều chỉnh**, ghi ở mục 11 và trong từng module. Bước 2 và 3 đã triển khai, xem [báo cáo nghiệm thu](nghiem-thu-2d-buoc-2-3.md).
 
 Giới hạn giữ nguyên: không đổi trọng số chấm điểm, không đăng ký API trả phí, không xóa dữ liệu lịch sử, không đổi kiến trúc lớn khi chưa được duyệt, chưa sang Giai đoạn 3.
 
@@ -86,6 +86,12 @@ Ký hiệu: `C` giá đóng cửa điều chỉnh, `V` khối lượng khớp l�
 
 ### M1. Intraday Market Data
 
+**Tách hai phần:** M1A thu thập và lưu lịch sử; M1B giám sát và cảnh báo trong phiên. M1B chỉ làm sau khi M1A đạt. **Điều kiện bắt đầu M1A:** xong 5 phiên thường và xác nhận được quyền khai thác dữ liệu.
+
+- Hai kho riêng: `quan-sat` (đúng những gì hệ thống nhận được trong phiên, kèm giờ nhận) và `hoan-thien` (nến tải sau phiên). Số bổ sung sau phiên không bao giờ ghi vào `quan-sat`, và mọi phép kiểm định cảnh báo trong phiên chỉ đọc `quan-sat`.
+- Bỏ lỡ vài phút thì chênh lệch lũy kế được ghi là "gộp k phút", không gán cho một phút và không dùng để phát hiện đột biến một phút.
+- Đổi nguồn VNDirect và VPS: chỉ nối khi cả bốn điều kiện đạt: giờ của nguồn mới muộn hơn; cùng đơn vị cổ phiếu (VPS ghi theo lô 10); cùng phạm vi (khớp lệnh, không gồm thỏa thuận và lô lẻ); số lũy kế không thấp hơn và lệch dưới 1%. Không đạt thì giữ nguồn cũ và ghi khoảng trống.
+
 - **Nội dung:** hai lớp. (1) Trong phiên: mỗi phút một bản chụp giá, khối lượng khớp và thỏa thuận lũy kế của toàn thị trường. (2) Sau phiên: tải nến 1 phút của mọi mã có giao dịch làm số chính thức để lưu.
 - **Công thức:** khối lượng phút = lũy kế(m) − lũy kế(m−1). Bản chụp có giờ cũ hơn bản đã nhận thì bỏ. Giờ mới hơn mà số lũy kế giảm thì đánh dấu là nguồn sửa số, không ghi khối lượng âm.
 - **Nguồn:** trong phiên: VNDirect `stock_prices`, bù bằng bảng giá VPS khi VNDirect trả bản cũ quá 2 phút. Sau phiên: nến `dchart`.
@@ -105,6 +111,8 @@ Ký hiệu: `C` giá đóng cửa điều chỉnh, `V` khối lượng khớp l�
 ### M3. Relative Volume theo cùng thời điểm
 
 - **Công thức:** `RVOL(m) = lũy kế V hôm nay đến phút m / trung vị lũy kế V đến phút m của 20 phiên thường gần nhất`.
+- **Cảnh báo chính thức:** chỉ khi đủ 10 phiên cùng thời điểm. `sessionFrac` hoặc RVOL quy đổi theo thời gian chỉ được hiển thị kèm chữ "ước tính", không tạo cảnh báo.
+- **Mẫu số bằng 0 hoặc quá nhỏ** (trung vị lũy kế dưới 1.000 cổ phiếu hoặc dưới 50 triệu đồng): không chia, ghi "không đủ nền so sánh"; nếu hôm nay có khớp lệnh đáng kể thì ghi "có giao dịch, bình thường không có".
 - **Quy tắc:** cần tối thiểu 10 phiên. Không dùng ngày tạm ngừng và phiên 28/12 làm mẫu nền. Nhóm 299 mã đổi khung giờ khớp lệnh khi sang HOSE nên so theo tỷ lệ thời gian đến khi đủ 10 phiên thường ở sàn mới, có ghi chú. Dưới 1 tỷ đồng mỗi phiên thì không xếp hạng.
 - **Nguồn:** M1; nền ban đầu từ `dchart` 5 phút, khoảng 46 KB mỗi mã cho 30 ngày. **Tần suất:** 5 phút. **Lịch sử:** 20 phiên trượt.
 - **Phụ thuộc:** M1. **Kiểm thử:** ATO, nghỉ trưa, ATC, thiếu phút.
@@ -131,14 +139,16 @@ Ký hiệu: `C` giá đóng cửa điều chỉnh, `V` khối lượng khớp l�
 
 - **Công thức:** 5 thành phần: VN-Index so với MA200; MA50 so với MA200; % mã trên MA50; biến động 20 phiên so với phân vị 3 năm; thanh khoản 20 phiên so với 60 phiên trên cùng tập mã. Nhãn: tăng, giảm, đi ngang, căng thẳng. Đổi nhãn khi điều kiện giữ 3 phiên liền để tránh nhảy qua lại.
 - **Nguồn:** M5, `a/ix.json`. **Tần suất:** cuối ngày. **Lịch sử:** từ khoảng cuối 2022.
+- **Cảnh báo căng thẳng sớm:** xét ngay trong phiên t, độc lập với quy tắc 3 phiên và không đổi nhãn: VN-Index giảm từ 3% hoặc từ 3 độ lệch chuẩn; từ 80% mã giảm khi VN-Index giảm từ 1,5%; biến động 5 phiên từ 2,5 lần 60 phiên; từ 40% mã xuống đáy 20 phiên.
 - **Quy tắc:** hiển thị cạnh điểm, không đưa vào điểm. Ngưỡng cố định trước khi xem kết quả lịch sử.
 - **Phụ thuộc:** M5. **Kiểm thử:** không dùng dữ liệu tương lai (tính tại ngày t bằng dữ liệu cắt ở t cho cùng nhãn).
 - **Đạt khi:** `CTX.regime` và điểm mọi mã không đổi trước và sau khi thêm module.
 
 ### M7. Kho dòng tiền: khớp lệnh, thỏa thuận, khối ngoại, tự doanh
 
-- **Công thức:** ròng = mua − bán; phần còn lại = tổng − khối ngoại − tự doanh, chỉ tính khi cả ba nguồn cùng về đủ.
+- **Công thức:** lưu và hiển thị riêng hai loại số: **giá trị giao dịch** (mua + bán) và **mua bán ròng** (mua − bán). Phần còn lại = tổng − khối ngoại − tự doanh, chỉ tính khi cả ba nguồn về đủ, và ghi là "phần còn lại (gồm tổ chức trong nước và cá nhân, chưa tách được)". Không gọi là dòng tiền cá nhân trong nước.
 - **Nguồn:** VNDirect. **Tần suất:** sau phiên, đọc lại đến khi số ổn định; thời điểm đọc chốt theo kết quả khảo sát. **Lịch sử:** khớp lệnh, thỏa thuận 11/2021; khối ngoại ít nhất từ 06/2020; tự doanh 05/2022.
+- **Ba trạng thái, không gộp:** chưa công bố (trước giờ nguồn thường về đủ), thiếu dữ liệu (quá giờ đó mà nguồn không có), bằng 0 thật (nguồn có bản ghi với giá trị 0).
 - **Quy tắc:** mỗi số có giờ tiếp nhận. Tự doanh thiếu mã thì ghi "không có bản ghi", không ghi 0.
 - **Phụ thuộc:** khảo sát 5 phiên. **Kiểm thử:** số về hai lần, số bị sửa, phiên đầu không có thỏa thuận.
 - **Đạt khi:** tổng từng sàn lệch dưới 0,5% so với nguồn thứ hai; thỏa thuận đủ ở ít nhất 95% phiên sau 2 ngày.
@@ -148,7 +158,7 @@ Ký hiệu: `C` giá đóng cửa điều chỉnh, `V` khối lượng khớp l�
 - **Công thức:** `đóng góp_i = (P_i − P_i,trước) × KLLH_i × f_i × c_i / hệ số chia`. Khi chưa có văn bản về `f`, `c` của VN-Index thì dùng vốn hóa và ghi "ước tính".
 - **Nguồn:** `ratios` 51003, 57066, quy tắc HOSE-Index. **Tần suất:** cuối ngày. **Lịch sử:** từ ngày có đủ dữ liệu.
 - **Phụ thuộc:** cách điều chỉnh hệ số chia ngày 28/12 (**chưa tìm thấy văn bản**).
-- **Kiểm thử:** tổng đóng góp so với thay đổi chỉ số; ngày thêm, bớt mã. **Đạt khi:** lệch trong ±0,3 điểm ở ít nhất 95% phiên, tách riêng phiên 28/12.
+- **Kiểm thử:** tổng đóng góp so với thay đổi chỉ số; **từng mã và thứ hạng** của 10 mã kéo tăng, 10 mã kéo giảm so với một nguồn độc lập; ngày thêm, bớt mã. Tổng đúng mà thứ hạng sai vẫn là không đạt. **Đạt khi:** lệch trong ±0,3 điểm ở ít nhất 95% phiên, tách riêng phiên 28/12.
 
 ### M9. Event–Price Reaction Engine
 
@@ -227,12 +237,14 @@ Khung giờ phải đối chiếu lại với quy chế hiện hành của HOSE 
 
 `Phần vượt trội = hiệu suất của mã − hiệu suất chuẩn`, chuẩn lấy đúng cùng phút bắt đầu và kết thúc. Hai chuẩn: VN-Index, và trung vị ngành không gồm mã có cùng sự kiện. Ngành dưới 5 mã có giao dịch trong cửa sổ thì chỉ so với VN-Index.
 
+**Bổ sung sau khi chạy dữ liệu thật (25/12):** VN-Index tính theo vốn hóa và bị vài mã rất lớn kéo. Chọn ngày ngẫu nhiên, không có tin, mã trung vị vẫn kém VN-Index khoảng 5% sau 60 phiên. Vì vậy có thêm chuẩn thứ ba, "cổ phiếu thông thường" (trung vị mọi mã đủ thanh khoản, trừ mã có cùng sự kiện), và ý nghĩa thống kê chỉ xét theo chuẩn này. Phép thử giả dược chạy lại mỗi ngày và hiện cạnh bảng.
+
 ### 6.5 Mẫu độc lập
 
 - **Một mẫu độc lập là một cụm**, không phải một mã. Cùng cụm khi: cùng nhóm sự kiện, cùng loại sự kiện trong cùng ngày và cùng ngành, hoặc cùng mã có cửa sổ chồng nhau. 299 mã chuyển sàn là **một** cụm.
 - Số mẫu độc lập phụ thuộc cửa sổ: cửa sổ 60 phiên chồng nhau nhiều hơn cửa sổ 5 phút. Vì vậy đếm riêng cho từng cửa sổ.
 - Dưới 30 cụm: ghi "chưa đủ dữ liệu", không nêu xu hướng.
-- Từ 30 cụm: hiện số cụm, số mã, trung vị, tứ phân vị, tỷ lệ tăng, khoảng tin cậy 95% bằng lấy mẫu lại theo cụm.
+- Từ 30 cụm: hiện số cụm, số mã, trung vị, tứ phân vị, tỷ lệ tăng, khoảng tin cậy 95% bằng lấy mẫu lại theo cụm và theo khối thời gian, dùng khoảng rộng hơn. Dưới 20 khối thời gian thì ghi "mẫu còn mỏng".
 - Tính hai lần: gồm và không gồm sự kiện chồng lấn. Hai kết quả trái dấu thì ghi "không ổn định".
 - So nhiều loại sự kiện và nhiều cửa sổ cùng lúc thì hiệu chỉnh tỷ lệ phát hiện sai (Benjamini–Hochberg, 10%).
 - Câu bắt buộc dưới mọi bảng: "Đây là thống kê mô tả quá khứ. Từ 30 mẫu trở lên chỉ đủ để hiển thị, không phải bằng chứng chắc chắn về hiệu quả đầu tư."
@@ -252,15 +264,25 @@ Khung giờ phải đối chiếu lại với quy chế hiện hành của HOSE 
 - **Công bố và hiệu lực:** mỗi văn bản có hai ngày riêng. Ngày hiệu lực chỉ lấy khi nội dung công bố của Sở ghi "kể từ ngày …". Có ở 258 trên 437 văn bản HOSE. HNX, UPCoM chỉ đăng bản chụp PDF nên ghi "chưa rõ ngày hiệu lực".
 - Phản ứng giá của các quyết định này đo theo **ngày công bố**; quy định giao dịch áp dụng theo **ngày hiệu lực**.
 
+### 7.1 Cập nhật cuối ngày nhiều lần (nghiên cứu, chưa triển khai)
+
+| Lần | Tải gì | Vì sao |
+|---|---|---|
+| 15:30 | Như hiện nay, ghi **sơ bộ** | HOSE đủ lúc 15:06; UPCoM và thỏa thuận chưa đủ |
+| 21:15 | `stock_prices` của phiên hôm nay (1 lần gọi), khối ngoại, tự doanh; tính lại 2D | Ngày 24/12, nguồn bổ sung 40 mã UPCoM, 13 mã thỏa thuận và toàn bộ tự doanh trong khoảng 18:18–21:00 |
+| 08:20 hôm sau | Vốn hóa, P/E, P/B của phiên trước; so lại các số lúc 21:15 | Vốn hóa về sau 21:00 |
+
+Hai lần sau không tải lại lịch sử, báo cáo phân tích, vĩ mô hay tin. Cần thêm một chế độ chạy trong `pages.yml` và hai mốc hẹn giờ trong Worker. Chi phí 0 đồng. Chờ đủ 5 phiên thường để chốt giờ. Hiện nay lần 15:30 hôm sau tự đọc lại 5 phiên gần nhất nên số cuối cùng vẫn đúng, chỉ chậm một ngày; `mi/obs.json` giữ số đã thấy lúc đầu.
+
 ## 8. Thứ tự thực hiện
 
 | Bước | Nội dung | Phụ thuộc | Trạng thái |
 |---|---|---|---|
 | 1 | Khảo sát nguồn 5 phiên thường và các phiên chuyển sàn | Không | **Đang chạy** từ 24/12 |
-| 2 | M2, M5, M6, phần cuối ngày của M4 | Kho hiện có | Chờ duyệt |
-| 3 | M9, cửa sổ phiên | Kho hiện có | Chờ duyệt |
+| 2 | M2, M5, M6, phần cuối ngày của M4 | Kho hiện có | **Đã triển khai 25/12** |
+| 3 | M9, cửa sổ phiên | Kho hiện có | **Đã triển khai 25/12** |
 | 4 | M7 | Bước 1 | Chờ duyệt |
-| 5 | M1 theo phương án A, bù nến từ 31/12/2025 | Bước 1 | Chờ duyệt |
+| 5 | M1A theo phương án A, bù nến từ 31/12/2025; sau đó M1B | Bước 1 và quyền khai thác | Duyệt có điều kiện |
 | 6 | M3, phần trong phiên của M4 và M5, M9 cửa sổ phút | M1 | Chờ duyệt |
 | 7 | M8 | Văn bản về hệ số chia VN-Index | Chờ nguồn |
 | 8 | M10 và nghiệm thu | Các bước trên | |
@@ -278,12 +300,18 @@ Khung giờ phải đối chiếu lại với quy chế hiện hành của HOSE 
 
 - **Phụ thuộc VNDirect.** Giá, khối ngoại, tự doanh, free-float và nến phút đều từ một nhà cung cấp, không có cam kết dịch vụ. VPS chỉ thay được giá và khối ngoại trong phiên.
 - **Quyền khai thác** chưa có văn bản (mục 3.3).
-- **Phân ngành, free-float** không có lịch sử theo thời điểm biết: tính lùi dễ dùng nhầm thông tin tương lai.
+- **Phân ngành, free-float** không có lịch sử theo thời điểm biết. Phân ngành hiện tại dùng để tính lùi luôn kèm cảnh báo. Free-float, vốn hóa, ngày hiệu lực chỉ dùng cho quá khứ khi có ngày hệ thống tiếp nhận.
+- **Thiên lệch sống sót.** Kho cũ chỉ gồm mã còn trong danh mục. Đã nạp thêm 257 mã từng giao dịch từ 11/2021 nhưng đã rời sàn (`a/gone.json`). Các mã này không có phân ngành.
 - **Dung lượng.** Kho hiện khoảng 179 MB, 379 tệp. Nến phút để ở kho riêng, chỉ đưa số tổng hợp lên trang.
 
-## 11. Cần duyệt
+## 11. Quyết định đã duyệt chiều 25/12/2026
 
-1. Bắt đầu bước 2 và 3 (chỉ dùng kho hiện có) trong lúc khảo sát tiếp tục.
-2. Phương án A cho dữ liệu trong phiên, gồm hai lớp ở M1.
-3. Cách đếm mẫu độc lập theo cụm ở mục 6.5.
-4. Thêm bảng giá VPS toàn thị trường (8 lần gọi, mỗi 5 phút) vào bộ khảo sát từ 29/12, để biết VPS có bù được độ trễ hay không.
+| Nội dung | Quyết định |
+|---|---|
+| Bước 2 và 3 | Triển khai ngay, song song với khảo sát |
+| Phương án A cho M1 | Đồng ý, sau khi đủ 5 phiên thường và xác nhận điều kiện khai thác dữ liệu |
+| Mẫu độc lập | Đếm theo cụm, từ 30 cụm mới hiển thị |
+| Khảo sát VPS toàn thị trường từ 29/12 | Chỉ khi xác nhận được quyền truy cập tự động. **Hiện chưa đạt**, xem bên dưới |
+| Phương án B, API trả phí, Giai đoạn 3 | Chưa triển khai |
+
+**Quyền truy cập VPS, kiểm tra ngày 25/12/2026.** [Điều khoản sử dụng của VPS](https://www.vps.com.vn/dieu-khoan-su-dung) yêu cầu có văn bản đồng ý chính thức trước khi sao chép, chuyển giao nội dung trên website. Máy chủ bảng giá không có `robots.txt` và không có tài liệu API công khai hay giới hạn số lần gọi. Vì vậy phần khảo sát toàn thị trường **không bật**. Muốn làm tiếp cần văn bản đồng ý của VPS.
