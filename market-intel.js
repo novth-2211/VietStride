@@ -97,7 +97,7 @@ function sectorsAt(D,SH,i,trail=13){
 /* dựng D từ kho; cut: chỉ giữ ngày ≤ cut */
 function load(raw,cut){
   const f=q=>!cut?q:{t:q.t.filter(d=>d<=cut),s:q.s}, ix=raw.ix.VNINDEX, ix2=!cut?ix:{t:ix.t.filter(d=>d<=cut),c:ix.c,o:ix.o};
-  const D=S.build({shards:[...raw.shards,...(raw.gone?[raw.gone]:[])].map(f),uni:raw.uni,ix:{VNINDEX:ix2},xf:raw.xf}); D.cur={}; for(const s of raw.uni.stocks) D.cur[s.c]=s.f; if(raw.gone) for(const c in raw.gone.f) if(!D.cur[c]&&D.px[c]) D.goneSet=(D.goneSet||new Set()).add(c);
+  const D=S.build({shards:[...raw.shards,...(raw.gone?[{t:raw.gone.t,s:Object.fromEntries(Object.entries(raw.gone.s).map(([c,x])=>[c,Object.assign({h:x.c,l:x.c},x)]))}]:[])].map(f),uni:raw.uni,ix:{VNINDEX:ix2},xf:raw.xf}); D.cur={}; for(const s of raw.uni.stocks) D.cur[s.c]=s.f; if(raw.gone) for(const c in raw.gone.f) if(!D.cur[c]&&D.px[c]) D.goneSet=(D.goneSet||new Set()).add(c);
   D.floorCur=Object.assign({},raw.gone?raw.gone.f:{},D.cur); return D;
 }
 /* cắt dữ liệu tại từng ngày t rồi so với kết quả tính trên toàn bộ dữ liệu tại chính ngày t. Trả danh sách sai khác */
