@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phan: [chinh, "0", "1", "2", "3"]
+        phan: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["chinh","0","1","2","3"]' || '["chinh"]') }}   # chẩn đoán giả dược: chỉ khi chạy tay
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +51,9 @@ jobs:
       - name: Phản ứng giá theo sự kiện
         if: always() && matrix.phan == 'chinh' && hashFiles('docs/phuong-phap-m9.md') != ''
         run: VERIFY=1 node event-study.js
+      - name: Đối chiếu độc lập phép tính M9
+        if: always() && matrix.phan == 'chinh' && hashFiles('data/m9-raw.json') != ''
+        run: node tools/m9-check.js
       - uses: actions/upload-artifact@v4
         if: always() && matrix.phan == 'chinh'
         with:
