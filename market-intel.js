@@ -49,6 +49,10 @@ function breadth(D,XF,cur){
   return o;
 }
 
+/* vì sao mẫu số của độ rộng chỉ có chừng đó mã: từ mọi mã còn niêm yết, loại dần. low: có đủ lịch sử nhưng GTGD bình quân dưới 1 tỷ; halLiq: đang ngừng để chuyển sàn nhưng đủ thanh khoản */
+function eligible(D,i){ const o={listed:0,halted:0,halLiq:0,noRec:0,young:0,low:0,liq:0,short20:0,zero60:0}; for(const c in D.cur){ o.listed++; const P=D.px[c]; if(!P){ o.noRec++; continue; } const O=own(P), j=O.pos[i]; if(P.hal&&P.hal.has(i)){ o.halted++; let q=O.k.length-1; while(q>=0&&O.k[q]>i) q--; if(q>=0&&liqAt(O,q)) o.halLiq++; continue; } if(j<0){ o.noRec++; continue; }
+    if(j<20){ o.young++; continue; } if(!liqAt(O,j)){ o.low++; const a=Math.max(0,j-60); if((O.tr[j]-O.tr[a])/(j-a)<.5) o.zero60++; continue; } o.liq++; } return o; }
+
 /* ---------- M6: trạng thái thị trường ---------- */
 function regime(D,B){
   const ix=[], N=D.N; for(let i=0;i<N;i++) if(num(D.idx[i])) ix.push(i); const c=ix.map(i=>D.idx[i]), cc=[0]; c.forEach((x,j)=>cc.push(cc[j]+x)); const M=(j,n)=>j>=n-1?(cc[j+1]-cc[j+1-n])/n:null;
@@ -60,7 +64,7 @@ function regime(D,B){
     const vp=vol[j]!=null&&h.length>=RG.volMin?h.filter(x=>x<=vol[j]).length/h.length:null, lr=L60[i]>0?L20[i]/L60[i]:null; let raw=null;
     if(m200!=null&&b50!=null&&vp!=null) raw=vp>=RG.stressVol&&(c[j]<m50||b50<RG.stressB50)?"cang-thang":c[j]>m200&&m50>m200&&b50>=.5?"tang":c[j]<m200&&m50<m200&&b50<.5?"giam":"di-ngang";
     if(raw==null){ cand=null; cnt=0; cur=null; } else { if(raw===cand) cnt++; else { cand=raw; cnt=1; } if(cnt>=RG.hold) cur=raw; }
-    /* cảnh báo sớm: xét ngay trong phiên t, không chờ 3 phiên, không đổi nhãn xác nhận */
+    /* cảnh báo sớm: xét riêng từng phiên t bằng số CUỐI NGÀY (giá đóng cửa), không chờ 3 phiên, không đổi nhãn xác nhận. Không chạy trong giờ giao dịch: chỉ có sau lần cập nhật cuối ngày */
     const w=[], v60=j>=61?sd(j-60,j):null, v5=j>=65?sd(j-4,j+1):null, tr=B.all.up[i]+B.all.dn[i]+B.all.fl[i], ds=B.cov[i]>=COV_N&&tr?B.all.dn[i]/tr:null;
     if(R[j]!=null&&(R[j]<=EW.drop||(v60&&R[j]/v60<=EW.z))) w.push("roi-manh"); if(ds!=null&&ds>=EW.downShare&&R[j]<=EW.downIx) w.push("ban-dien-rong");
     if(v5&&v60&&v5/v60>=EW.volX) w.push("bien-dong-tang-vot"); if(B.liq.pl20[i]!=null&&B.liq.pl20[i]>=EW.low20) w.push("day-moi-lan-rong");
@@ -98,7 +102,10 @@ function sectorsAt(D,SH,i,trail=13){
 function load(raw,cut){
   const f=q=>!cut?q:{t:q.t.filter(d=>d<=cut),s:q.s}, ix=raw.ix.VNINDEX, ix2=!cut?ix:{t:ix.t.filter(d=>d<=cut),c:ix.c,o:ix.o};
   const D=S.build({shards:[...raw.shards,...(raw.gone?[{t:raw.gone.t,s:Object.fromEntries(Object.entries(raw.gone.s).map(([c,x])=>[c,Object.assign({h:x.c,l:x.c},x)]))}]:[])].map(f),uni:raw.uni,ix:{VNINDEX:ix2},xf:raw.xf}); D.cur={}; for(const s of raw.uni.stocks) D.cur[s.c]=s.f; if(raw.gone) for(const c in raw.gone.f) if(!D.cur[c]&&D.px[c]) D.goneSet=(D.goneSet||new Set()).add(c);
-  D.floorCur=Object.assign({},raw.gone?raw.gone.f:{},D.cur); return D;
+  D.floorCur=Object.assign({},raw.gone?raw.gone.f:{},D.cur);
+  /* mã không còn trong danh mục: lấy phân ngành từ sổ phân ngành (a/mi/sec.json, gone.js), trước đây để trống */
+  if(raw.sec) for(const c in D.px){ if(D.info[c]) continue; const L=raw.sec.c[c], s=L&&raw.sec.n[L[L.length-1][1]]; if(s){ D.info[c]={i:s}; (D.sectors[s]=D.sectors[s]||[]).push(c); } }
+  return D;
 }
 /* cắt dữ liệu tại từng ngày t rồi so với kết quả tính trên toàn bộ dữ liệu tại chính ngày t. Trả danh sách sai khác */
 function verify(raw,D,B,R,days,XF){
@@ -110,22 +117,23 @@ function verify(raw,D,B,R,days,XF){
     const s1=sectorsAt(D,SH,i,3), s2=sectorsAt(C,shares(C),i,3); s1.forEach((x,k)=>{ n++; if(!eq(x,s2[k])) bad.push([t,"M4 "+x.s,x,s2[k]]); }); }
   return {n,bad};
 }
-module.exports={RS_N,LIQ,RG,EW,RG_NAME,NOSEC,own,liqAt,extremes,breadth,regime,relStrength,shares,strength,sectorsAt,load,verify};
+module.exports={RS_N,LIQ,RG,EW,RG_NAME,NOSEC,own,liqAt,eligible,extremes,breadth,regime,relStrength,shares,strength,sectorsAt,load,verify};
 
 if(require.main===module){
   const fs=require("fs"), path=require("path"), DIR=process.env.DATA_DIR||path.join(__dirname,"data"), A=path.join(DIR,"a"), J=f=>JSON.parse(fs.readFileSync(f,"utf8").replace(/^\uFEFF/,"")), rd=p=>J(path.join(A,p)), has=p=>fs.existsSync(path.join(A,p)), t0=Date.now();
   const man=rd("manifest.json"), uni=J(path.join(DIR,"universe.json")), XF=X0.create({transfers:X0.T},has("floor.json")?rd("floor.json"):{h:X0.H});
-  const raw={shards:Object.keys(man.files).filter(f=>/^p\//.test(f)&&has(f)).map(rd),gone:has("gone.json")?rd("gone.json"):null,uni,ix:rd("ix.json"),xf:XF};
+  const raw={shards:Object.keys(man.files).filter(f=>/^p\//.test(f)&&has(f)).map(rd),gone:has("gone.json")?rd("gone.json"):null,sec:has("mi/sec.json")?rd("mi/sec.json"):null,uni,ix:rd("ix.json"),xf:XF};
   const D=load(raw), B=breadth(D,XF,D.floorCur), R=regime(D,B), i=D.N-1, d=D.dates[i], at=new Date(), vn=new Date(+at+7*36e5).toISOString(), SH=shares(D), sec=sectorsAt(D,SH,i), rs=relStrength(D,i,D.cur);
   const prelim=vn.slice(0,10)===d&&vn.slice(11,16)<"21:00", wr=(p,o)=>{ const f=path.join(A,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,JSON.stringify(o)); man.files[p]=fs.statSync(f).size; };
   const warnSec="Lịch sử ngành dùng phân ngành hiện tại, không phải phân ngành tại thời điểm đó.", ats=at.toISOString().slice(0,16).replace("T"," ")+"Z", g={}; for(const k of ["all","liq","hose","hoseCu"]) g[k]=Object.fromEntries([...BK,"p20","p50","p200","ph20","pl20","ph250","pl250"].map(f=>[f,B[k][f][i]]));
   const rsN={}; for(const c in rs){ const e=rs[c]; if(e.ix.some(x=>x!=null)) rsN[c]=[e.ix,e.sec,e.pr,e.liq?1:0]; }
-  wr("mi/now.json",{v:1,d,at:ats,prelim,cov:B.cov[i],gone:D.goneSet?D.goneSet.size:0,breadth:g,regime:R[i]||null,sectors:sec,rsN:RS_N,rs:rsN,rules:{RG,EW,LIQ,MINSEC},warn:warnSec});
+  wr("mi/now.json",{v:1,d,at:ats,prelim,cov:B.cov[i],gone:D.goneSet?D.goneSet.size:0,breadth:g,elig:eligible(D,i),alertBasis:"cuoi-ngay",regime:R[i]||null,sectors:sec,rsN:RS_N,rs:rsN,rules:{RG,EW,LIQ,MINSEC},warn:warnSec});
   const names=Object.keys(SH.o).sort(), pick=k=>Object.fromEntries(["up","dn","fl","p20","p50","p200","h20","l20","h250","l250","ad","rec"].map(f=>[f,Array.from(B[k][f])]));
   wr("mi/hist.json",{v:1,at:ats,t:D.dates,cov:B.cov,g:{all:pick("all"),liq:pick("liq"),hoseCu:pick("hoseCu")},rg:R.length?D.dates.map((_,k)=>R[k]?R[k].rg:null):[],w:Object.fromEntries(D.dates.map((q,k)=>[q,R[k]?R[k].w:[]]).filter(x=>x[1].length)),vp:D.dates.map((_,k)=>R[k]?R[k].vp:null),lr:D.dates.map((_,k)=>R[k]?R[k].lr:null),ix:D.idx.map(x=>r(x,2)),sec:names,sh:names.map(s=>D.dates.map((_,k)=>SH.tot[k]?r(SH.o[s][k]/SH.tot[k],4):null)),warn:warnSec,gone:D.goneSet?D.goneSet.size:0});
   const obs=has("mi/obs.json")?rd("mi/obs.json"):{v:1,note:"Số tính lần đầu cho từng ngày, không sửa lại khi nguồn bổ sung sau. prelim: tính trước 21:00 cùng ngày.",d:{}}; if(!obs.d[d]) obs.d[d]={at:ats,prelim,up:g.all.up,dn:g.all.dn,fl:g.all.fl,p20:g.liq.p20,p50:g.liq.p50,p200:g.liq.p200,rg:R[i]&&R[i].rg,raw:R[i]&&R[i].raw,w:R[i]?R[i].w:[],sh:Object.fromEntries(sec.map(x=>[x.s,x.sh]))}; wr("mi/obs.json",obs);
   if(process.env.VERIFY){ const T=[]; for(let k=300;k<D.N;k+=Math.floor((D.N-300)/(+process.env.VERIFY))) T.push(D.dates[k]); if(!T.includes(d)) T.push(d); const q=verify(raw,D,B,R,T,XF); console.log(`Cắt dữ liệu tại ${T.length} ngày (${T.join(", ")}): so ${q.n} giá trị, sai khác ${q.bad.length}`); for(const b of q.bad.slice(0,10)) console.log("  "+JSON.stringify(b)); if(q.bad.length) process.exitCode=1; }
   (man.status=man.status||{}).mi="ok: "+ats; fs.writeFileSync(path.join(A,"manifest.json"),JSON.stringify(man));
+  for(let k=Math.max(0,i-3);k<=i;k++) console.log("MAU-SO "+D.dates[k]+" "+JSON.stringify(eligible(D,k))+" đáy 20 phiên: "+B.liq.l20[k]+"/"+B.liq.nh20[k]+" mã đủ thanh khoản, "+B.all.l20[k]+"/"+B.all.nh20[k]+" mọi mã");
   const cnt={}; R.forEach(x=>{ if(x&&x.rg) cnt[x.rg]=(cnt[x.rg]||0)+1; }); const nw=R.filter(x=>x&&x.w.length).length;
   console.log(`Thị trường ${d}${prelim?" (sơ bộ)":""}: ${Object.keys(D.px).length} mã trong lịch sử (${D.goneSet?D.goneSet.size:0} đã rời danh mục), độ phủ ${B.cov[i]}; tăng ${g.all.up}, giảm ${g.all.dn}; trên MA20/50/200 ${g.liq.p20}/${g.liq.p50}/${g.liq.p200}; trạng thái ${R[i]&&R[i].rg} (thô ${R[i]&&R[i].raw}), cảnh báo sớm [${R[i]?R[i].w:""}]`);
   console.log(`Trạng thái theo phiên: ${JSON.stringify(cnt)}; ${nw} phiên có cảnh báo sớm; độ phủ thấp nhất ${Math.min(...B.cov.slice(6))}; RS ${Object.keys(rsN).length} mã; ${sec.length} nhóm ngành, tổng tỷ trọng ${r(sec.reduce((p,x)=>p+(x.sh||0),0),4)}; tệp ${["now","hist","obs"].map(k=>k+" "+Math.round(man.files["mi/"+k+".json"]/1024)+" KB").join(", ")}; ${Math.round((Date.now()-t0)/1000)} giây`);

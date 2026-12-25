@@ -11,6 +11,10 @@ jobs:
   thu:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        phan: [chinh, "0", "1", "2", "3"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,17 +24,23 @@ jobs:
         run: |
           B=https://vietstride.pages.dev/data; mkdir -p data/a
           curl -sf --compressed $B/universe.json -o data/universe.json; curl -sf --compressed $B/a/manifest.json -o data/a/manifest.json
-          jq -r '.files|keys[]' data/a/manifest.json | grep -E '^(p/|disc/|gone\.json|floor\.json|ix\.json|status\.json|status-eff\.json|mi/obs\.json)' | xargs -P 8 -I{} sh -c 'mkdir -p data/a/$(dirname {}); curl -sf --compressed --retry 3 '$B'/a/{} -o data/a/{}'
+          jq -r '.files|keys[]' data/a/manifest.json | grep -E '^(p/|disc/|gone\.json|floor\.json|ix\.json|status\.json|status-eff\.json|q\.json|fspub\.json|mi/obs\.json|mi/sec\.json)' | xargs -P 8 -I{} sh -c 'mkdir -p data/a/$(dirname {}); curl -sf --compressed --retry 3 '$B'/a/{} -o data/a/{}'
           du -sh data/a
       - name: Mã đã rời danh mục
         run: node gone.js
+      # Chẩn đoán phép đo bằng ngày ngẫu nhiên không có tin, 4 phần chạy song song
+      - name: Chẩn đoán M9
+        if: matrix.phan != 'chinh'
+        run: PART=${{ matrix.phan }} node tools/m9-diag.js
       - name: Sức mạnh tương đối, ngành, độ rộng, trạng thái
+        if: matrix.phan == 'chinh'
         run: VERIFY=12 node market-intel.js
+      # Chỉ chạy khi phương pháp đã được chốt bằng văn bản
       - name: Phản ứng giá theo sự kiện
-        if: always()
+        if: always() && matrix.phan == 'chinh' && hashFiles('docs/phuong-phap-m9.md') != ''
         run: VERIFY=1 node event-study.js
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.phan == 'chinh'
         with:
           name: thu-2d
           path: |
