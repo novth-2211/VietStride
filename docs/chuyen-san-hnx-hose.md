@@ -34,7 +34,11 @@ Danh sách 299 mã khớp hoàn toàn giữa ba nguồn: tệp PDF đính kèm t
 
 Lý do nới riêng kiểm tra thứ ba: lúc đóng cửa 22/12, HNX chỉ đạt 86% dù dữ liệu đủ. Nhận định trước đây rằng ngưỡng 85% không thể chặn nhầm nhóm này là chưa chắc chắn.
 
-**Trạng thái từng mã.** Mỗi mã trong một phiên thuộc một loại: có khớp lệnh, không ai mua bán, tạm ngừng, đình chỉ, hoặc thiếu dữ liệu. `trade-status.js` đọc trạng thái cảnh báo, kiểm soát, hạn chế, đình chỉ từ tiêu đề văn bản của Sở kể từ 01/2024. Ngày ghi là ngày công bố, có thể sớm hơn ngày hiệu lực. Đối chiếu ngày 23/12: 22 mã đang bị đình chỉ đều không có khớp lệnh trong 20 phiên. Trạng thái này không đổi khi mã chuyển sàn.
+**Trạng thái từng mã.** Mỗi mã trong một phiên thuộc một loại: có khớp lệnh, không ai mua bán, tạm ngừng, đình chỉ, hoặc thiếu dữ liệu. `trade-status.js` đọc trạng thái cảnh báo, kiểm soát, hạn chế, đình chỉ từ tiêu đề văn bản của Sở kể từ 01/2024. Đối chiếu ngày 23/12: 22 mã đang bị đình chỉ đều không có khớp lệnh trong 20 phiên. Trạng thái này không đổi khi mã chuyển sàn.
+
+**Ngày công bố và ngày hiệu lực.** Hai ngày được lưu riêng. Ngày hiệu lực chỉ lấy khi nội dung công bố của Sở ghi "kể từ ngày …": có ở 258 trên 437 văn bản HOSE kể từ 01/2024. HNX và UPCoM chỉ đăng bản chụp PDF nên trang ghi "chưa rõ ngày hiệu lực" và tạm áp dụng từ ngày công bố. Văn bản đã công bố nhưng chưa tới ngày hiệu lực thì trạng thái cũ vẫn áp dụng, trang ghi trước trạng thái sắp đổi.
+
+**Khi danh mục thiếu mã.** Cổng dữ liệu ghi danh sách mã thiếu vào `data/a/cov.json`. Trang và bản tin nêu tên mã thiếu. Chỉ tiêu đếm theo số mã (độ rộng) cần độ phủ từ 85%; chỉ tiêu theo thanh khoản hoặc vốn hóa cần từ 95%. Dưới ngưỡng thì ghi "Không tính", không hiện số. Tín hiệu luân chuyển ngành cũng bỏ qua ngành mất trên 5% thanh khoản do thiếu bản ghi.
 
 **Mã vắng khỏi nguồn.** Hệ thống giữ mã, ghi ngày bắt đầu vắng và cảnh báo. Mã chỉ bị bỏ khi nguồn ghi rõ đã hủy niêm yết. Riêng 299 mã vẫn được giữ trong thời gian chuyển giao, vì hủy niêm yết ở HNX lúc này là thủ tục.
 
@@ -54,7 +58,7 @@ Lý do nới riêng kiểm tra thứ ba: lúc đóng cửa 22/12, HNX chỉ đ�
 
 - Không tìm thấy văn bản gốc của HNX về việc dừng các chỉ số. Thông tin này lấy từ báo chí.
 - Bộ quy tắc HOSE-Index 4.0 quy định điều chỉnh hệ số chia khi vốn hóa rổ đổi không do giá, nhưng không nhắc tên VN-Index. Vì vậy chưa có văn bản xác nhận riêng cách điều chỉnh VN-Index cho 299 mã. Trang dùng điểm VN-Index do nguồn công bố, không tự tính.
-- Cách VNDirect trả dữ liệu trong ngày 24, 25 và 28/12 chỉ biết khi đến ngày đó. Phần mô phỏng dùng dữ liệu giả lập.
+- Ngày 24/12 VNDirect trả đủ bản ghi của 299 mã, khối lượng 0, đúng với ngày tạm ngừng (kiểm tra buổi sáng, 0 sai lệch). Cách trả dữ liệu ngày 25 và 28/12 chỉ biết khi đến ngày đó.
 - Lịch 28/12 được VNX ghi là dự kiến.
 
 ## Đối chiếu dữ liệu thật
