@@ -82,15 +82,15 @@ function relStrength(D,i,cur){
 /* ---------- M4: ngành, cuối ngày ---------- */
 const NOSEC="Chưa phân ngành";
 function shares(D){ const o={}, tot=new Float64Array(D.N); for(const c in D.px){ const s=(D.info[c]||{}).i||NOSEC, q=o[s]=o[s]||new Float64Array(D.N), P=D.px[c]; for(let i=0;i<D.N;i++) if(num(P.val[i])){ q[i]+=P.val[i]; tot[i]+=P.val[i]; } } return {o,tot}; }
-function strength(D,s,i,n){ const L=[]; for(const c of D.sectors[s]||[]){ const O=own(D.px[c]), j=O.pos[i]; if(j<n||!liqAt(O,j)) continue; const a=O.k[j-n]; if(num(D.idx[a])&&num(D.idx[i])) L.push(O.c[j]/O.c[j-n]-D.idx[i]/D.idx[a]); } return L.length>=MINSEC?{v:med(L),n:L.length}:null; }
+function strength(D,s,i,n){ const L=[]; for(const c of D.sectors[s]||[]){ const O=own(D.px[c]), j=O.pos[i]; if(j<n||!liqAt(O,j)) continue; const a=O.k[j-n]; if(num(D.idx[a])&&num(D.idx[i])) L.push(O.c[j]/O.c[j-n]-D.idx[i]/D.idx[a]); } return {v:L.length>=MINSEC?med(L):null,n:L.length}; }
 function sectorsAt(D,SH,i,trail=13){
   const out=[], sum=(q,a,b)=>{ let t=0; for(let k=Math.max(0,a);k<b;k++) t+=q[k]; return t; }, T5=sum(SH.tot,i-4,i+1), T60=sum(SH.tot,i-64,i-4);
   for(const s of Object.keys(SH.o).sort()){ const q=SH.o[s], e={s,sh:SH.tot[i]?r(q[i]/SH.tot[i],5):null,s5:T5?r(sum(q,i-4,i+1)/T5,5):null,s60:i>=64&&T60?r(sum(q,i-64,i-4)/T60,5):null}; e.chg=e.s60?r(e.s5/e.s60,3):null;
     let lack=0, base=0; for(const c of D.sectors[s]||[]){ const P=D.px[c]; const O=own(P); let a=0; for(let k=Math.max(0,i-60);k<i;k++) a+=P.val[k]||0; base+=a; if(!num(P.c[i])&&num(P.c[i-1])&&!(P.hal&&P.hal.has(i))) lack+=a; }
     if(s!==NOSEC&&base&&lack/base>1-COV_W){ e.lack=r(lack/base,3); e.sh=e.s5=e.chg=null; out.push(e); continue; }                 // thiếu dữ liệu mã lớn: không tính ngành này
-    if(s!==NOSEC){ const a=strength(D,s,i,60), b=i>=5?strength(D,s,i-5,60):null, w5=strength(D,s,i,5); e.n=a?a.n:0; e.r5=w5?r(w5.v):null; if(a&&b){ e.x=r(a.v); e.y=r(a.v-b.v); e.q=e.x>=0?(e.y>=0?"dan-dat":"suy-yeu"):(e.y>=0?"cai-thien":"tut-lai"); }
+    if(s!==NOSEC){ const a=strength(D,s,i,60), b=i>=5?strength(D,s,i-5,60):null, w5=strength(D,s,i,5); e.n=a.n; e.r5=r(w5.v); if(a.v!=null&&b&&b.v!=null){ e.x=r(a.v); e.y=r(a.v-b.v); e.q=e.x>=0?(e.y>=0?"dan-dat":"suy-yeu"):(e.y>=0?"cai-thien":"tut-lai"); }
       const rot=i>65?S.rotAt(D,s,i):null; if(rot) e.rot=rot.dir;                                                                       // tín hiệu luân chuyển sẵn có, không tạo tín hiệu thứ hai
-      if(trail) e.tr=Array.from({length:trail},(_,k)=>i-5*(trail-1-k)).map(d=>{ const u=d>=5?strength(D,s,d,60):null, z=d>=5?strength(D,s,d-5,60):null; return u&&z?[r(u.v),r(u.v-z.v)]:null; }); }
+      if(trail) e.tr=Array.from({length:trail},(_,k)=>i-5*(trail-1-k)).map(d=>{ const u=d>=5?strength(D,s,d,60):null, z=d>=5?strength(D,s,d-5,60):null; return u&&z&&u.v!=null&&z.v!=null?[r(u.v),r(u.v-z.v)]:null; }); }
     out.push(e); }
   return out;
 }

@@ -169,7 +169,7 @@ jobs:
       - name: Thị trường và phản ứng giá (2D)
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
         continue-on-error: true
-        run: node gone.js; node market-intel.js; node event-study.js
+        run: node gone.js || true; node market-intel.js || true; node event-study.js
       # Cổng chất lượng: lỗi nặng thì dừng ở đây, không xuất bản. data = lần tải dữ liệu mới (có cổng cuối ngày), copy = chỉ đổi giao diện.
       - name: Kiểm tra chất lượng dữ liệu
         if: steps.mode.outputs.mode != 'skip'
