@@ -1,24 +1,45 @@
-# Báo cáo nghiệm thu Giai đoạn 2D, bước 2 và 3
+# Báo cáo nghiệm thu Giai đoạn 2D, bước 2 và 3 (bản 2)
 
-Ngày lập: 25/12/2026. Phạm vi: M2 (sức mạnh tương đối), M4 phần cuối ngày (luân chuyển ngành), M5 (độ rộng), M6 (trạng thái thị trường), M9 cửa sổ phiên (phản ứng giá sau sự kiện). Số liệu tính đến phiên 24/12/2026.
+Ngày lập: 25/12/2026, sửa tối cùng ngày sau nghiệm thu có điều kiện. Phạm vi: M2 (sức mạnh tương đối), M4 phần cuối ngày (luân chuyển ngành), M5 (độ rộng), M6 (trạng thái thị trường), M9 cửa sổ phiên (phản ứng giá sau sự kiện). Số liệu tính đến phiên 25/12/2026, bản sơ bộ lúc 15:30.
 
-## 1. Kết quả so với yêu cầu
+## 1. Điểm chính của bản 2
 
-| Yêu cầu | Kết quả | Đánh giá |
+1. **Kết luận về mô phỏng ở bản 1 là sai cách.** Bản 1 lấy số sau chi phí trừ nhóm so sánh trước chi phí, nên loại tin nào cũng có vẻ kém. Khi nhóm so sánh chịu cùng chi phí, tin cổ tức **vượt** nhóm tương đồng +0,28% sau 5 phiên và +0,88% sau 20 phiên.
+2. **Vượt trội không có nghĩa là có lãi.** Lệnh theo tin cổ tức vẫn **lỗ** ở mức trung vị: −0,79% sau 5 phiên, −0,92% sau 20 phiên, đã trừ chi phí. Mua và giữ VN-Index cùng thời gian, sau chi phí, là −0,43% và +0,30%.
+3. **Số kết quả "có ý nghĩa" giảm từ 35/94 xuống 8/91 phép so.** Chỉ còn hai loại tin khác biệt rõ: rủi ro nặng và cổ tức.
+4. **Độ lệch +0,78% ở 60 phiên phần lớn là may rủi của một hạt giống**, cộng một phần lệch thật khoảng +0,3% do cách tính theo cụm. Cách mới giảm độ lệch, nhưng cửa sổ 60 phiên **vẫn chưa đạt** ngưỡng ở chuẩn chính (−0,18%, ngưỡng 0,15%).
+5. **Điểm và thứ hạng của cả 1.515 mã không đổi**, kiểm tra trên đầu ra thật.
+
+## 2. Trước và sau khi sửa
+
+| Nội dung | Bản 1 (m9-1) | Bản 2 (m9-2) |
 |---|---|---|
-| Cắt dữ liệu tại ngày t, so với kết quả tính trên toàn bộ dữ liệu | M2, M4, M5, M6: 14 ngày, 23.358 giá trị, **0 sai khác**. M9: 3 ngày, 398.621 kết quả, **0 sai khác** | Đạt |
-| Không vào lệnh mô phỏng trước khi nhận tin | 0 trường hợp | Đạt |
-| Tính lại độc lập | 30 mẫu tính lại bằng công cụ khác: 0 lệch. 5 mẫu (HAG, VGI, PTB, DGW, DMX) so giá với API của VNDirect: khớp. Làm trên lần chạy 51744101107, trước khi đổi giá trị cụm sang trung vị; thay đổi đó không chạm tới kết quả từng tin | Đạt |
-| Thử giả dược (ngày ngẫu nhiên, không có tin) | Trên trang thật, sai lệch so với cổ phiếu thông thường là 0,00% / −0,02% / +0,12% / +0,78% ở 1 / 5 / 20 / 60 phiên. Khoảng tin cậy ở 60 phiên là [+0,02%; +1,39%], **không chứa 0** | Đạt ở 1, 5, 20 phiên. **Chưa đạt ở 60 phiên** |
-| Thống kê chỉ hiện từ 30 cụm độc lập | Đúng trên trang và trong tệp số liệu | Đạt |
-| Tách phản ứng thị trường và giao dịch mô phỏng | Hai bảng riêng, có giải thích riêng | Đạt |
-| Cảnh báo căng thẳng sớm độc lập với quy tắc 3 phiên | Có, không đổi nhãn đã xác nhận | Đạt |
-| Đánh dấu mã đình chỉ chưa rõ ngày hiệu lực | Có, theo từng loại tin | Đạt |
-| Xử lý thiên lệch sống sót | Nạp thêm 257 mã đã rời danh mục (158.514 dòng giá) | Đạt một phần, xem mục 6 |
-| Không đổi công thức, trọng số, xếp hạng | `app.js`, `model.js`, `signals.js`, `scorebt.js`, `backtest.js`, `run-signals.js` không có thay đổi nào | Đạt |
-| Chi phí | 0 đồng | Đạt |
+| So sánh hiệu suất | Sau chi phí so với trước chi phí | Cùng loại với cùng loại; báo riêng tuyệt đối và vượt trội, trước và sau chi phí |
+| Đối chứng của mô phỏng | Trung vị thị trường, không theo quy tắc giao dịch | Mô phỏng cùng giờ nhận tin, quy tắc vào lệnh, thời gian giữ, thanh khoản, phí, thuế, trượt giá |
+| Chuẩn chính | Cổ phiếu thông thường | Nhóm tương đồng: cùng ngành, gần về vốn hóa, thanh khoản, biến động trước tin. Vẫn giữ ba chuẩn còn lại |
+| Chuẩn thụ động | Không tách riêng | Mua và giữ VN-Index, trước và sau chi phí |
+| Giá trị nêu ra | Trung vị các trung vị cụm | Trung vị các sự kiện; cụm và khối thời gian chỉ dùng tính sai số |
+| Kiểm định ngày ngẫu nhiên | 1 hạt giống | 20 hạt giống mỗi lần xuất bản, ngưỡng đạt đặt trước |
+| Mã rời sàn trong cửa sổ | Bỏ qua | Tính tới giá cuối cùng, đếm riêng |
+| Độ nhạy theo độ trễ | Không có | 5 phương án |
+| Phiên bản phương pháp | Không có | [m9-2](phuong-phap-m9.md), chốt trước khi xem kết quả |
 
-## 2. Công thức thực tế
+| Loại tin, chỉ tiêu | Bản 1 | Bản 2, chuẩn chính | Bản 2, so cổ phiếu thông thường |
+|---|---|---|---|
+| Rủi ro nặng, phản ứng 5 phiên | −1,55%, rõ | −1,45%, **rõ** | −1,66% |
+| Rủi ro nặng, phản ứng 20 phiên | −1,98%, rõ | −1,89%, không còn ý nghĩa sau hiệu chỉnh | −2,61% |
+| Rủi ro nặng, mô phỏng 5 phiên, vượt trội sau chi phí | −1,92% | −0,48%, không rõ | −0,94% |
+| Cổ tức, phản ứng 5 phiên | +0,71%, rõ | +0,51%, **rõ** | +0,67% |
+| Cổ tức, phản ứng 20 phiên | +1,11%, rõ | +1,09%, **rõ** | +1,17% |
+| Cổ tức, mô phỏng 5 phiên, vượt trội sau chi phí | −0,49% | **+0,28%** | +0,46% |
+| Cổ tức, mô phỏng 20 phiên, vượt trội sau chi phí | +0,24% | **+0,88%** | +0,94% |
+| Báo cáo tài chính, phản ứng 5 phiên | −0,27%, rõ | −0,17%, không rõ | −0,24% |
+| Giải trình lợi nhuận, phản ứng 1 phiên | +0,15%, rõ | +0,08%, không rõ | +0,14% |
+| Gỡ cảnh báo, phản ứng 5 phiên | +1,68% (32 cụm) | Chưa đủ dữ liệu (26 cụm có đối chứng) | +1,49% |
+
+Kết quả đầy đủ của bản 1 giữ ở `docs/m9/react-m9-1.json`.
+
+## 3. Công thức thực tế
 
 Nguồn: `market-intel.js` và `event-study.js`. Mọi cửa sổ đếm theo phiên của từng mã, bỏ ngày tạm ngừng để chuyển sàn. "Đủ thanh khoản" nghĩa là giá trị giao dịch bình quân 60 phiên trước đó từ 1 tỷ đồng, với ít nhất 20 phiên.
 
@@ -53,81 +74,156 @@ Xét theo thứ tự, nhãn chỉ đổi khi điều kiện giữ 3 phiên liề
 | Giảm | VN-Index dưới MA200, MA50 dưới MA200, dưới 50% mã trên MA50 |
 | Đi ngang | Còn lại |
 
-Cảnh báo sớm, xét ngay trong phiên, chỉ cần một điều kiện: VN-Index giảm từ 3% hoặc từ 3 độ lệch chuẩn; từ 80% mã giảm khi VN-Index giảm từ 1,5%; biến động 5 phiên từ 2,5 lần 60 phiên; từ 40% mã xuống đáy 20 phiên. Các ngưỡng đặt trước khi xem kết quả lịch sử, không dò tìm.
+Cảnh báo sớm, xét riêng từng phiên bằng **số cuối ngày**, chỉ cần một điều kiện: VN-Index giảm từ 3% hoặc từ 3 độ lệch chuẩn; từ 80% mã giảm khi VN-Index giảm từ 1,5%; biến động 5 phiên từ 2,5 lần 60 phiên; từ 40% mã xuống đáy 20 phiên. Các ngưỡng đặt trước khi xem kết quả lịch sử, không dò tìm.
 
 ### M9. Phản ứng giá sau sự kiện
 
-- **Phản ứng thị trường** = giá đóng cửa phiên thứ h / giá đóng cửa ngay trước tin − 1, trừ chuẩn so sánh cùng thời gian. Đây không phải lợi nhuận có thể đạt được.
-- **Giao dịch mô phỏng:** nhận tin 35 phút sau giờ công bố (giả định), mua ở giá mở cửa phiên kế tiếp, bán ở giá đóng cửa phiên thứ h. Phí 0,15% mỗi chiều, thuế bán 0,1%, trượt giá 0,1% / 0,2% / 0,5% mỗi chiều theo thanh khoản. Lệnh 100 triệu đồng, không quá 5% thanh khoản một phiên.
-- **Không giao dịch được**, đếm riêng: thanh khoản quá thấp, không có giao dịch, mở cửa ở giá trần, kẹt giá sàn quá 10 phiên. Không có kết quả 1 phiên vì cổ phiếu chỉ bán được từ T+2.
-- **Cụm độc lập:** gộp các tin cùng loại nếu cùng phiên và cùng ngành, hoặc cùng mã với cửa sổ chồng nhau, hoặc cùng một đợt chuyển sàn. Giá trị của cụm là trung vị.
-- **Khoảng tin cậy 95%:** lấy mẫu lại theo cụm và theo khối thời gian, dùng khoảng rộng hơn. Nhiều phép so cùng lúc được hiệu chỉnh Benjamini–Hochberg 10%.
-- Không dùng chữ VWAP cho bất kỳ giá nào.
+Xem [tài liệu phương pháp m9-2](phuong-phap-m9.md). Tóm tắt phần mô phỏng:
 
-**Thêm một chuẩn so sánh ngoài kế hoạch.** Lần chạy đầu, mọi loại tin đều có vẻ kém VN-Index khoảng 5% sau 60 phiên. Ngày ngẫu nhiên không có tin cũng cho −4,95%, vì VN-Index bị vài mã rất lớn kéo. Vì vậy kết luận thống kê chỉ dựa trên "cổ phiếu thông thường": trung vị mọi mã đủ thanh khoản, trừ mã có cùng sự kiện.
+- Mua: giá mở cửa của phiên đầu tiên sau khi nhận tin. Bán: giá đóng cửa phiên thứ h.
+- Trước chi phí: `giá bán / giá mua − 1`. Sau chi phí: `giá bán × (1 − trượt giá − 0,15% − 0,1%) / (giá mua × (1 + trượt giá + 0,15%)) − 1`. Trượt giá 0,1% / 0,2% / 0,5% theo thanh khoản của **từng** mã, kể cả mã đối chứng.
+- Vượt trội = kết quả của mã có tin − trung vị kết quả của 5 (hoặc 3) mã đối chứng, cùng loại trước hoặc sau chi phí.
+- Lệnh 100 triệu đồng, không quá 5% thanh khoản một phiên. Mở cửa giá trần, không khớp, kẹt giá sàn quá 10 phiên: không giao dịch được, đếm riêng, áp dụng cho cả đối chứng.
 
-## 3. Kết quả chính
+## 4. Kiểm tra sai lệch thống kê
 
-**Thị trường phiên 24/12:** trạng thái Giảm (63 phiên). 109 mã tăng, 439 mã giảm (bản chạy thử lúc 14:08 là 108 và 435; nguồn đã bổ sung vài mã trước lần xuất bản). Khoảng 15% mã trên MA20 và MA50, 16% trên MA200. Có cảnh báo sớm "nhiều mã xuống đáy 20 phiên" (120/235 mã).
+### 4.1 Nguyên nhân độ lệch 60 phiên
 
-**Phản ứng giá**, 184.272 công bố từ 01/2024 gộp thành 42.769 sự kiện, so với cổ phiếu thông thường:
+| Phép thử, 60 phiên, so cổ phiếu thông thường | Kết quả |
+|---|---|
+| Bản 1, hạt giống 7 (con số từng công bố), dữ liệu hiện tại | +0,62%, khoảng tin cậy [−0,44%; +1,49%] |
+| Đúng mã bản 1, 20 hạt giống khác | Bình quân +0,24%, từ −0,40% đến +0,95% |
+| Không lấy mẫu, 82.455 cặp mã và phiên | Trung vị 0,000%; bình quân +2,13% vì lợi nhuận lệch phải |
+| Cách lấy mẫu mới, vẫn trung vị theo cụm, 40 hạt giống | +0,196% |
+| Cách lấy mẫu mới, trung vị theo sự kiện, 40 hạt giống | **−0,021%** |
 
-| Loại tin | 1 phiên | 5 phiên | 20 phiên | 60 phiên | Mô phỏng 5 phiên, sau chi phí |
+Kết luận: chuẩn so sánh không tự lệch. Phần lệch thật đến từ trung vị theo cụm: cụm có số tin chẵn lấy trung bình hai giá trị giữa nên bị đẩy lên khi lợi nhuận lệch phải, và cụm nhỏ được tính nặng bằng cụm lớn. Phần còn lại của +0,78% là may rủi. Không trừ độ lệch vào kết quả.
+
+### 4.2 Kiểm định hiện hành, 20 hạt giống × 4.000 ngày ngẫu nhiên
+
+| Cửa sổ | Nhóm tương đồng (chính) | Cổ phiếu thông thường | Ngành | VN-Index | Kết quả |
 |---|---|---|---|---|---|
-| Rủi ro nặng | **−0,47%** | **−1,55%** | **−1,98%** | −4,54% (mẫu mỏng) | −1,92% |
-| Cổ tức, cổ phiếu thưởng | **+0,22%** | **+0,71%** | **+1,11%** | +1,63% (mẫu mỏng) | −0,48% |
-| Công bố báo cáo tài chính | 0,00% | **−0,27%** | **−0,44%** | −0,17% | −1,31% |
-| Giải trình biến động lợi nhuận | **+0,15%** | +0,04% | +0,09% | −0,32% | −1,29% |
+| 1 phiên | 0,00% | 0,00% | 0,00% | −0,21% | Đạt |
+| 5 phiên | −0,02% | 0,00% | +0,01% | −0,62% | Đạt |
+| 20 phiên | −0,05% | −0,04% | −0,02% | −2,05% | Đạt |
+| 60 phiên | **−0,18%** | −0,01% | −0,05% | −5,56% | **Chưa đạt** |
 
-Chữ đậm là khác biệt rõ sau hiệu chỉnh. Các loại tin còn lại chưa phân biệt được với cổ phiếu thông thường, trừ "Gỡ cảnh báo, kiểm soát, hạn chế" ở 5 phiên (+1,68%, chỉ 32 cụm, mẫu còn mỏng).
+Ngưỡng đặt trước là 0,15%, và không nới sau khi thấy kết quả. Độ lệch −0,18% của nhóm tương đồng ở 60 phiên **chưa có lời giải đầy đủ**: khi lấy 62.924 cặp cùng lúc chỉ còn −0,027%. Trang ghi rõ cửa sổ này chỉ để theo dõi. Không phần chấm điểm hay tín hiệu nào đọc tệp này, có kiểm thử giữ điều đó.
 
-**Không loại tin nào cho kết quả mô phỏng 5 phiên cao hơn cổ phiếu thông thường sau chi phí.** Cột mô phỏng đã trừ chi phí một vòng mua bán, từ 0,6% đến 1,4% tùy thanh khoản, còn chuẩn so sánh thì không. Vì vậy phần lớn mức âm có thể chỉ là chi phí, và mức +0,71% của tin cổ tức không đủ bù.
+### 4.3 Độ phủ theo loại tin
 
-## 4. Kiểm thử và bằng chứng GitHub Actions
+| Loại tin | Sự kiện | Mã thanh khoản thấp, loại | Tin đo được, 5 phiên | Cụm độc lập, 5 / 20 phiên | Khối thời gian, 5 / 20 / 60 | Có đối chứng | Không giao dịch được* | Rời sàn trong 60 phiên |
+|---|---|---|---|---|---|---|---|---|
+| Rủi ro nặng | 2.160 | 83% | 359 | 285 / 231 | 111 / 37 / 13 | 84% | 35% | 0 |
+| Gỡ cảnh báo, kiểm soát, hạn chế | 212 | 84% | 33 | 26 / 25 | 17 / 13 / 9 | 82% | 64% | 0 |
+| Xử phạt, vi phạm | 247 | 70% | 75 | 60 / 55 | 37 / 17 / 10 | 85% | 23% | 0 |
+| Giải trình biến động lợi nhuận | 2.300 | 46% | 1.243 | 724 / 629 | 92 / 35 / 13 | 85% | 22% | 0 |
+| Công bố báo cáo tài chính | 15.067 | 80% | 2.959 | 1.517 / 1.162 | 134 / 35 / 12 | 80% | 37% | 3 |
+| Kế hoạch kinh doanh | 158 | 55% | 71 | 57 / 57 | 48 / 27 / 11 | 80% | 14% | 0 |
+| Mua bán, sáp nhập, thoái vốn | 304 | 43% | 172 | 143 / 130 | 85 / 37 / 13 | 87% | 29% | 8 |
+| Phát hành thêm | 2.141 | 32% | 1.461 | 1.118 / 626 | 148 / 37 / 13 | 86% | 12% | 0 |
+| Cổ tức, cổ phiếu thưởng | 4.802 | 67% | 1.573 | 1.217 / 673 | 147 / 37 / 13 | 86% | 23% | 1 |
+| Cổ đông lớn, nội bộ mua | 2.247 | 76% | 530 | 416 / 299 | 141 / 37 / 13 | 80% | 31% | 1 |
+| Cổ đông lớn, nội bộ bán | 2.525 | 71% | 737 | 538 / 390 | 142 / 37 / 13 | 77% | 35% | 0 |
+| Thay đổi lãnh đạo chủ chốt | 400 | 67% | 133 | 112 / 108 | 80 / 35 / 11 | 85% | 18% | 0 |
+| Thay đổi nhân sự khác | 9.720 | 69% | 2.990 | 1.978 / 1.363 | 148 / 37 / 13 | 82% | 28% | 0 |
+| Hợp đồng, trúng thầu | 510 | 58% | 212 | 185 / 158 | 107 / 37 / 13 | 88% | 13% | 0 |
+
+*Tỷ lệ trong số tin của mã đã đủ thanh khoản, mô phỏng 5 phiên. Nguyên nhân gần như hoàn toàn là thanh khoản không đủ cho lệnh 100 triệu đồng.
+
+**Hệ quả quan trọng:** 83% tin rủi ro nặng rơi vào mã thanh khoản thấp và không được đo. Mức −1,45% chỉ nói về nhóm mã còn giao dịch được, nhiều khả năng nhẹ hơn thực tế chung.
+
+### 4.4 Độ nhạy theo độ trễ, tin cổ tức
+
+| Giả định | 5 phiên, tuyệt đối / vượt trội sau chi phí | 20 phiên | Lệnh đổi thời điểm mua |
+|---|---|---|---|
+| Nhận tin ngay | −0,80% / +0,29% | −0,82% / +0,85% | 1% |
+| **Trễ 35 phút (giả định gốc)** | **−0,79% / +0,28%** | **−0,92% / +0,88%** | – |
+| Trễ 120 phút | −0,79% / +0,28% | −0,92% / +0,88% | 0% |
+| Mua giá đóng cửa cùng phiên | −0,68% / +0,33% | −0,63% / +0,93% | 23% |
+| Trễ thêm 1 phiên | −0,83% / +0,41% | −0,97% / +0,64% | 100% |
+| Trễ thêm 3 phiên | −1,07% / +0,17% | −0,93% / +0,35% | 100% |
+
+Kho chỉ có giá ngày nên không phân biệt được 0, 35 và 120 phút. Không dùng bảng này để nói VietStride nhanh hơn thì lãi hơn. Các loại tin khác có trên trang.
+
+## 5. Các vấn đề còn tồn tại đã kiểm tra
+
+**Điểm và thứ hạng từng mã.** Chạy trang bản trước 2D (1255c77) và bản hiện tại trên **cùng** bộ dữ liệu 25/12, cùng giờ mô phỏng, rồi so đầu ra trong trình duyệt: 1.515 mã, 1.514 mã có điểm (AMY không có điểm ở cả hai bản). Số mã khác điểm: **0**. Khác thứ hạng: **0**. Khác bất kỳ thành phần nào trong 10 thành phần điểm: **0**. Khác số phương pháp đạt: **0**. Trạng thái thị trường và xếp hạng ngành dùng trong điểm cũng giống hệt.
+
+**Câu nhận xét MA50.** Đã sửa: dưới 85% độ phủ thì ghi "Không tính", nêu mã thiếu, và không đưa tỷ lệ này vào nhận định chung. Trước đây thiếu số MA200 bị ghi thành 0%, cũng đã sửa. Điểm cổ phiếu không dùng câu này.
+
+**Mẫu số 235 mã của cảnh báo ngày 24/12.**
+
+| Bước loại | Số mã |
+|---|---|
+| Mã niêm yết | 1.515 |
+| Đang ngừng để chuyển sàn | −299 (43 mã trong đó bình thường đủ thanh khoản) |
+| Giao dịch bình quân dưới 1 tỷ đồng mỗi phiên | −981 (514 mã trong đó khớp lệnh dưới một nửa số phiên) |
+| Còn lại | **235** |
+
+- Ngày 23/12, trước khi ngừng, mẫu số là 277 và số mã xuống đáy là 79 (29%), chưa tới ngưỡng 40%. Ngày 24/12 là 120/235 (51%).
+- Nếu cả 43 mã đang ngừng đều **không** xuống đáy, tỷ lệ vẫn là 120/278 = 43%, vẫn vượt ngưỡng. Cảnh báo không phải do mẫu số nhỏ đi.
+- Tính trên mọi mã có giao dịch thì là 210/1.216 (17%). Cảnh báo nói về nhóm mã thanh khoản cao, không phải số đông.
+- Trang nay ghi rõ cách ra mẫu số này.
+
+**Cảnh báo căng thẳng có chạy trong phiên không? Không.** Nó chỉ được tính khi chạy dữ liệu cuối ngày, lần đầu lúc 15:30, bằng giá đóng cửa. Bản 1 viết "xét ngay trong phiên", dễ hiểu nhầm. Đã sửa chữ trên trang, trong mã và ở mục 3. Cảnh báo trong giờ giao dịch cần M1, chưa triển khai.
+
+**Thiên lệch sống sót.** Đối chiếu với danh sách hủy niêm yết của nguồn từ 09/11/2021: 262 mã, gồm 256 mã trong `gone.json`, 3 mã trong kho chính, 3 mã (BGM, KSS, NNB) không có giá để nạp. Việc này được kiểm tra lại mỗi ngày. Hạn chế "có thể sót mã giao dịch ngắn" của bản 1 coi như đã xử lý.
+
+**Phân ngành lịch sử: mới xử lý được một phần.** Mã đã rời sàn nay có phân ngành, và từ 25/12 có sổ `a/mi/sec.json` ghi mỗi lần đổi ngành theo ngày. Trước ngày đó không có nguồn lịch sử, nên vẫn dùng phân ngành ghi nhận lần đầu.
+
+**Đối chiếu lại phép tính sau khi đổi cách tính trung vị.** `tools/m9-check.js` đọc thẳng kho giá, không dùng hàm nào của module: 60 sự kiện, 98 nhóm thống kê, 530 phép so, **0 sai lệch** (giá, lợi nhuận, trung vị, số cụm, số khối, cờ hiệu chỉnh). Khoảng tin cậy tính bằng bộ sinh số khác lệch nhiều nhất 12% bề rộng. Phần chọn mã đối chứng gần nhất chỉ được kiểm bằng kiểm thử đơn vị, chưa tính lại độc lập.
+
+## 6. Kiểm thử và bằng chứng GitHub Actions
 
 | Lần chạy | Nội dung | Kết quả |
 |---|---|---|
-| [51745276372](https://github.com/novth-2211/VietStride/actions/runs/51745276372) | Toàn bộ kiểm thử trên đúng bản đã đưa lên `main` (46eea43) | Đạt |
-| [51745276260](https://github.com/novth-2211/VietStride/actions/runs/51745276260) | Chạy thử trên dữ liệu thật, bản 46eea43 | Đạt |
-| [51744755793](https://github.com/novth-2211/VietStride/actions/runs/51744755793) | Toàn bộ kiểm thử, bản 3c38ce0 | 167/167 |
-| [51744755752](https://github.com/novth-2211/VietStride/actions/runs/51744755752) | Chạy thật: cắt dữ liệu, giả dược, giờ vào lệnh. Kết quả cắt dữ liệu và giờ vào lệnh ở mục 1 lấy từ đây | Đạt |
-| [51745538504](https://github.com/novth-2211/VietStride/actions/runs/51745538504) | Xuất bản đầy đủ lên trang | Đạt; bước 2D chạy 57 giây, cổng chất lượng đạt |
+| [51766821042](https://github.com/novth-2211/VietStride/actions/runs/51766821042) | Toàn bộ kiểm thử trên đúng bản đưa lên `main` (0da17f9) | Đạt |
+| [51766428794](https://github.com/novth-2211/VietStride/actions/runs/51766428794) | Toàn bộ kiểm thử, bản ngay trước | 176/176 |
+| [51766428813](https://github.com/novth-2211/VietStride/actions/runs/51766428813) | Dữ liệu thật: cắt dữ liệu tại ngày t (M2–M6: 23.358 giá trị; M9: 448.653 kết quả), giờ vào lệnh, đối chiếu độc lập | 0 sai khác, 0 lệnh vào sớm, 0 sai lệch |
+| [51765773203](https://github.com/novth-2211/VietStride/actions/runs/51765773203) | Lần đầu tính kết quả bằng m9-2, sau khi chốt phương pháp (79062aa); 21 hạt giống của bản 1 | Đạt |
+| [51765386326](https://github.com/novth-2211/VietStride/actions/runs/51765386326) | Chẩn đoán độ lệch, 40 hạt giống, **chưa** tính kết quả loại tin nào | Đạt |
+| [51766926192](https://github.com/novth-2211/VietStride/actions/runs/51766926192) | Xuất bản lên trang | Đạt, cổng chất lượng đạt. Mã trên trang trùng kho, tệp số liệu đúng phiên bản m9-2 |
+| [51767289120](https://github.com/novth-2211/VietStride/actions/runs/51767289120) | Đối chiếu 299 mã chuyển sàn ngày 25/12 | 8/8 mục đạt, 0 mã sai lệch. Tiếp tục ngày 28 và 29/12 |
 
-Kiểm thử mới nằm ở `tests/market-intel.test.js`: cắt dữ liệu (kèm phép thử cố ý chèn lỗi để chắc rằng nó bắt được), chia tách, thiếu lịch sử, tạm ngừng và đổi sàn, mã thiếu dữ liệu, xác nhận 3 phiên và cảnh báo sớm, giờ công bố trước, trong và sau phiên, nhận tin muộn, giá trần, giá sàn, thanh khoản thấp, gộp cụm, độ phủ của khoảng tin cậy.
+Kiểm thử mới: so cùng loại chi phí; chọn đối chứng không dùng dữ liệu tương lai và luôn lẻ; trung vị cụm chẵn bị lệch; mã rời sàn; độ nhạy độ trễ; phiên bản phương pháp và cấm dùng cửa sổ 60 phiên; sổ phân ngành; mẫu số độ rộng; câu nhận xét MA50.
 
-## 5. Giao diện và độ phủ
+## 7. Giao diện và độ phủ
 
 ![Tổng quan](anh-2d/tong-quan.jpg)
 ![Phản ứng giá](anh-2d/phan-ung-gia.jpg)
+![Giao dịch mô phỏng](anh-2d/mo-phong.jpg)
+![Độ nhạy theo thời điểm mua](anh-2d/do-nhay.jpg)
 ![Sức mạnh tương đối](anh-2d/suc-manh-tuong-doi.jpg)
 ![Điện thoại](anh-2d/dien-thoai.jpg)
 
-Ảnh chụp từ bản xem thử trên máy với số liệu của lần chạy thử, không phải từ trang đang chạy: trang cần đăng nhập. Các tệp số liệu và mã nguồn trên trang thật đã được kiểm tra riêng. Trên điện thoại, bảng phải vuốt ngang để xem hết cột.
+Ảnh sức mạnh tương đối và ảnh điện thoại từ bản 1; các ảnh khác là bản mới. Tất cả chụp từ bản xem thử trên máy vì trang thật cần đăng nhập.
 
 | Dữ liệu | Độ phủ |
 |---|---|
-| Phiên | 1.278 phiên, từ 09/11/2021 |
+| Phiên | 1.279 phiên, từ 09/11/2021 |
 | Mã trong lịch sử độ rộng | 1.775, gồm 257 mã đã rời danh mục |
-| Độ phủ theo phiên | Thấp nhất 98,47%; phiên 24/12 là 99,92% |
-| Sức mạnh tương đối | 797 mã |
-| Trạng thái thị trường | Có nhãn cho 1.004 phiên; 274 phiên đầu chưa đủ lịch sử |
-| Công bố thông tin | Từ 02/01/2024 |
+| Độ phủ theo phiên | Thấp nhất 98,47%; phiên 25/12 là 99,92% |
+| Sức mạnh tương đối | 796 mã |
+| Công bố thông tin | Từ 02/01/2024; 184.345 công bố, 42.793 sự kiện |
+| Nhóm đối chứng | 76% số cặp mã và phiên. Viễn thông, du lịch, truyền thông không đủ mã tương đồng nên không có đối chứng |
 
-## 6. Hạn chế còn tồn tại
+## 8. Hạn chế còn tồn tại
 
-1. **Phân ngành là phân ngành hiện tại**, kể cả khi tính lùi. Trang có cảnh báo. 257 mã đã rời danh mục không có phân ngành.
-2. **Thiên lệch sống sót chưa hết hẳn.** Các mã đã rời danh mục được tìm bằng cách dò phiên đầu kho, phiên cuối mỗi quý và phiên mới nhất, nên mã chỉ giao dịch trong vài tuần có thể bị sót.
-3. **Kết quả 60 phiên chưa đáng tin.** Phép đo tự lệch +0,78% dù không có tin, và chỉ có tối đa 13 khối thời gian không chồng nhau. Trang ghi "mẫu còn mỏng", không gọi là khác biệt rõ, và nêu mức lệch cạnh bảng. Mức +1,63% của tin cổ tức ở 60 phiên vì thế phải đọc thận trọng.
-4. **Phần lớn ngày hiệu lực đình chỉ chưa xác minh được:** 318/343 tin rủi ro nặng của mã đang bị đình chỉ.
-5. **Độ trễ 35 phút là giả định.** Kết quả theo giờ hệ thống thực nhận chưa đủ mẫu vì kho chỉ có giờ này từ 12/2026. Giờ gửi cảnh báo chưa được lưu theo từng tin.
-6. **Giá trần, sàn quá khứ là ước tính** từ giá tham chiếu; kho không lưu giá trần, sàn thật.
-7. **Số lúc 15:30 là sơ bộ.** Nguồn còn bổ sung UPCoM và thỏa thuận đến tối. Trang ghi "sơ bộ"; tệp `mi/obs.json` giữ số tính lần đầu. Cập nhật thêm sau 21:00 mới ở mức nghiên cứu ([kế hoạch, mục 7.1](ke-hoach-2d.md)).
-8. **7 ngành không xếp hạng ở phiên 24/12** vì dưới 5 mã đủ thanh khoản và đang giao dịch; 299 mã HNX đang tạm ngừng để chuyển sàn.
-9. **"Chuyển sàn" và "Đơn hàng còn lại" có 0 sự kiện** trong kho công bố nên không hiện trong bảng. Đợt chuyển sàn được theo dõi riêng.
-10. **Lỗi có sẵn, chưa sửa:** câu nhận xét cũ về tỷ lệ mã trên MA50 trên trang chưa áp dụng ngưỡng độ phủ.
+1. **Mọi kết quả hiện nay là trong mẫu.** Kết quả bản 1 đã được xem trước khi chốt m9-2. Số sự kiện sau ngày chốt đang là 0; kiểm định ngoài mẫu thuộc Giai đoạn 3.
+2. **Cửa sổ 60 phiên chưa đạt kiểm định** và chỉ có tối đa 13 khối thời gian.
+3. **Kết quả chỉ đúng cho mã đủ thanh khoản** (mục 4.3).
+4. **Phân ngành trước 25/12/2026** là phân ngành ghi nhận lần đầu, không phải theo thời điểm.
+5. **Số cổ phiếu quá khứ** suy ra từ lợi nhuận và EPS, là số bình quân 4 quý nên phản ánh đợt phát hành chậm. Mã thiếu số này được so bằng thanh khoản và biến động.
+6. **Độ trễ 35 phút là giả định.** Giờ hệ thống thực nhận tin chỉ có từ 12/2026; giờ gửi cảnh báo chưa lưu theo từng tin.
+7. **Giá trần, sàn quá khứ là ước tính.** Lệnh kẹt không bán được và lệnh gặp mã rời sàn bị loại khỏi lợi nhuận, chỉ đếm số lượng, nên kết quả mô phỏng nhẹ hơn thực tế ở nhóm rủi ro.
+8. **VN-Index không gồm cổ tức**, trong khi giá cổ phiếu đã điều chỉnh cổ tức. Chuẩn thụ động vì thế hơi thấp.
+9. **Phần lớn ngày hiệu lực đình chỉ chưa xác minh được:** 318/343 tin rủi ro nặng của mã đang bị đình chỉ.
+10. **Số lúc 15:30 là sơ bộ.** Cập nhật sau 21:00 và sáng hôm sau mới ở mức nghiên cứu ([kế hoạch, mục 7.1](ke-hoach-2d.md)).
 
-## 7. Phần chưa triển khai
+## 9. Phần chưa triển khai
 
-- **M1:** chờ đủ 5 phiên thường (29, 30, 31/12, 04 và 05/01) và xác nhận quyền khai thác dữ liệu.
-- **Khảo sát VPS toàn thị trường: không bật.** [Điều khoản của VPS](https://www.vps.com.vn/dieu-khoan-su-dung) yêu cầu có văn bản đồng ý trước khi sao chép, chuyển giao nội dung. Cũng không tìm thấy giới hạn số lần gọi được công bố.
-- Phương án B, API trả phí, Giai đoạn 3: chưa triển khai.
+- **M7:** đã duyệt có điều kiện, chờ khảo sát 5 phiên thường (29, 30, 31/12, 04 và 05/01). Quy tắc tách khớp một chiều, tổng hai chiều và mua bán ròng đã ghi trong [kế hoạch](ke-hoach-2d.md).
+- **M1A, M1B:** giữ nguyên điều kiện: đủ 5 phiên thường và xác nhận quyền khai thác dữ liệu.
+- **Khảo sát VPS toàn thị trường: không bật.** [Điều khoản của VPS](https://www.vps.com.vn/dieu-khoan-su-dung) yêu cầu có văn bản đồng ý trước khi sao chép, chuyển giao nội dung.
+- API trả phí, Giai đoạn 3: chưa triển khai. Công thức chấm điểm không đổi. Chi phí: 0 đồng.

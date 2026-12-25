@@ -146,11 +146,22 @@ Ký hiệu: `C` giá đóng cửa điều chỉnh, `V` khối lượng khớp l�
 
 ### M7. Kho dòng tiền: khớp lệnh, thỏa thuận, khối ngoại, tự doanh
 
-- **Công thức:** lưu và hiển thị riêng hai loại số: **giá trị giao dịch** (mua + bán) và **mua bán ròng** (mua − bán). Phần còn lại = tổng − khối ngoại − tự doanh, chỉ tính khi cả ba nguồn về đủ, và ghi là "phần còn lại (gồm tổ chức trong nước và cá nhân, chưa tách được)". Không gọi là dòng tiền cá nhân trong nước.
+- **Ba loại số, không bao giờ cộng lẫn nhau** (điều chỉnh tối 25/12, để tránh đếm trùng):
+
+  | Loại | Định nghĩa | Ví dụ: một lệnh khớp 10 tỷ, khối ngoại mua, cá nhân bán |
+  |---|---|---|
+  | **Giá trị khớp một chiều** (`v1`) | Mỗi giao dịch đếm một lần. Đây là giá trị giao dịch của thị trường, của khớp lệnh và của thỏa thuận | 10 tỷ |
+  | **Tổng mua bán hai chiều** (`v2`) | Mua + bán của một nhóm nhà đầu tư. Cộng mọi nhóm thì bằng 2 × `v1` | Khối ngoại 10, cá nhân 10, tổng 20 tỷ |
+  | **Mua bán ròng** (`net`) | Mua − bán của một nhóm. Cộng mọi nhóm phải bằng 0 | Khối ngoại +10, cá nhân −10, tổng 0 |
+
+  - Tỷ trọng tham gia của một nhóm = `v2` của nhóm / (2 × `v1` của thị trường). Không chia `v2` cho `v1`: sẽ ra gấp đôi.
+  - Phần còn lại, hai chiều = 2 × `v1` − `v2` khối ngoại − `v2` tự doanh. Phần còn lại, ròng = −(`net` khối ngoại + `net` tự doanh). Chỉ tính khi cả ba nguồn về đủ, cùng phạm vi (cùng gồm hoặc cùng không gồm thỏa thuận), và ghi là "phần còn lại (gồm tổ chức trong nước và cá nhân, chưa tách được)". Không gọi là dòng tiền cá nhân trong nước.
+  - Tổng thị trường = khớp lệnh + thỏa thuận, đều là `v1`. Khối ngoại, tự doanh đã nằm trong đó, không cộng thêm.
+  - Tên cột trong kho và trên trang phải mang loại số (`_v1`, `_v2`, `_net`).
 - **Nguồn:** VNDirect. **Tần suất:** sau phiên, đọc lại đến khi số ổn định; thời điểm đọc chốt theo kết quả khảo sát. **Lịch sử:** khớp lệnh, thỏa thuận 11/2021; khối ngoại ít nhất từ 06/2020; tự doanh 05/2022.
 - **Ba trạng thái, không gộp:** chưa công bố (trước giờ nguồn thường về đủ), thiếu dữ liệu (quá giờ đó mà nguồn không có), bằng 0 thật (nguồn có bản ghi với giá trị 0).
 - **Quy tắc:** mỗi số có giờ tiếp nhận. Tự doanh thiếu mã thì ghi "không có bản ghi", không ghi 0.
-- **Phụ thuộc:** khảo sát 5 phiên. **Kiểm thử:** số về hai lần, số bị sửa, phiên đầu không có thỏa thuận.
+- **Phụ thuộc:** khảo sát 5 phiên. **Kiểm thử:** số về hai lần, số bị sửa, phiên đầu không có thỏa thuận; tổng `v2` mọi nhóm bằng 2 × `v1`; tổng `net` mọi nhóm bằng 0; `v2` của một nhóm không vượt 2 × `v1`; nguồn trả số gồm hay không gồm thỏa thuận.
 - **Đạt khi:** tổng từng sàn lệch dưới 0,5% so với nguồn thứ hai; thỏa thuận đủ ở ít nhất 95% phiên sau 2 ngày.
 
 ### M8. Đóng góp điểm VN-Index
@@ -162,7 +173,7 @@ Ký hiệu: `C` giá đóng cửa điều chỉnh, `V` khối lượng khớp l�
 
 ### M9. Event–Price Reaction Engine
 
-Xem mục 6.
+Xem mục 6. Phương pháp đang dùng: [m9-2](phuong-phap-m9.md), chốt 25/12/2026.
 
 ### M10. Hiển thị
 
@@ -272,7 +283,7 @@ Khung giờ phải đối chiếu lại với quy chế hiện hành của HOSE 
 | 21:15 | `stock_prices` của phiên hôm nay (1 lần gọi), khối ngoại, tự doanh; tính lại 2D | Ngày 24/12, nguồn bổ sung 40 mã UPCoM, 13 mã thỏa thuận và toàn bộ tự doanh trong khoảng 18:18–21:00 |
 | 08:20 hôm sau | Vốn hóa, P/E, P/B của phiên trước; so lại các số lúc 21:15 | Vốn hóa về sau 21:00 |
 
-Hai lần sau không tải lại lịch sử, báo cáo phân tích, vĩ mô hay tin. Cần thêm một chế độ chạy trong `pages.yml` và hai mốc hẹn giờ trong Worker. Chi phí 0 đồng. Chờ đủ 5 phiên thường để chốt giờ. Hiện nay lần 15:30 hôm sau tự đọc lại 5 phiên gần nhất nên số cuối cùng vẫn đúng, chỉ chậm một ngày; `mi/obs.json` giữ số đã thấy lúc đầu.
+Hai lần sau không tải lại lịch sử, báo cáo phân tích, vĩ mô hay tin. Cần thêm một chế độ chạy trong `pages.yml` và hai mốc hẹn giờ trong Worker. Chi phí 0 đồng. Chờ đủ 5 phiên thường để chốt giờ; nghiên cứu tiếp trên số liệu khảo sát thực tế, chưa triển khai. Hiện nay lần 15:30 hôm sau tự đọc lại 5 phiên gần nhất nên số cuối cùng vẫn đúng, chỉ chậm một ngày; `mi/obs.json` giữ số đã thấy lúc đầu.
 
 ## 8. Thứ tự thực hiện
 
@@ -281,7 +292,7 @@ Hai lần sau không tải lại lịch sử, báo cáo phân tích, vĩ mô hay
 | 1 | Khảo sát nguồn 5 phiên thường và các phiên chuyển sàn | Không | **Đang chạy** từ 24/12 |
 | 2 | M2, M5, M6, phần cuối ngày của M4 | Kho hiện có | **Đã triển khai 25/12** |
 | 3 | M9, cửa sổ phiên | Kho hiện có | **Đã triển khai 25/12** |
-| 4 | M7 | Bước 1 | Chờ duyệt |
+| 4 | M7 | Bước 1 | **Duyệt có điều kiện** tối 25/12: làm sau khi xong khảo sát 5 phiên thường |
 | 5 | M1A theo phương án A, bù nến từ 31/12/2025; sau đó M1B | Bước 1 và quyền khai thác | Duyệt có điều kiện |
 | 6 | M3, phần trong phiên của M4 và M5, M9 cửa sổ phút | M1 | Chờ duyệt |
 | 7 | M8 | Văn bản về hệ số chia VN-Index | Chờ nguồn |
@@ -301,10 +312,12 @@ Hai lần sau không tải lại lịch sử, báo cáo phân tích, vĩ mô hay
 - **Phụ thuộc VNDirect.** Giá, khối ngoại, tự doanh, free-float và nến phút đều từ một nhà cung cấp, không có cam kết dịch vụ. VPS chỉ thay được giá và khối ngoại trong phiên.
 - **Quyền khai thác** chưa có văn bản (mục 3.3).
 - **Phân ngành, free-float** không có lịch sử theo thời điểm biết. Phân ngành hiện tại dùng để tính lùi luôn kèm cảnh báo. Free-float, vốn hóa, ngày hiệu lực chỉ dùng cho quá khứ khi có ngày hệ thống tiếp nhận.
-- **Thiên lệch sống sót.** Kho cũ chỉ gồm mã còn trong danh mục. Đã nạp thêm 257 mã từng giao dịch từ 11/2021 nhưng đã rời sàn (`a/gone.json`). Các mã này không có phân ngành.
+- **Thiên lệch sống sót.** Kho cũ chỉ gồm mã còn trong danh mục. Đã nạp thêm 257 mã từng giao dịch từ 11/2021 nhưng đã rời sàn (`a/gone.json`). Danh sách này đã đối chiếu với danh sách hủy niêm yết của nguồn: 262 mã, chỉ 3 mã không có giá trong kho. Các mã đã rời sàn dùng phân ngành ghi trong `a/mi/sec.json`, sổ ghi phân ngành theo ngày từ 25/12/2026; trước đó không có lịch sử.
 - **Dung lượng.** Kho hiện khoảng 179 MB, 379 tệp. Nến phút để ở kho riêng, chỉ đưa số tổng hợp lên trang.
 
 ## 11. Quyết định đã duyệt chiều 25/12/2026
+
+Bổ sung tối 25/12: nghiệm thu **có điều kiện** M2, M4 cuối ngày, M5, M6 và M9 cửa sổ phiên; duyệt có điều kiện M7; giữ nguyên điều kiện của M1A, M1B; chưa bật VPS; cửa sổ 60 phiên của M9 không dùng cho chấm điểm và tín hiệu.
 
 | Nội dung | Quyết định |
 |---|---|
