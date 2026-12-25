@@ -1,0 +1,39 @@
+# Chạy thử các module 2D (gone.js, market-intel.js, event-study.js) trên dữ liệu thật của trang, KHÔNG xuất bản. Kết quả để trong artifact.
+# Kèm kiểm thử cắt dữ liệu tại ngày t và so sánh điểm: tệp chấm điểm không đổi so với nhánh main.
+name: Chạy thử 2D
+on:
+  push:
+    branches: ["thu-2d-**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tải kho công khai của trang
+        run: |
+          B=https://vietstride.pages.dev/data; mkdir -p data/a
+          curl -sf --compressed $B/universe.json -o data/universe.json; curl -sf --compressed $B/a/manifest.json -o data/a/manifest.json
+          jq -r '.files|keys[]' data/a/manifest.json | grep -E '^(p/|disc/|gone\.json|floor\.json|ix\.json|status\.json|status-eff\.json|mi/obs\.json)' | xargs -P 8 -I{} sh -c 'mkdir -p data/a/$(dirname {}); curl -sf --compressed --retry 3 '$B'/a/{} -o data/a/{}'
+          du -sh data/a
+      - name: Mã đã rời danh mục
+        run: node gone.js
+      - name: Sức mạnh tương đối, ngành, độ rộng, trạng thái
+        run: VERIFY=12 node market-intel.js
+      - name: Phản ứng giá theo sự kiện
+        if: always()
+        run: VERIFY=1 node event-study.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thu-2d
+          path: |
+            data/a/mi
+            data/a/gone.json
+          retention-days: 90
