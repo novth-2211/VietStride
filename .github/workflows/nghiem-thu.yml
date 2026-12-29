@@ -1,0 +1,44 @@
+# Nghiệm thu Giai đoạn 2 (chỉ đọc): kiểm toàn kho sau chuyển sàn, kiểm định M9-2. Không xuất bản, không ghi vào kho, không dùng khóa. Kết quả ở log và artifact (90 ngày).
+# Chạy khi đẩy nhánh thu-2d-nghiem-thu**, hoặc bấm tay.
+name: Nghiệm thu giai đoạn 2
+on:
+  push:
+    branches: ["thu-2d-nghiem-thu**"]
+    paths: ["tools/m9-audit.js", "tools/nghiem-thu-san.js", ".github/workflows/nghiem-thu.yml", "event-study.js", "market-intel.js", "exchange*.js*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kiem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        phan: ["san", "chinh", "von", "0", "1", "2", "3"]   # san: kho sau chuyển sàn; chinh, von: M9; 0–3: giả dược, mỗi phần 5 hạt giống
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tải kho công khai của trang
+        run: |
+          B=https://vietstride.pages.dev/data; mkdir -p data/a
+          curl -sf --compressed $B/universe.json -o data/universe.json; curl -sf --compressed $B/a/manifest.json -o data/a/manifest.json
+          jq -r '.files|keys[]' data/a/manifest.json | grep -E '^(p/|disc/|gone\.json|floor\.json|ix\.json|status\.json|status-eff\.json|q\.json|fspub\.json|mi/obs\.json|mi/sec\.json)' | xargs -P 8 -I{} sh -c 'mkdir -p data/a/$(dirname {}); curl -sf --compressed --retry 3 '$B'/a/{} -o data/a/{}'
+          jq -r '"Bản dữ liệu: "+.updated+", phiên cuối "+.lastDate' data/a/manifest.json
+      - name: Kiểm toàn kho sau chuyển sàn
+        if: matrix.phan == 'san'
+        run: node tools/nghiem-thu-san.js
+      - name: Kiểm định M9-2
+        if: matrix.phan != 'san'
+        run: PART=${{ matrix.phan }} node tools/m9-audit.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nghiem-thu-${{ matrix.phan }}
+          path: |
+            nghiem-thu-san.json
+            m9-audit-*.json
+          if-no-files-found: ignore
+          retention-days: 90
