@@ -59,12 +59,15 @@ export function parseVnd(j) {
       ref: hn ? "hnx:" + hn[1] : ho ? "hose:" + ho[1] : null };
   });
 }
+/* Báo Chính phủ ghi giờ Việt Nam không kèm múi giờ ("12/23/2026 9:27:00 PM"); đọc thẳng bằng Date.parse sẽ thành giờ UTC, lệch 7 giờ về tương lai */
+export const rssTime = s => { const m = String(s || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i); if (!m) return Date.parse(s);
+  const h = m[7] ? (+m[4] % 12) + (/pm/i.test(m[7]) ? 12 : 0) : +m[4]; return Date.UTC(+m[3], +m[1] - 1, +m[2], h, +m[5], +(m[6] || 0)) - VN; };
 /* RSS 2.0 (Fed, Báo Chính phủ) */
 export function parseRss(xml, s) {
   if (!/<rss|<channel/i.test(String(xml || ""))) return null;
   return [...String(xml).matchAll(/<item>([\s\S]*?)<\/item>/gi)].map(m => {
     const g = k => clean((m[1].match(new RegExp("<" + k + "[^>]*>([\\s\\S]*?)<\\/" + k + ">", "i")) || [])[1]);
-    const link = g("link"), pd = Date.parse(g("pubDate"));
+    const link = g("link"), pd = rssTime(g("pubDate"));
     return { s, id: link || g("guid"), code: null, title: g("title"), pub: isFinite(pd) ? iso(pd) : null, prec: "s", url: link || null };
   }).filter(x => x.id && x.title);
 }

@@ -247,6 +247,30 @@ test("Gửi email xong: trang báo lại, ghi thời điểm gửi một lần; 
   assert.deepEqual([s.pubToEmail.n, s.pubToEmail.med], [1, 140]);
 });
 
+test("Đối chiếu: tin bị sót được nạp bù ở lượt mỗi giờ vẫn tính là bỏ sót khi chốt ngày", async () => {
+  const at = Date.parse("2026-12-21T03:50:00Z"), end = Date.parse("2026-12-21T16:41:00Z");
+  const full = [hoseItem(1, "TCB: Nghị quyết HĐQT", at - 3600e3), hoseItem(2, "MWG: Báo cáo quản trị", at - 1800e3)];
+  const { st } = await mk({ hose: (p, url) => /startDate=2026-12-21&endDate=2026-12-21/.test(url) ? hoseJson(full) : hoseJson(full.slice(0, 1)) });
+  await st.tick(at - 5 * 60e3); await st.tick(at);
+  const o = await st.tick(end);
+  assert.deepEqual(o.recon.hose, { total: 2, found: 1, missed: 1 }, "trước đây lượt chốt ngày luôn báo 0 vì tin đã được nạp bù");
+});
+test("Hạn mức đọc SQLite: lượt chạy đều đặn không quét hết bảng tin, sự kiện (sự cố 29/12/2026)", async () => {
+  const { st } = await mk({ hose: () => hoseJson([hoseItem(9, "TCB: Nghị quyết HĐQT", T0 - 60e3)]) });
+  await st.tick(T0); await st.tick(T0 + 60e3);
+  const seen = new Set(), ex = st.sql.exec; st.sql.exec = (q, ...a) => { if (/^\s*(SELECT|UPDATE|DELETE)/i.test(q)) seen.add(q); return ex(q, ...a); };
+  await st.tick(T0 + 2 * 60e3); st.sql.exec = ex;                          // chưa tới lượt đẩy trang, chưa tới lượt đối chiếu
+  const plan = q => ex("EXPLAIN QUERY PLAN " + q, ...Array((q.match(/\?/g) || []).length).fill(null)).toArray().map(r => r.detail).join("; ");
+  const bad = [...seen].filter(q => /SCAN (src|ev|s|e)\b/.test(plan(q)));
+  assert.ok(seen.size > 8, "phải bắt được truy vấn của lượt chạy"); assert.deepEqual(bad, [], "truy vấn quét cả bảng");
+  assert.ok(st.get("cp").rows && st.get("cp").rows.d === "2026-12-21", "đếm dòng đọc theo ngày UTC"); assert.equal(st.health().rowsReadToday.limit, 5e6);
+});
+test("Báo Chính phủ: giờ không ghi múi giờ là giờ Việt Nam; Fed vẫn theo GMT", async () => {
+  const { parseRss } = await imp("events.js"), g = p => parseRss(rss([{ title: "x", link: "https://a/1", pub: p }]), "gov")[0].pub;
+  assert.equal(g("12/23/2026 9:27:00 PM"), "2026-12-23T14:27:00Z"); assert.equal(g("12/7/2026 12:05:00 AM"), "2026-12-06T17:05:00Z"); assert.equal(g("12/7/2026 12:05:00 PM"), "2026-12-07T05:05:00Z");
+  assert.equal(g("Wed, 23 Dec 2026 19:00:00 GMT"), "2026-12-23T19:00:00Z"); assert.equal(g("Wed, 23 Dec 2026 21:27:00 +0700"), "2026-12-23T14:27:00Z"); assert.equal(g("không rõ"), null);
+});
+
 /* ---------- lịch kinh tế ---------- */
 test("Lịch kinh tế: giờ công bố theo múi giờ New York (có giờ mùa hè), FOMC, BEA", async () => {
   const C = await imp("calendar.js");

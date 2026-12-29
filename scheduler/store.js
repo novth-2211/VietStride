@@ -41,6 +41,8 @@ export class EventStore {
       "CREATE TABLE IF NOT EXISTS src(skey TEXT PRIMARY KEY, eid TEXT, s TEXT, sid TEXT, code TEXT, title TEXT, url TEXT, pub TEXT, prec TEXT, seen INTEGER, ref TEXT, how TEXT, bf INTEGER)",
       "CREATE INDEX IF NOT EXISTS src_eid ON src(eid)",
       "CREATE INDEX IF NOT EXISTS src_ref ON src(ref)",
+      // tìm thông cáo FOMC chạy mỗi phút: không có chỉ mục này thì đọc hết bảng src (28/12/2026: vượt 5 triệu dòng đọc/ngày, Cloudflare ngừng kho 05:06–07:44 ngày 29/12)
+      "CREATE INDEX IF NOT EXISTS src_s ON src(s, seen)",
       "CREATE TABLE IF NOT EXISTS alert(eid TEXT, ver INTEGER, at INTEGER, why TEXT, sent INTEGER, disp INTEGER, PRIMARY KEY(eid, ver))",
       "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)",
       "CREATE TABLE IF NOT EXISTS cov(day TEXT, s TEXT, total INTEGER, found INTEGER, missed INTEGER, at INTEGER, PRIMARY KEY(day, s))",
@@ -153,6 +155,8 @@ export class EventStore {
     out.dispatch = need.length ? await this.maybeDispatch(now, cp, need).catch(e => "lỗi: " + (e.message || e)) : null;
     this.put("cp", cp);
     const M = this.meter; this.meter = null;
+    // dòng đọc cộng dồn theo ngày UTC (hạn mức miễn phí 5 triệu, đặt lại lúc 07:00 giờ VN): xem ở /health để biết trước khi chạm trần
+    const ud = isoS(now).slice(0, 10); cp.rows = cp.rows && cp.rows.d === ud ? { d: ud, n: cp.rows.n + M.rr } : { d: ud, n: M.rr, prev: cp.rows ? { d: cp.rows.d, n: cp.rows.n } : null }; this.put("cp", cp);
     this.q("INSERT OR REPLACE INTO tick(at,ms,n,err,rr,rw,sub) VALUES(?,?,?,?,?,?,?)", now, Date.now() - t0, out.new, Object.keys(out.err).length ? JSON.stringify(out.err) : null, M.rr, M.rw + 1, M.sub);
     out.meter = M;
     return out;
@@ -351,7 +355,7 @@ export class EventStore {
     const day = T.filter(t => t.at > Date.now() - 86400e3);
     return { lastTick: cp.lastTick ? isoS(cp.lastTick) : null, lastErr: cp.lastErr || null, ticks24h: day.length, errTicks24h: day.filter(t => t.err).length, msMedian24h: day.length ? day.map(t => t.ms).sort((a, b) => a - b)[Math.floor(day.length / 2)] : null,
       sources: Object.fromEntries(Object.keys(SOURCES).map(s => [s, { last: cp.last && cp.last[s] ? isoS(cp.last[s]) : null, err: cp.err && cp.err[s] ? { n: cp.err[s].n, msg: cp.err[s].msg, since: cp.err[s].since ? isoS(cp.err[s].since) : null, until: isoS(cp.err[s].until) } : null }])),
-      universe: (this.get("uni", {}).at) || null, events: this.q("SELECT COUNT(*) n FROM ev")[0].n, pendingAlerts: this.q("SELECT COUNT(*) n FROM alert WHERE sent IS NULL")[0].n };
+      rowsReadToday: cp.rows ? Object.assign({ limit: 5e6 }, cp.rows) : null, universe: (this.get("uni", {}).at) || null, events: this.q("SELECT COUNT(*) n FROM ev")[0].n, pendingAlerts: this.q("SELECT COUNT(*) n FROM alert WHERE sent IS NULL")[0].n };
   }
   stats(sp) {
     const from = Date.parse(sp.get("from") || "") || Date.now() - 7 * 86400e3, to = Date.parse(sp.get("to") || "") || Date.now();
@@ -465,9 +469,11 @@ export class EventStore {
       const found = ids.length ? this.q(`SELECT COUNT(*) n FROM src WHERE skey IN (${ids.map(() => "?").join(",")})`, ...ids)[0].n : 0;
       const miss = all.filter(x => !this.q("SELECT 1 FROM src WHERE skey=?", s + ":" + x.id).length);
       if (miss.length) this.ingest(miss, now, { bf: true, bfWhy: "doi-chieu" });          // nạp tin bị sót, đánh dấu bổ sung (không vào phép đo độ trễ)
-      this.q("INSERT OR REPLACE INTO cov(day,s,total,found,missed,at) VALUES(?,?,?,?,?,?)", day, s, ids.length, found, ids.length - found, now);
+      // tin bị sót đã được lượt đối chiếu trước trong ngày nạp bù vẫn phải tính là bỏ sót, nếu không lượt chốt ngày luôn báo 0
+      cp.lost = cp.lost || {}; const L0 = cp.lost[s] && cp.lost[s].day === day ? cp.lost[s].ids : [], L1 = [...new Set(L0.concat(miss.map(x => s + ":" + x.id)))], lost = L1.length; cp.lost[s] = { day, ids: L1 };
+      this.q("INSERT OR REPLACE INTO cov(day,s,total,found,missed,at) VALUES(?,?,?,?,?,?)", day, s, ids.length, ids.length - lost, lost, now);
       if (!hourly) cp.recon[s] = day;
-      out.recon = Object.assign(out.recon || {}, { [s]: { total: ids.length, found, missed: ids.length - found } });
+      out.recon = Object.assign(out.recon || {}, { [s]: { total: ids.length, found: ids.length - lost, missed: lost } });
       } catch (e) { out.err["recon-" + s] = String(e.message || e); }
     }
   }
