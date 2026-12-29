@@ -61,7 +61,7 @@ Bộ đo chạy từ 10:01 ngày 24/12, từ máy chủ GitHub, mỗi phút mộ
 | Tự doanh | VNDirect `proprietary_trading` | Từ 17/05/2022 | 66 đến 112 mã mỗi phiên ở các ngày đã kiểm tra. Chưa biết mã vắng là không giao dịch hay thiếu dữ liệu |
 | Vốn hóa | VNDirect `ratios` 51003 | Theo ngày, có từ trước 06/2018 | Khối lượng lưu hành suy ra = vốn hóa / giá chưa điều chỉnh. Cần đối chiếu với văn bản niêm yết bổ sung |
 | Free-float | VNDirect `ratios` 57066 | FPT: theo quý, từ 31/12/2022 | **Bản ghi đã mang ngày 31/12/2026 dù chưa tới ngày đó**: đây là ngày kỳ, không phải ngày công bố. Dùng cho quá khứ phải theo ngày hệ thống tiếp nhận |
-| Giá, khối lượng trong phiên | VNDirect `dchart` | 1 phút và 5 phút: từ 31/12/2025 (thử FPT, SHS, VGI, VCB). 60 phút: từ 31/12/2021 | Chưa rõ mốc 31/12/2025 cố định hay trượt dần. Nếu trượt thì mỗi ngày chờ mất một ngày lịch sử |
+| Giá, khối lượng trong phiên | VNDirect `dchart` | 1 phút và 5 phút: từ 31/12/2025 (thử FPT, SHS, VGI, VCB). 60 phút: từ 31/12/2021 | **Sửa 29/12/2026:** nến 1 phút chỉ liên tục từ khoảng 29/06/2026; trước đó chỉ còn lẻ hai ngày 31/12/2025 và 31/03/2026. Lần thử cũ chỉ xem nến đầu tiên. Chưa rõ mốc này có trượt dần không; nếu trượt thì mỗi ngày chờ mất một ngày lịch sử |
 | Bản chụp toàn thị trường trong phiên | VNDirect `stock_prices` ngày hiện tại | Không có lịch sử, phải tự lưu | **Một lần gọi trả đủ 1.515 mã, 19 KB sau nén, 0,3–0,4 giây** |
 | Bảng giá đối chiếu | VPS `getliststockdata` | Không | 200 mã mỗi lần, 184 KB, không nén |
 | Ngành | `universe.json` (phân ngành hiện tại) | Không có lịch sử phân ngành | Tính lùi phải ghi "theo phân ngành hiện tại" |
@@ -95,7 +95,7 @@ Ký hiệu: `C` giá đóng cửa điều chỉnh, `V` khối lượng khớp l�
 - **Nội dung:** hai lớp. (1) Trong phiên: mỗi phút một bản chụp giá, khối lượng khớp và thỏa thuận lũy kế của toàn thị trường. (2) Sau phiên: tải nến 1 phút của mọi mã có giao dịch làm số chính thức để lưu.
 - **Công thức:** khối lượng phút = lũy kế(m) − lũy kế(m−1). Bản chụp có giờ cũ hơn bản đã nhận thì bỏ. Giờ mới hơn mà số lũy kế giảm thì đánh dấu là nguồn sửa số, không ghi khối lượng âm.
 - **Nguồn:** trong phiên: VNDirect `stock_prices`, bù bằng bảng giá VPS khi VNDirect trả bản cũ quá 2 phút. Sau phiên: nến `dchart`.
-- **Tần suất:** 1 phút trong phiên. **Lịch sử:** từ ngày bật; bù từ 31/12/2025 bằng `dchart`.
+- **Tần suất:** 1 phút trong phiên. **Lịch sử:** từ ngày bật; bù từ khoảng 29/06/2026 bằng `dchart` (sửa 29/12/2026, bản cũ ghi 31/12/2025).
 - **Chi phí:** 0 đồng (mục 5). **Phụ thuộc:** kết quả khảo sát 5 phiên thường.
 - **Kiểm thử:** thiếu phút, trùng phút, nguồn trả bản cũ, số lùi, nghỉ trưa, nguồn trả 500, ngày nghỉ.
 - **Đạt khi:** có từ 98% số phút khớp lệnh; tổng khối lượng phút lệch khối lượng ngày dưới 1% ở ít nhất 95% mã có giao dịch; trễ P95 dưới 120 giây. **Hiện chưa đạt chỉ với VNDirect (253 giây).**
@@ -263,7 +263,7 @@ Khung giờ phải đối chiếu lại với quy chế hiện hành của HOSE 
 ### 6.6 Dữ liệu có thể dùng ngay
 
 - Cửa sổ phiên: công bố từ 01/2024 và giá từ 11/2021 đã có trong kho.
-- Cửa sổ phút theo `T_pub`: chỉ cần tải nến 1 phút của đúng mã và đúng ngày có tin, khoảng 10 KB mỗi lần. Có thể làm cho sự kiện từ 31/12/2025.
+- Cửa sổ phút theo `T_pub`: chỉ cần tải nến 1 phút của đúng mã và đúng ngày có tin, khoảng 10 KB mỗi lần. Có thể làm cho sự kiện từ khoảng 29/06/2026 (sửa 29/12/2026).
 - Cửa sổ phút theo `T_ing` và `T_alert`: chỉ từ khi 2C chạy (12/2026).
 
 **Kiểm thử:** mỗi dòng ở bảng 6.3 ít nhất một ca; dữ liệu giả không có tác động phải cho kết quả "không khác 0" ở khoảng 95% lần thử; dịch giờ tiếp nhận muộn hơn thì không được dùng giá sớm hơn.
@@ -293,7 +293,7 @@ Hai lần sau không tải lại lịch sử, báo cáo phân tích, vĩ mô hay
 | 2 | M2, M5, M6, phần cuối ngày của M4 | Kho hiện có | **Đã triển khai 25/12** |
 | 3 | M9, cửa sổ phiên | Kho hiện có | **Đã triển khai 25/12** |
 | 4 | M7 | Bước 1 | **Duyệt có điều kiện** tối 25/12: làm sau khi xong khảo sát 5 phiên thường |
-| 5 | M1A theo phương án A, bù nến từ 31/12/2025; sau đó M1B | Bước 1 và quyền khai thác | Duyệt có điều kiện |
+| 5 | M1A theo phương án A, bù nến từ 31/12/2025 (xem ghi chú 29/12); sau đó M1B | Bước 1 và quyền khai thác | Duyệt có điều kiện |
 | 6 | M3, phần trong phiên của M4 và M5, M9 cửa sổ phút | M1 | Chờ duyệt |
 | 7 | M8 | Văn bản về hệ số chia VN-Index | Chờ nguồn |
 | 8 | M10 và nghiệm thu | Các bước trên | |

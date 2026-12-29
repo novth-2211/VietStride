@@ -1,0 +1,154 @@
+# Tổng hợp trạng thái Giai đoạn 2
+
+Ngày lập: 29/12/2026, 14:50. Bốn báo cáo chi tiết: [chuyển sàn](nghiem-thu-chuyen-san-hnx-hose.md), [M9-2](nghiem-thu-m9-2.md), [nguồn M1, M7](khao-sat-nguon-du-lieu-m1-m7.md), [2B và 2C](nghiem-thu-lai-2b-2c.md).
+
+## Kết luận nhanh
+
+| Hạng mục | Trạng thái | Còn thiếu |
+|---|---|---|
+| Dữ liệu sau chuyển sàn | CONDITIONAL PASS | Đối chiếu phiên 29/12, tối nay |
+| M9-2, cửa sổ 1, 5, 20 phiên | CONDITIONAL PASS | Kiểm ngoài mẫu; làm sạch nhãn |
+| M9-2, cửa sổ 60 phiên | FAIL | Không dùng |
+| 2B, vĩ mô | CONDITIONAL PASS | Độ trễ NSO; lãi suất NHNN |
+| 2C, sự kiện | CONDITIONAL PASS | Nhãn P1; đọc file đính kèm |
+| M1A, M1B, M7 | PENDING | 5 phiên thường; quyền khai thác |
+| M3 | PENDING | Chưa bắt đầu, ngoài phạm vi lần này |
+
+## Trả lời 8 câu hỏi
+
+### 1. Dữ liệu sau chuyển sàn đã ổn định chưa?
+
+**Gần như ổn định.** 299/299 mã đúng sàn, 0 mã trùng, 0 mã thiếu dữ liệu, lịch sử HNX còn đủ. M2, M4, M5, M6 của 60 phiên trước không đổi. Mới có một phiên trên HOSE nên chưa ghi PASS; đối chiếu phiên 29/12 có kết quả khoảng 18:15 tối nay.
+
+### 2. M9-2 đã đủ độ tin cậy để dùng vào nghiên cứu chưa?
+
+**Đủ cho nghiên cứu mô tả, chưa đủ để làm tín hiệu giao dịch.**
+
+- Hai kết quả vững qua mọi cách ghép: rủi ro nặng 5 phiên (−1,45%) và cổ tức 5, 20 phiên (+0,51%, +1,09%), so với nhóm tương đồng.
+- **Không loại tin nào có lãi tuyệt đối sau phí** ở mức trung vị.
+- 83/91 phép so không có ý nghĩa.
+- Toàn bộ là trong mẫu. Sau ngày chốt mới có 2 sự kiện đủ thanh khoản.
+
+### 3. Nguồn nào nên giữ, thay thế hoặc loại bỏ?
+
+| Nguồn | Đề xuất | Lý do |
+|---|---|---|
+| HOSE | Giữ, nguồn chính | Trễ 21 giây, phủ 354/354 |
+| HNX | Giữ | UPCoM; và phần lớn tin của mã đã chuyển chưa có ở trang HOSE |
+| VNDirect, tin | Giữ làm dự phòng | Trễ 30 phút |
+| VNDirect, cuối ngày | Giữ | Đủ mã, khớp nến |
+| VNDirect, trong phiên | Chưa dùng | P95 của độ trễ 373 giây, trả bản cũ xen bản mới |
+| VPS | Không dùng | Cần văn bản đồng ý |
+| FRED, `www.imf.org` | Bỏ đường gọi trực tiếp | 0/30; đã có nguồn thay |
+| Cổng dữ liệu NHNN | Tìm nguồn thay | 0/30; 5 chuỗi đang trống |
+| SSI, DNSE | Cần bạn hỏi | Ứng viên chính cho M1 |
+
+### 4. Hạ tầng miễn phí có đáp ứng được dữ liệu trong phiên không?
+
+**Đáp ứng được việc thu thập, chưa đáp ứng được độ tươi.**
+
+- Một job dài do Cloudflare gọi đọc đều 60 giây một lần. Dung lượng nén khoảng 42 MB một năm **[Ước tính]**.
+- Lịch chạy của GitHub không dùng được: mốc 15:30 trễ 38–59 phút.
+- Độ trễ nằm ở nguồn (khoảng 70 giây ở trung vị, 190–310 giây ở P95). Thuê máy chủ không sửa được.
+- Hạn mức miễn phí có thể bị vượt: ngày 28/12 đã vượt và làm 2C ngừng gần 3 giờ. Sau khi sửa, mức dùng ước tính tối đa 62%.
+
+### 5. VietStride nhận thông tin chậm bao lâu so với nguồn gốc?
+
+| Đường đi | Nhận tin, trung vị | Email P1, trung vị |
+|---|---|---|
+| Từ HOSE | 21 giây | 93 giây |
+| UPCoM, đọc thẳng HNX | 8 phút | 10 phút (1 tin) |
+| Qua VNDirect | 30 phút | 47 phút |
+| Tất cả | 23 phút | 43 phút |
+
+Giờ email đến hộp thư chưa đo. Số liệu vĩ mô chưa có lần đo thật nào.
+
+### 6. Có bằng chứng cổ phiếu đã chạy trước cảnh báo không?
+
+**Có dấu hiệu ở dữ liệu ngày, chưa có bằng chứng ở mức phút.** Trong 20 phiên trước tin, mã có tin rủi ro nặng giảm 2,65%, mã có tin cổ tức tăng 1,03%; ngày ngẫu nhiên là 0,06%. Với tin rủi ro nặng, phần giảm trước tin lớn hơn phần giảm sau khi có thể giao dịch (−0,44% sau 5 phiên). Kết quả này không chứng minh rò rỉ thông tin.
+
+### 7. Đã đủ điều kiện triển khai M1A, M7 và M3 chưa?
+
+**Chưa.**
+
+- **M1A:** chưa đủ 5 phiên, độ trễ chưa đạt 120 giây, chưa rõ quyền khai thác.
+- **M7:** chưa đủ 5 phiên. Tự doanh chỉ phủ khoảng 67 mã và về sau 18:18; không có số mua bán chủ động toàn thị trường.
+- **M3:** chưa có kết quả nào để xét. Nên chờ M1A và M7.
+
+### 8. Rủi ro nào có thể khiến người dùng quyết định sai?
+
+| # | Rủi ro | Mức | Hiện trạng |
+|---|---|---|---|
+| 1 | Tín hiệu ghi "Lợi nhuận quý" nhưng dùng lợi nhuận 4 quý. Ở 94/391 mã, riêng quý đi ngược chiều | **Cao** | **Chưa sửa, chờ bạn duyệt** |
+| 2 | Hiểu "vượt nhóm tương đồng" là có lãi. Lệnh theo tin cổ tức vẫn lỗ 0,79% sau 5 phiên | Cao | Đã ghi trong báo cáo |
+| 3 | Nhãn P1 sai 44% trong mẫu, 22% nếu bỏ chứng quyền | Trung bình | Chưa sửa |
+| 4 | Tin quan trọng nằm trong file đính kèm hoặc tiêu đề chung bị xếp P3 | Trung bình | Chưa có chức năng |
+| 5 | Tin đến qua VNDirect chậm 30 phút; giá có thể đã đi | Trung bình | Do nguồn |
+| 6 | 70,6% sự kiện thuộc mã kém thanh khoản, ngoài kết luận của M9-2 | Trung bình | Đã tách riêng |
+| 7 | So độ rộng HOSE trước và sau 28/12 mà quên có thêm 299 mã | Thấp | Đã có dòng "HOSE cũ" |
+
+## Báo cáo chi tiết theo mẫu chung
+
+### Hiện trạng trước khi thực hiện
+
+Sáng 29/12: 2D được nghiệm thu có điều kiện, chuyển sàn mới có đối chiếu một ngày, 2C ngừng gần 3 giờ trong đêm, khảo sát nguồn vừa bắt đầu phiên thường đầu tiên.
+
+### Vấn đề phát hiện và nguyên nhân gốc
+
+| Vấn đề | Nguyên nhân gốc | Trạng thái |
+|---|---|---|
+| 2C ngừng gần 3 giờ | Truy vấn quét cả bảng, vượt hạn mức đọc | Đã sửa |
+| Bỏ sót tin đính chính, thay thế | `\b` của JavaScript không hiểu chữ có dấu | Đã sửa |
+| Lịch nghỉ 2026, 2027 sai | Lập trước khi có thông báo của HOSE | Đã sửa |
+| Giờ tin Chính phủ lệch 7 giờ | Nguồn không ghi múi giờ | Đã sửa |
+| Tên tín hiệu lợi nhuận sai | Hiểu nhầm định nghĩa mã 52015 | Chờ duyệt |
+| Nhãn sự kiện lẫn | Phân loại chỉ theo từ khóa trong tiêu đề | Chờ duyệt, M9-3 |
+| Kế hoạch 2D ghi sai lịch sử nến 1 phút | Lần thử cũ chỉ xem nến đầu tiên | Đã ghi chú |
+
+### Nội dung đã sửa và file thay đổi
+
+| Commit | File | Khôi phục |
+|---|---|---|
+| `d3b9966`, `e901cf2` | `scheduler/store.js`, `scheduler/events.js`, `tests/events.test.js` | `git revert` |
+| `b4e414b` | `tools/m9-audit.js`, `tools/nghiem-thu-san.js`, `.github/workflows/nghiem-thu.yml`, `.github/workflows/tests.yml` | `git revert` |
+| `0a2bf18` | `market-brief.js`, `tools/do-nguon-2d.js`, hai file kiểm thử | `git revert` |
+| `3a7338e` | `scheduler/events.js`, `tests/events.test.js` | `git revert` |
+
+Không đổi công thức chấm điểm, trọng số, ngưỡng, xếp hạng. Không xóa dữ liệu lịch sử. Không phát sinh chi phí.
+
+### Phương pháp kiểm thử, kết quả và bằng chứng
+
+| Kiểm thử | Run | Kết quả |
+|---|---|---|
+| Toàn bộ kiểm thử | `52473703327` | Đạt |
+| Chạy thử 2D | `52473703268` | Đạt |
+| Kiểm toàn kho sau chuyển sàn | `52473706615` | 24 đạt, 2 lưu ý, 0 sai |
+| Kiểm định M9-2 | `52472185829`, `52473706615` | Lặp lại được |
+| Bộ hẹn giờ | `52474172490` | Đạt |
+
+**Code chạy đúng không chứng minh phương pháp đầu tư có hiệu quả.** Các kiểm thử trên chỉ xác nhận số được tính đúng.
+
+### Hạn chế còn tồn tại
+
+- Giá, vốn hóa và phần lớn tin cùng từ VNDirect. Lỗi của chính VNDirect có thể không bị phát hiện.
+- Việc đọc nhãn chỉ do một người thực hiện.
+- Một phiên sau chuyển sàn, một buổi sáng phiên thường.
+
+### Nhiệm vụ chưa hoàn thành
+
+| Việc | Khi nào | Ai |
+|---|---|---|
+| Đối chiếu chuyển sàn phiên 29/12 | 18:15 tối 29/12 | Tự chạy |
+| Dòng đọc trọn ngày của 2C | Sau 07:00 ngày 30/12 | Claude đọc |
+| Khảo sát đủ 5 phiên thường | 05/01/2027 | Tự chạy |
+| Độ trễ NSO | Đầu tháng 01/2027 | Tự đo |
+| Kiểm M9-2 ngoài mẫu | Từ tháng 02/2027 **[Ước tính]** | Tự tích lũy |
+
+### Đề xuất bước tiếp theo
+
+Theo thứ tự ưu tiên, đều chờ bạn quyết định:
+
+1. **Sửa tên tín hiệu "Lợi nhuận quý".** Rủi ro cao nhất và sửa nhanh nhất.
+2. **M9-3:** làm sạch nhãn, thêm đà giá vào cách ghép, dùng vốn hóa thật. Phương pháp khóa trước khi chạy.
+3. **Bạn hỏi SSI và DNSE** về phí, giới hạn và quyền hiển thị lại. Không có câu trả lời thì M1 không có nguồn hợp lệ.
+4. Xét M7 và M1A sau ngày 05/01/2027.

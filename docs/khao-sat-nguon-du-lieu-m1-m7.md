@@ -1,0 +1,182 @@
+# Khảo sát nguồn dữ liệu cho M1 và M7
+
+Ngày lập: 29/12/2026, 14:45. **Kết quả tạm thời.**
+
+**Kết luận: PENDING.** Có 0/5 phiên thường đo đủ. Phiên thường đầu tiên là hôm nay; số trong báo cáo gồm buổi sáng 29/12 và phiên 28/12 (phiên đặc biệt, để riêng). Còn thiếu 29, 30, 31/12/2026, 04 và 05/01/2027.
+
+**Đã thấy rõ dù chưa đủ phiên:** bảng giá VNDirect dùng một mình không đạt mức trễ 120 giây đã đặt ra cho M1.
+
+Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Giả định]** chưa có bằng chứng.
+
+## 1. Hiện trạng trước khi thực hiện
+
+- Khảo sát chạy ba ca mỗi ngày giao dịch (08:15, 12:45, 21:00) đến 08/01/2027.
+- Báo cáo chỉ có P50 và P95. Kế hoạch 2D ghi nến 1 phút có từ 31/12/2025.
+
+## 2. Vấn đề phát hiện
+
+1. **VNDirect trả bản cũ xen bản mới.** Sáng 29/12, 20 trên 135 lần đọc có khối lượng lũy kế thấp hơn lần trước, mỗi lần tới hàng trăm mã.
+2. **Lịch sử nến 1 phút ngắn hơn đã ghi.** Chuỗi liên tục chỉ có từ khoảng 29/06/2026. Trước đó chỉ còn lẻ hai ngày 31/12/2025 và 31/03/2026.
+3. **Lịch nghỉ thiếu hai ngày của 2027**, có thể làm sai việc nhận phiên thường.
+4. **Lịch chạy của GitHub không giữ giờ**, xem mục 7.4.
+
+## 3. Nguyên nhân gốc
+
+- **Bản cũ xen bản mới [Giả định]:** nhiều máy chủ hoặc bộ nhớ đệm của VNDirect cập nhật lệch nhau. Không kiểm chứng được từ bên ngoài.
+- **Nhận định sai về lịch sử nến:** lần thử trước chỉ xem nến đầu tiên của chuỗi, không đếm từng ngày. Đầu chuỗi đúng là 31/12/2025, nhưng ở giữa trống.
+- **Lịch nghỉ:** xem báo cáo chuyển sàn, mục 3.
+
+## 4. Nội dung đã sửa
+
+- Báo cáo khảo sát có thêm P99 của độ trễ, thời gian tải và nến.
+- Lịch giao dịch dùng để nhận phiên thường đã khớp thông báo của HOSE. Năm phiên còn lại đều là ngày giao dịch; 01/01/2027 nghỉ.
+
+## 5. Danh sách file thay đổi
+
+| File | Commit | Nội dung |
+|---|---|---|
+| `tools/do-nguon-2d.js` | `0a2bf18` | Thêm P99 |
+| `tests/do-nguon-2d.test.js` | `0a2bf18` | Kiểm thử P99 và số cột bảng |
+| `market-brief.js` | `0a2bf18` | Lịch nghỉ |
+
+## 6. Phương pháp kiểm thử
+
+- **Bảng giá:** mỗi phút đọc toàn thị trường. Độ trễ = giờ đọc trừ giờ khớp mới nhất thấy trong bản đó.
+- **Đối chiếu:** 48 mã, khoảng 5 phút một lần, so với bảng giá VPS.
+- **Nến:** 6 mã, khoảng 5 phút một lần. Sau phiên so tổng khối lượng nến với khối lượng ngày của 48 mã.
+- **Sau phiên:** đọc 15 phút một lần từ 14:50 đến 18:30, thêm lúc 21:00 và 08:30 sáng sau.
+- Chỉ tính khớp lệnh liên tục; bỏ 5 phút đầu buổi chiều vì giờ khớp mới nhất còn là buổi sáng.
+
+## 7. Kết quả và số liệu thực tế
+
+### 7.1 Độ trễ và độ ổn định trong phiên [Đo]
+
+| Chỉ tiêu | 28/12 sáng | 28/12 chiều | 29/12 sáng |
+|---|---|---|---|
+| Loại phiên | Đặc biệt | Đặc biệt | Thường |
+| Đọc bảng giá thành công | 156/157 | 127/128 | 157/157 |
+| Độ phủ mã | 100% | 100% | 99,93% (thiếu KPF, đã hủy niêm yết) |
+| Mã trùng | 0 | 0 | 0 |
+| Trễ bản đọc, P50 / P95 / P99 (giây) | 74 / 433 / 536 | 71 / 489 / – | 74 / 373 / 494 |
+| Trễ nếu giữ bản mới nhất | 73 / 194 / 252 | 71 / 309 / 320 | 73 / 253 / 294 |
+| Phút có trễ dưới 120 giây | 74% | 60% | 70% |
+| Thời gian tải, P50 / P95 / P99 (ms) | 566 / 1.499 / 1.977 | 587 / 1.961 / 3.374 | 617 / 1.709 / 2.327 |
+| Lần đọc có khối lượng lùi | 21/134 | 11/84 | 20/135 |
+| Lần đọc không có gì mới | 38/134 | 30/84 | 50/135 |
+| Nến 1 phút, trễ P50 / P95 / P99 (giây) | 75 / 196 / 413 | 72 / 103 / 194 | 75 / 136 / 383 |
+
+- **Mức yêu cầu 120 giây ở P95: chưa đạt**, kể cả khi giữ bản mới nhất.
+- **Nến** của mã thanh khoản tốt (FPT, HPG, SSI) ổn định: P99 dưới 80 giây. Phần trễ dài là của VGI, mã ít giao dịch.
+
+**Tách ba loại độ trễ:**
+
+| Loại | Số đo |
+|---|---|
+| Nhà cung cấp | Khoảng 70 giây ở P50, 190–310 giây ở P95 (sau khi giữ bản mới nhất) |
+| Thu thập (tải về) | 0,6 giây ở P50, 1,5–2 giây ở P95 |
+| Xử lý nội bộ | Chưa đo. Module chưa có |
+
+Gần như toàn bộ độ trễ nằm ở nhà cung cấp. Tăng tốc phía ta không giúp được.
+
+### 7.2 Độ chính xác so với nguồn khác [Đo]
+
+| Phép so | 28/12 | 29/12 sáng |
+|---|---|---|
+| Khối lượng khớp, VNDirect / VPS, trung vị | 98,0–98,3% | 98,5% |
+| Khối ngoại, VNDirect / VPS, trung vị | 99,6–99,8% | 99,8% |
+| Tổng nến 1 phút so với khối lượng ngày, lệch dưới 1% | 48/48 mã | Chưa có |
+
+Khối lượng VNDirect thấp hơn vì trễ hơn, không phải vì thiếu: cuối phiên hai nguồn bằng nhau.
+
+### 7.3 Số sau phiên về lúc nào [Đo, phiên 28/12]
+
+| Dữ liệu | Về đủ |
+|---|---|
+| Giá, khối lượng khớp | Trước 15:05 |
+| Khối ngoại | Đổi thêm lúc 18:02 và một lần nữa trước 08:30 sáng sau |
+| Thỏa thuận | 63 mã lúc 15:05, 76 mã lúc 21:00 |
+| Tự doanh | 0 mã lúc 18:18, 67 mã lúc 21:00 |
+| Vốn hóa | 0 mã lúc 21:00, 1.515 mã lúc 08:30 sáng sau |
+
+**Với M7:** không được chốt dòng tiền ở lần xuất bản 16:30. Tự doanh chỉ phủ khoảng 67 mã một phiên.
+
+### 7.4 Hạ tầng [Đo]
+
+| Hạng mục | Kết quả |
+|---|---|
+| Hàng đợi GitHub Actions (228 job) | P50 7 giây, P95 19 giây, lâu nhất 22 giây |
+| Lịch chạy của GitHub | Mốc 15:30 bắt đầu trễ 38–59 phút; lịch cảnh báo chỉ chạy khoảng 36% số mốc |
+| Bộ hẹn giờ Cloudflare gọi GitHub | Lệch vài giây so với phút định trước |
+| Một job đọc mỗi phút | Khoảng cách hai lần đọc: P50 60 giây, P95 61–62, dài nhất 120 |
+| Cloudflare ngày 28/12 | 1.439 lượt gọi Worker, 13.042 dòng ghi, 5,08 triệu dòng đọc (**vượt hạn mức 5 triệu**, đã sửa) |
+
+**Dung lượng, theo cách lưu chỉ mã có thay đổi** (28/12: 837 KB, nén còn 170 KB):
+
+| Thời gian | Nén [Ước tính] | Chưa nén [Ước tính] |
+|---|---|---|
+| 1 tháng (21 phiên) | 3,6 MB | 18 MB |
+| 6 tháng (124 phiên) | 21 MB | 104 MB |
+| 12 tháng (248 phiên) | 42 MB | 208 MB |
+
+Lưu nến 1 phút đủ mở, cao, thấp, đóng cho cả thị trường nặng hơn: khoảng 10 KB một mã một phiên khi chưa nén, tối đa khoảng 15 MB một phiên **[Ước tính]**.
+
+**Kết luận về hạ tầng:** thu thập mỗi phút là làm được trên hạ tầng miễn phí, với điều kiện gọi bằng Cloudflare và chạy một job dài mỗi buổi. Hạn chế: job hỏng giữa buổi thì mất đoạn đó, không có cam kết dịch vụ, và không bù được độ trễ của nguồn.
+
+### 7.5 Dữ liệu nào có ở đâu
+
+| Dữ liệu | VNDirect | VPS (chưa có quyền) | Nguồn có tài liệu chính thức |
+|---|---|---|---|
+| Nến 1 phút | Có, từ khoảng 29/06/2026 | – | SSI FastConnect: có, 1 năm lịch sử |
+| Giá, khối lượng, giá trị | Có | Có | SSI, DNSE |
+| Mua, bán chủ động | Chưa thấy | Chưa thấy; chỉ có bên của lệnh khớp cuối | Chưa rõ |
+| Khối ngoại trong phiên | Có | Có | SSI, chưa kiểm |
+| Tự doanh | Sau phiên, khoảng 67 mã | – | Chưa rõ |
+| Dòng tiền ngành | Tính từ giá trị và phân ngành | – | – |
+| Độ sâu lệnh | Chưa thấy | 3 bước giá mỗi bên | Chưa rõ |
+
+### 7.6 Điều kiện sử dụng
+
+| Nguồn | Tự động đọc | Hiển thị trên trang | Chi phí | Đánh giá |
+|---|---|---|---|---|
+| VNDirect `api-finfo` | `robots.txt` cho phép; cấm dùng huấn luyện AI | Chỉ nên hiển thị số tổng hợp | 0 đồng | Giữ cho cuối ngày |
+| VNDirect `dchart` | Không có tài liệu, không có `robots.txt` | Chưa có quyền rõ ràng | 0 đồng | Chỉ khảo sát |
+| VPS | Điều khoản yêu cầu có văn bản đồng ý | Không | 0 đồng | **Không bật** |
+| SSI FastConnect | Có tài liệu, cần tài khoản được duyệt | Chưa rõ | Chưa rõ | Ứng viên chính |
+| DNSE LightSpeed | Có tài liệu, cần tài khoản | Chưa rõ | Chưa rõ | Ứng viên dự phòng |
+
+Giới hạn số lần gọi của VNDirect không được công bố. Khảo sát chưa bị chặn lần nào ở mức một lần mỗi phút.
+
+### 7.7 Trạng thái theo module
+
+| Module | Trạng thái | Lý do |
+|---|---|---|
+| M1A, thu thập trong phiên | PENDING | Chưa đủ phiên; bảng giá VNDirect không đạt 120 giây; chưa có quyền khai thác rõ ràng |
+| M1B, cảnh báo trong phiên | PENDING | Chờ M1A |
+| M7, dòng tiền | PENDING | Chưa đủ phiên; số về muộn, tự doanh phủ hẹp |
+
+## 8. Bằng chứng có thể kiểm tra lại
+
+- Khảo sát: run `52200804503`, `52233963028`, `52310218859` (28/12), `52423525968` (sáng 29/12). Ca chiều 29/12 là run `52458824759`, đang chạy đến 18:30.
+- Mọi lần đọc được lưu trong artifact 90 ngày, tức đến cuối tháng 3/2027.
+
+## 9. Hạn chế còn tồn tại
+
+- Một buổi sáng phiên thường không đại diện cho 5 phiên. Phiên 28/12 thanh khoản khác thường.
+- Độ trễ đo theo giờ khớp mới nhất của cả thị trường. Từng mã có thể trễ hơn.
+- Chưa có nguồn thứ ba để phân xử khi VNDirect và VPS lệch nhau.
+- Chưa chứng minh lịch sử nến trượt dần. Mốc 29/06 cách hôm nay đúng 6 tháng nên **có thể** mỗi ngày mất thêm một ngày cũ.
+
+## 10. Nhiệm vụ chưa hoàn thành
+
+| Việc | Khi nào |
+|---|---|
+| Đủ 5 phiên thường | Hết 05/01/2027, hệ thống tự đo |
+| Tổng hợp và kết luận M1, M7 | Từ 06/01/2027 |
+| Kiểm mốc đầu của lịch sử nến có trượt không | Đọc lại sau vài phiên |
+
+## 11. Đề xuất bước tiếp theo
+
+1. Để khảo sát chạy tiếp, không đổi gì.
+2. **Bạn hỏi SSI và DNSE** về phí, giới hạn số lần gọi và quyền hiển thị lại trên trang công khai. Tôi không đăng ký thay. Đây là việc quyết định M1 có làm được hay không.
+3. **Kiến trúc nếu sau này được duyệt:** Cloudflare gọi đúng giờ → một job dài mỗi buổi đọc mỗi phút, luôn giữ bản mới nhất → lưu phần thay đổi → sau phiên thay bằng nến chính thức. Trang chỉ hiển thị số tổng hợp kèm giờ dữ liệu.
+4. Nếu lịch sử nến trượt thật, cân nhắc lưu nến của riêng những ngày có tin quan trọng. Việc này thuộc M1A nên cần bạn duyệt và cần rõ quyền khai thác trước.
