@@ -141,7 +141,14 @@ export const homeExch = (code, ms, floor) => { const f = XF.floorAt(code, vnDay(
 
 /* ---------- chống trùng ---------- */
 const STOP = new Set("của và về việc các cho với theo tại năm ngày số thông báo công bố thông tin ctcp công ty cổ phần tổng tập đoàn the of a an to on for in".split(" "));
-export const REV_RE = /\b(sửa đổi|đính chính|điều chỉnh lại|bổ sung thông tin|thay thế|cập nhật|đính kèm lại|công bố lại)\b|\((sửa đổi|bổ sung|đính chính|thay thế|lần \d)\)/i;
+/* ranh giới từ viết bằng \p{L}: \b của JavaScript chỉ hiểu chữ không dấu, nên "đính chính", "điều chỉnh lại", "thay thế" trước đây không bao giờ khớp */
+export const REV_RE = /(?<![\p{L}\p{N}])(sửa đổi|đính chính|điều chỉnh lại|bổ sung thông tin|thay thế|cập nhật|đính kèm lại|công bố lại)(?![\p{L}\p{N}])|\((sửa đổi|bổ sung|đính chính|thay thế|lần \d)\)/iu;
+/* kỳ và phạm vi của văn bản: đính chính BCTC riêng 2025 không phải bản sửa của BCTC hợp nhất 2025 hay BCTC riêng 2024, dù tiêu đề giống nhau trên 60% */
+const ROMAN = { i: "1", ii: "2", iii: "3", iv: "4" };
+export function scope(title) {
+  const t = String(title || "").normalize("NFC").toLowerCase(), q = (t.match(/quý\s*(iv|i{1,3}|[1-4])(?![\p{L}\p{N}])/u) || [])[1];
+  return [[...new Set(t.match(/(?<!\d)20\d\d(?!\d)/g) || [])].sort().join(), q ? ROMAN[q] || q : "", /bán niên|6 tháng/.test(t) ? "bn" : "", /hợp nhất/.test(t) ? "hn" : /riêng|công ty mẹ/.test(t) ? "r" : ""].join("|");
+}
 export function tokens(title) {
   return new Set(String(title || "").normalize("NFC").toLowerCase().replace(REV_RE, " ").replace(/[^\p{L}\p{N}]+/gu, " ").split(" ").filter(w => w && !STOP.has(w)));
 }
@@ -175,9 +182,9 @@ export function matchEvent(item, cands, exactEid) {
 /* tin sửa đổi của một sự kiện đã có (cùng mã, cùng nguồn sở, tiêu đề giống sau khi bỏ chữ "sửa đổi"…) */
 export function matchRevision(item, cands) {
   if (!REV_RE.test(item.title || "")) return null;
-  const tk = tokens(item.title); let best = null;
+  const tk = tokens(item.title), sp = scope(item.title); let best = null;
   for (const c of cands) {
-    if (!item.code || c.code !== item.code) continue;
+    if (!item.code || c.code !== item.code || scope(c.title) !== sp) continue;
     const sc = sim(tk, c.tk || tokens(c.title));
     if (sc >= 0.6 && (!best || sc > best.sc)) best = { eid: c.eid, sc };
   }

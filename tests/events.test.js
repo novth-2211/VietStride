@@ -467,3 +467,14 @@ test("Chuyển sàn: đo riêng nhóm mã chuyển, tách trước và sau; sau 
   st.q("INSERT INTO src(skey,eid,s,sid,code,title,pub,prec,seen,how,bf) VALUES('hnx:950','hose:900','hnx','950','SHS','x','2026-12-28T02:00:00Z','min',?,'thu',0)", T2);
   st.refreshPub("hose:900"); assert.equal(ev(st, "WHERE eid='hose:900'")[0].t_pub, "2026-12-28T03:11:00Z", "giờ công bố theo HOSE");
 });
+
+test("Bản đính chính: nhận ra chữ có dấu ở đầu và cuối từ; không gắn nhầm sang kỳ khác hay phạm vi khác", async () => {
+  const M = await imp("events.js"), P = Date.parse("2026-12-24T03:00:00Z");
+  // tiêu đề thật của tuần 21–28/12/2026, trước khi sửa không cái nào được nhận ra
+  for (const t of ["DCF: Công văn đính chính Báo cáo tài chính riêng năm 2024", "PRC: Đính chính thông tin đã công bố Báo cáo kết quả đợt chào bán cổ phiếu ra công chúng số 30", "STB: Nghị quyết HĐQT về việc thay thế Nghị quyết số 0205.2026.NQ.BOD", "AAA: Điều chỉnh lại thời gian"]) assert.equal(M.REV_RE.test(t), true, t);
+  for (const t of ["AAA: Nghị quyết Hội đồng quản trị", "AAA: Báo cáo tài chính quý 3 năm 2026", "AAA: Quyết định điều chỉnh lãi suất"]) assert.equal(M.REV_RE.test(t), false, t);
+  const c = (eid, title) => ({ eid, code: "DCF", title, pub: P }), L = [c("a", "Báo cáo tài chính riêng năm 2024"), c("b", "Báo cáo tài chính Hợp nhất năm 2025"), c("c", "Báo cáo tài chính riêng năm 2025"), c("d", "Báo cáo tài chính riêng Quý 3 năm 2026")];
+  const rev = t => (M.matchRevision({ code: "DCF", title: t }, L) || {}).eid || null;
+  assert.equal(rev("Đính chính Báo cáo tài chính riêng năm 2025"), "c"); assert.equal(rev("Đính chính Báo cáo tài chính Hợp nhất năm 2025"), "b"); assert.equal(rev("Đính chính Báo cáo tài chính riêng Quý III/2026"), "d");
+  assert.equal(rev("Đính chính Báo cáo tài chính Hợp nhất năm 2024"), null, "chưa có bản gốc hợp nhất 2024: là sự kiện mới, không gắn nhầm");
+});
