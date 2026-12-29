@@ -22,8 +22,8 @@ const TYPES={
   com:{n:"Giá nguyên vật liệu",d:"Biến động 20 phiên của hàng hóa, tỷ giá vượt 1,5 độ lệch chuẩn của chính nó trong một năm; gán cho ngành theo chiều tác động."},
   sd:{n:"Cung cầu ngành",d:"Khi đa số doanh nghiệp trong ngành đã công bố quý: trung vị biên lợi nhuận gộp và doanh thu so với cùng kỳ cùng cải thiện hoặc cùng xấu đi."},
   deal:{n:"Hợp đồng lớn, backlog",d:"Công bố thông tin có ký hợp đồng, trúng thầu, đơn hàng. Chưa đánh giá được quy mô so với doanh thu (cần AI đọc văn bản)."},
-  cat:{n:"Chất xúc tác",d:"Lợi nhuận quý tăng hoặc giảm vượt xu hướng, có lãi trở lại, cổ tức tiền cao, người nội bộ đăng ký mua, phát hành thêm."},
-  risk:{n:"Rủi ro mới",d:"Bị đưa vào diện cảnh báo, kiểm soát, đình chỉ; ý kiến kiểm toán ngoại trừ; chậm nộp báo cáo; xử phạt; người nội bộ đăng ký bán; chuyển lỗ; đòn bẩy tăng mạnh."}
+  cat:{n:"Chất xúc tác",d:"Lợi nhuận 4 quý gần nhất tăng hoặc giảm vượt xu hướng, có lãi trở lại, cổ tức tiền cao, người nội bộ đăng ký mua, phát hành thêm."},
+  risk:{n:"Rủi ro mới",d:"Bị đưa vào diện cảnh báo, kiểm soát, đình chỉ; ý kiến kiểm toán ngoại trừ; chậm nộp báo cáo; xử phạt; người nội bộ đăng ký bán; lợi nhuận 4 quý gần nhất chuyển lỗ; đòn bẩy tăng mạnh."}
 };
 const PRICED={
   chua:{n:"Chưa phản ánh",d:"Giá chưa đi theo hướng của thông tin so với ngành và VN-Index."},
@@ -92,6 +92,9 @@ const lastIdx=(D,iso)=>{ let lo=0,hi=D.N-1,r=-1; while(lo<=hi){ const m=(lo+hi)>
 const r2=x=>num(x)?Math.round(x*1e4)/1e4:null;
 const sc=x=>Math.round(clamp(x,0,100));
 const vn=x=>String(x).replace(".",",");
+const LN4="Lợi nhuận 4 quý gần nhất ";
+/* Sổ tín hiệu trước 29/12/2026 ghi "Lợi nhuận quý", "Quý ... chuyển sang lỗ", "Quý ... có lãi trở lại" cho số cộng dồn 4 quý. Sổ giữ nguyên; chỉ đổi tên khi hiển thị. */
+const relabel=ti=>String(ti).replace(/^Lợi nhuận quý (\d\/\d{4}) (?=tăng|giảm)/,LN4+"(đến quý $1) ").replace(/^Quý (\d\/\d{4}) (?=chuyển sang lỗ|có lãi trở lại)/,LN4+"(đến quý $1) ");
 const qMinus4=q=>(+q.slice(0,4)-1)+q.slice(4);
 const qPrev=q=>{ const y=+q.slice(0,4), m=+q.slice(5,7); return m===3?(y-1)+"-12-31":y+"-"+["","","","","","","03-31","","","06-30","","","09-30"][m]; };
 function secRet(D,sec,a,b,except){
@@ -301,7 +304,7 @@ function detect(D,opt={}){
       ti:"Quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+": trung vị biên gộp ngành "+(mg>=0?"tăng":"giảm")+" "+Math.abs(mg*100).toFixed(1).replace(".",",")+" điểm %, doanh thu "+(mr>=0?"+":"")+(mr*100).toFixed(0)+"% so với cùng kỳ ("+pub.length+"/"+byI4[k].length+" doanh nghiệp đã công bố)",
       x:{q:Q,mg:r2(mg),mr:r2(mr),up:r2(up),n:pub.length,of:byI4[k].length}},pricedGroup(D,codes,iEv,iNow,dir));
   }
-  /* 9a, 10: lợi nhuận quý và đòn bẩy */
+  /* 9a, 10: lợi nhuận 4 quý gần nhất (np = mã 52015 của VNDirect, cộng dồn 4 quý, không phải riêng quý) và đòn bẩy */
   for(const code in D.q){
     if(!D.info[code]||!D.px[code]) continue;
     const fp=D.fspub[code]||{}, Q=Object.keys(fp).filter(q=>fp[q].slice(0,10)<=asOf).sort().pop(); if(!Q) continue;
@@ -312,12 +315,12 @@ function detect(D,opt={}){
       if(b>0&&Math.max(Math.abs(a),b)>=20e9){
         const g=a/b-1, base=[]; let q=Q; for(let k=0;k<4;k++){ q=qPrev(q); const x=np[q],y=np[qMinus4(q)]; if(num(x)&&y>0) base.push(x/y-1); }
         const bm=base.length>=2?median(base):0;
-        if(a<0) add({id:"risk|"+code+"|lo|"+Q,t:"risk",code,d:dEv,dir:-1,sc:65,ti:"Quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+" chuyển sang lỗ "+(a/1e9).toFixed(0)+" tỷ (cùng kỳ lãi "+(b/1e9).toFixed(0)+" tỷ)",x:{q:Q,np:a,np4:b}},pricedIn(D,code,iEv,iNow,-1));
+        if(a<0) add({id:"risk|"+code+"|lo|"+Q,t:"risk",code,d:dEv,dir:-1,sc:65,ti:LN4+"(đến quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+") chuyển sang lỗ "+(a/1e9).toFixed(0)+" tỷ (cùng kỳ lãi "+(b/1e9).toFixed(0)+" tỷ)",x:{q:Q,np:a,np4:b}},pricedIn(D,code,iEv,iNow,-1));
         else if(Math.abs(g)>=.3&&Math.abs(g-bm)>=.25&&Math.sign(g)===Math.sign(g-bm))
           add({id:"cat|"+code+"|lnq|"+Q,t:"cat",code,d:dEv,dir:Math.sign(g),sc:sc(30+20*Math.min(Math.abs(g),2)/2+30*Math.min(Math.abs(g-bm),1)),
-            ti:"Lợi nhuận quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+" "+(g>0?"tăng":"giảm")+" "+Math.abs(g*100).toFixed(0)+"% so với cùng kỳ, xu hướng 4 quý trước "+(bm>=0?"+":"")+(bm*100).toFixed(0)+"%",
+            ti:LN4+"(đến quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+") "+(g>0?"tăng":"giảm")+" "+Math.abs(g*100).toFixed(0)+"% so với cùng kỳ, xu hướng 4 quý trước "+(bm>=0?"+":"")+(bm*100).toFixed(0)+"%",
             x:{q:Q,g:r2(g),base:r2(bm),np:a}},pricedIn(D,code,iEv,iNow,Math.sign(g)));
-      } else if(b<=0&&a>=10e9) add({id:"cat|"+code+"|lai|"+Q,t:"cat",code,d:dEv,dir:1,sc:55,ti:"Quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+" có lãi trở lại "+(a/1e9).toFixed(0)+" tỷ (cùng kỳ "+(b/1e9).toFixed(0)+" tỷ)",x:{q:Q,np:a,np4:b}},pricedIn(D,code,iEv,iNow,1));
+      } else if(b<=0&&a>=10e9) add({id:"cat|"+code+"|lai|"+Q,t:"cat",code,d:dEv,dir:1,sc:55,ti:LN4+"(đến quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+") có lãi trở lại "+(a/1e9).toFixed(0)+" tỷ (cùng kỳ "+(b/1e9).toFixed(0)+" tỷ)",x:{q:Q,np:a,np4:b}},pricedIn(D,code,iEv,iNow,1));
     }
     const de=s.de||{}, isF=/Ngân hàng|Dịch vụ tài chính|Bảo hiểm/.test(D.info[code].i||"");
     if(!isF&&num(de[Q])&&num(de[Qp])&&de[Q]>=1.5&&de[Q]-de[Qp]>=.5)
@@ -360,6 +363,6 @@ function detect(D,opt={}){
   return {asOf,ver:VER,n:out.length,signals:out.sort((p,q)=>q.sc-p.sc)};
 }
 
-const S={VER,TYPES,PRICED,COM_N,EV_DAYS,RX_RISK,RX_RISK_NO,RX_DEAL,RX_DEAL_NO,build,detect,pricedIn,classify,isoOfUnix,comAt,flowAt,volAt,rotAt};
+const S={VER,TYPES,PRICED,COM_N,EV_DAYS,RX_RISK,RX_RISK_NO,RX_DEAL,RX_DEAL_NO,build,detect,relabel,pricedIn,classify,isoOfUnix,comAt,flowAt,volAt,rotAt};
 if(typeof module==="object"&&module.exports) module.exports=S; else root.VSSignals=S;
 })(typeof globalThis!=="undefined"?globalThis:this);

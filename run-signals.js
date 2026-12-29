@@ -52,7 +52,7 @@ for(const R of runs) for(const s of R.res.signals){ if(seen.has(s.id)) continue;
 books[key]=book;
 for(const f in books) man.files[f]=wr(f,books[f]);
 const from=new Date(Date.parse(res.asOf)-30*864e5).toISOString().slice(0,10), recent=[];
-for(const f in books) for(const s of books[f].r) if(s.d>=from) recent.push(s);
+for(const f in books) for(const s of books[f].r) if(s.d>=from) recent.push({...s,ti:S.relabel(s.ti)});
 recent.sort((p,q)=>p.d<q.d?1:p.d>q.d?-1:q.sc-p.sc);
 man.files["sig/latest.json"]=wr("sig/latest.json",{updated:at,asOf:res.asOf,ver:S.VER,types:S.TYPES,priced:S.PRICED,r:recent});
 man.status=man.status||{}; man.status.sig=`ok: ${added} tín hiệu mới, ${recent.length} tín hiệu trong 30 ngày`;
