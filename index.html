@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VietStride · Sổ tín hiệu chứng khoán</title>
-<meta name="description" content="Tổng quan thị trường, bảng điện, danh sách theo dõi và bộ lọc tín hiệu cho 1.500+ cổ phiếu HOSE, HNX, UPCoM.">
+<meta name="description" content="Tổng quan thị trường, bảng điện, danh sách theo dõi và bộ lọc tín hiệu cho 1.500+ cổ phiếu HOSE, UPCoM.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f4f7a'/%3E%3Cpath d='M6 22l7-8 5 5 8-10' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
@@ -135,8 +135,8 @@ select.btn{padding:6px 8px}
 .loading{padding:24px 16px;text-align:center;color:var(--muted);font-size:.85rem}
 
 /* index block */
-.icards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-@media (max-width:620px){.icards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.icards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:620px){.icards{grid-template-columns:repeat(2,minmax(0,1fr))}.icard:first-child{grid-column:1/-1}}
 .icard{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:9px 11px;text-align:left;display:flex;flex-direction:column;gap:1px;min-width:0}
 .icard[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .icard .v{font-family:var(--f-num);font-size:1.2rem;font-weight:600;line-height:1.2}
@@ -465,7 +465,7 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
   <header class="top">
     <div>
       <h1 id="pageTitle">Tổng quan thị trường</h1>
-      <div class="meta"><span id="floors">HOSE · HNX · UPCoM</span> — <span id="asof">đang tải…</span> · giá nghìn đồng</div>
+      <div class="meta"><span id="floors">HOSE · UPCoM</span> — <span id="asof">đang tải…</span> · giá nghìn đồng</div>
     </div>
   </header>
   <div>
@@ -511,7 +511,7 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
         <div class="kv" id="liqStats"></div>
         <div class="legend" style="margin:10px 0 4px">
           <span><i class="sq" style="background:var(--s1)"></i>HOSE</span>
-          <span><i class="sq" style="background:var(--s2)"></i>HNX</span>
+          <span><i class="sq" style="background:var(--s2)"></i>HNX (đến 23/12/2026)</span>
           <span><i class="sq" style="background:var(--s3)"></i>UPCoM</span>
           <span><i style="background:var(--ink)"></i>Bình quân 20 phiên</span>
         </div>
@@ -559,9 +559,8 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
       </div>
       <div class="filters" style="border:0;padding-bottom:0">
         <div class="seg" id="movFloor" role="group" aria-label="Sàn">
-          <button type="button" data-v="all" aria-pressed="true">Cả 3 sàn</button>
+          <button type="button" data-v="all" aria-pressed="true">Tất cả</button>
           <button type="button" data-v="HOSE" aria-pressed="false">HOSE</button>
-          <button type="button" data-v="HNX" aria-pressed="false">HNX</button>
           <button type="button" data-v="UPCOM" aria-pressed="false">UPCoM</button>
         </div>
       </div>
@@ -574,7 +573,6 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
         <h2>Nhóm dẫn dắt thị trường</h2>
         <div class="seg" id="leadSeg" role="group" aria-label="Chỉ số">
           <button type="button" data-v="VNINDEX" aria-pressed="true">VN-Index</button>
-          <button type="button" data-v="HNX" aria-pressed="false">HNX</button>
           <button type="button" data-v="UPCOM" aria-pressed="false">UPCoM</button>
         </div>
       </div>
@@ -675,8 +673,6 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
       <div class="seg" id="bFloor" role="group" aria-label="Nhóm mã">
         <button type="button" data-v="VN30" aria-pressed="false">VN30</button>
         <button type="button" data-v="HOSE" aria-pressed="true">HOSE</button>
-        <button type="button" data-v="HNX30" aria-pressed="false">HNX30</button>
-        <button type="button" data-v="HNX" aria-pressed="false">HNX</button>
         <button type="button" data-v="UPCOM" aria-pressed="false">UPCoM</button>
         <button type="button" data-v="STAR" aria-pressed="false">★ Theo dõi</button>
       </div>
@@ -734,10 +730,9 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
     <article class="card c12">
       <div class="filters" style="border:0">
         <div class="seg" id="sFloor" role="group" aria-label="Sàn">
-          <button type="button" data-v="all" aria-pressed="true">Cả 3 sàn</button>
+          <button type="button" data-v="all" aria-pressed="true">Tất cả</button>
           <button type="button" data-v="VN30" aria-pressed="false">VN30</button>
           <button type="button" data-v="HOSE" aria-pressed="false">HOSE</button>
-          <button type="button" data-v="HNX" aria-pressed="false">HNX</button>
           <button type="button" data-v="UPCOM" aria-pressed="false">UPCoM</button>
           <button type="button" data-v="STAR" aria-pressed="false">★ Theo dõi</button>
         </div>
@@ -849,10 +844,9 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
       </div>
       <div class="filters">
         <div class="seg" id="floorSeg" role="group" aria-label="Sàn">
-          <button type="button" data-v="all" aria-pressed="true">Cả 3 sàn</button>
+          <button type="button" data-v="all" aria-pressed="true">Tất cả</button>
           <button type="button" data-v="VN30" aria-pressed="false">VN30</button>
           <button type="button" data-v="HOSE" aria-pressed="false">HOSE</button>
-          <button type="button" data-v="HNX" aria-pressed="false">HNX</button>
           <button type="button" data-v="UPCOM" aria-pressed="false">UPCoM</button>
         </div>
         <select id="industry" class="btn" aria-label="Ngành"><option value="">Mọi ngành</option></select>
@@ -977,7 +971,7 @@ svg.spark line.zero{stroke:var(--muted);stroke-width:.6;stroke-dasharray:2 2}
   </section>
 
   <footer class="foot">
-    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo mô hình 100 điểm (sức khỏe tài chính 20, tăng trưởng 15, định giá 20, lợi thế cạnh tranh 10, vĩ mô 5, ngành 10, kỹ thuật 5, dòng tiền 5, tâm lý 2, rủi ro 8) và định giá theo từng nhóm ngành. Vĩ mô lấy từ Cục Thống kê, Ngân hàng Nhà nước, IMF, World Bank và FRED; biến dẫn dắt ngành dùng giá hàng hóa và tỷ giá. Tin tức xếp theo độ tin cậy: S chính thức, A dữ liệu ngành, B công ty chứng khoán, C báo chí, D diễn đàn (chỉ đo tâm lý). Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, HNX ±10%, UPCoM ±15%. Nguồn dữ liệu: VNDirect, bảng điện VPS, Cục Thống kê, Ngân hàng Nhà nước, IMF, World Bank, FRED, CafeF, VnExpress, F319.</p>
+    <p class="note">Tín hiệu và nhận định được tính tự động từ dữ liệu giá và báo cáo tài chính công khai theo mô hình 100 điểm (sức khỏe tài chính 20, tăng trưởng 15, định giá 20, lợi thế cạnh tranh 10, vĩ mô 5, ngành 10, kỹ thuật 5, dòng tiền 5, tâm lý 2, rủi ro 8) và định giá theo từng nhóm ngành. Vĩ mô lấy từ Cục Thống kê, Ngân hàng Nhà nước, IMF, World Bank và FRED; biến dẫn dắt ngành dùng giá hàng hóa và tỷ giá. Tin tức xếp theo độ tin cậy: S chính thức, A dữ liệu ngành, B công ty chứng khoán, C báo chí, D diễn đàn (chỉ đo tâm lý). Kết quả chỉ để tham khảo và sàng lọc, không phải lời khuyên đầu tư cá nhân. Chỉ số cơ bản theo báo cáo quý gần nhất; P/E và P/B được tính lại theo giá hiện tại. Biên độ: HOSE ±7%, UPCoM ±15%. Nguồn dữ liệu: VNDirect, bảng điện VPS, Cục Thống kê, Ngân hàng Nhà nước, IMF, World Bank, FRED, CafeF, VnExpress, F319.</p>
     <p class="note" id="liveNote"></p>
   </footer>
 </div>

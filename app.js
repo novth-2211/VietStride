@@ -495,6 +495,7 @@ function mergeIndex(s,j){
 function idxAt(sym,t){ const ix=U.indices[sym]; if(!ix) return null; const p=ix.t.indexOf(t); return p>=0?ix.c[p]:null; }
 const inGroup=(code,g)=>{ const inf=INFO[code]; if(!inf) return false; if(g==="all") return true; if(g==="STAR") return stars.has(code); if(g==="VN30"||g==="HNX30") return inf.x===g; if(g==="VNINDEX") return inf.f==="HOSE"; return inf.f===g; };
 const floorGone=f=>XF.T.some(t=>t.all&&t.from===f&&todayIso()>=t.first);   // sàn không còn cổ phiếu niêm yết
+const idxGone=s=>floorGone(s)&&!XF.indexOn(s,todayIso());   // chỉ số đã dừng cùng sàn: không hiện thẻ, dữ liệu cũ vẫn giữ trong kho
 /* ghi chú chuyển sàn của một mã: trong đợt chuyển và 30 ngày sau đó */
 function moveNote(code){ const t=XF.find(code), d=todayIso(); if(!t||d>new Date(Date.parse(t.first)+30*864e5).toISOString().slice(0,10)) return "";
   return d<t.halt[0]?" · chuyển sang "+t.to+" từ "+dmy(t.first)+" (tạm ngừng "+t.halt.map(dm).join(", ")+")":d<t.first?" · tạm ngừng để chuyển sang "+t.to+", giao dịch lại "+dmy(t.first):" · chuyển từ "+t.from+" ngày "+dmy(t.first)+(t.full&&d<t.full?", phiên đầu chỉ khớp lệnh lô chẵn, chưa có thỏa thuận và lô lẻ":""); }
@@ -553,7 +554,7 @@ function chartOpts(){ return {autoSize:true,layout:{background:{type:"solid",col
 function renderIdxCards(){
   const box=$("icards");
   if(!box.children.length){
-    for(const x of IDX){ if(!U.indices[x.s]||!U.indices[x.s].c.length) continue;
+    for(const x of IDX){ if(!U.indices[x.s]||!U.indices[x.s].c.length||idxGone(x.s)) continue;
       box.append(el("button",{type:"button",class:"icard","data-idx":x.s,"aria-pressed":String(x.s===OV.idx)},
         el("span",{class:"label",text:x.n}),el("span",{class:"v",text:"—"}),el("span",{class:"ch"}),el("span",{class:"br"}),el("canvas")));
     }
@@ -578,10 +579,10 @@ function drawSpark(cv,a){
   g.lineTo(X(a.length-1),h);g.lineTo(0,h);g.closePath();g.globalAlpha=.12;g.fillStyle=col;g.fill();g.globalAlpha=1;
   g.beginPath();g.arc(X(a.length-1),Y(a[a.length-1]),2.5,0,7);g.fillStyle=col;g.fill();
 }
-let xChart=null, xs={};
+let xChart=null, xs={}, xFit=true;   // xFit: biểu đồ vừa dựng, lần vẽ đầu phải áp khung thời gian đang chọn
 function buildIdxChart(){
   if(!LC) return; if(xChart) xChart.remove();
-  xChart=LC.createChart($("idxChart"),chartOpts());
+  xChart=LC.createChart($("idxChart"),chartOpts()); xFit=true;
   xChart.priceScale("right").applyOptions({scaleMargins:{top:.06,bottom:.2}});
   xs.candle=xChart.addCandlestickSeries({upColor:css("--up"),downColor:css("--down"),wickUpColor:css("--up"),wickDownColor:css("--down"),borderVisible:false});
   xs.area=xChart.addAreaSeries({lineColor:css("--accent"),topColor:css("--accent")+"44",bottomColor:css("--accent")+"05",lineWidth:2,priceLineVisible:false});
@@ -640,7 +641,7 @@ async function fillIdxChart(fit){
   const pts=a=>a.map((v,k)=>v==null?{time:T[k]}:{time:T[k],value:v});
   xs.ma20.setData(pts(sma(ix.c,20))); xs.ma50.setData(pts(sma(ix.c,50)));
   xChart.applyOptions({timeScale:{timeVisible:false}});
-  if(fit!==false){ const n=T.length, R=+OV.range, f=()=>xChart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-R),to:n+1}); f(); requestAnimationFrame(()=>requestAnimationFrame(f)); }
+  if(fit!==false||xFit){ xFit=false; const n=T.length, R=+OV.range, f=()=>xChart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-R),to:n+1}); f(); requestAnimationFrame(()=>requestAnimationFrame(f)); }
   $("idxTime").textContent="Nến ngày · MA20 (xanh), MA50 (vàng)";
   showOhlc(null);
 }
@@ -2195,7 +2196,7 @@ $("board").querySelector("thead").addEventListener("click",e=>{ const th=e.targe
 $("bAuto").checked=ls.get("bauto",true); $("bAuto").addEventListener("change",()=>ls.set("bauto",$("bAuto").checked));
 setInterval(()=>{ if(tab==="board"&&$("bAuto").checked&&inSession()&&!document.hidden) loadBoard(); },10000);
 $("wAdd").addEventListener("submit",e=>{ e.preventDefault(); const c=$("wCode").value.trim().toUpperCase(); if(!c) return;
-  if(!INFO[c]){ $("wMsg").textContent="Không tìm thấy mã "+c+" trên HOSE, HNX, UPCoM."; return; }
+  if(!INFO[c]){ $("wMsg").textContent="Không tìm thấy mã "+c+" trên HOSE, UPCoM."; return; }
   $("wMsg").textContent=""; $("wCode").value=""; openAdd(c,stars.has(c)?"buy":undefined); });
 ["industry","liq"].forEach(id=>$(id).addEventListener("change",()=>{ page=0; renderRows(); }));
 let st; $("search").addEventListener("input",()=>{ clearTimeout(st); st=setTimeout(()=>{ page=0; renderRows(); },150); });
@@ -2287,12 +2288,12 @@ async function boot(){
   try{ const [cfg,h]=await Promise.all(["exchange-transfer.json","data/a/floor.json"].map(p=>fetch(p,{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null))); XF=VSExchange.create(cfg,h); }catch(e){ console.error(e); }
   fetch("data/a/status-now.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.s){ STAT=j.s; if(selected&&INFO[selected]) $("dSect").textContent=(INFO[selected].i||"Chưa phân ngành")+" · "+(INFO[selected].f==="UPCOM"?"UPCoM":INFO[selected].f)+(INFO[selected].x?" · "+INFO[selected].x:"")+statNote(selected)+moveNote(selected); } }).catch(()=>{});
   await fetch("data/a/cov.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.d) COV=j; }).catch(()=>{});
-  if(floorGone("HNX")){ document.querySelectorAll('[data-v="HNX"],[data-v="HNX30"]').forEach(b=>b.remove()); document.querySelectorAll('#movFloor [data-v="all"]').forEach(b=>{ b.textContent="Tất cả"; }); $("floors").textContent="HOSE · UPCoM";
+  if(floorGone("HNX")){ document.querySelectorAll('[data-v="HNX"],[data-v="HNX30"]').forEach(b=>b.remove()); $("floors").textContent="HOSE · UPCoM";
     if(/^HNX/.test(BRD.floor)){ BRD.floor="HOSE"; ls.set("bfloor","HOSE"); document.querySelectorAll("#bFloor button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v==="HOSE"))); } }
   D=U.dates.slice(); bandDate=Date.parse(U.bandDate+"T00:00:00Z")/1000;
   for(const s of U.stocks){ INFO[s.c]={n:s.n,nn:norm(s.n),f:XF.effective(s.c,s.f,todayIso()).f,i:s.i,i4:s.i4,x:s.x==="HNX30"&&floorGone("HNX")?null:s.x,fu:s.fu}; if(s.b) BAND[s.c]=s.b; }
   if(!INFO[selected]) selected="FPT";
-  if(!U.indices[OV.idx]) OV.idx="VNINDEX";
+  if(!U.indices[OV.idx]||idxGone(OV.idx)){ OV.idx="VNINDEX"; ls.set("idx",OV.idx); }
   const inds=[...new Set(U.stocks.map(s=>s.i).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"vi"));
   inds.forEach(x=>{ $("industry").append(el("option",{value:x,text:x})); $("sInd").append(el("option",{value:x,text:x})); });
   $("codeList").replaceChildren(...U.stocks.map(s=>el("option",{value:s.c,text:s.n})));
