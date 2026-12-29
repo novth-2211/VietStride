@@ -4,8 +4,8 @@ const T=[]; for(let d=Date.parse("2026-01-05");T.length<100;d+=864e5){ const w=n
 const Q="2026-03-31", Q4="2025-03-31", NP={AAA:[200e9,100e9],BBB:[-5e9,50e9],CCC:[20e9,-30e9],DDD:[40e9,100e9]};   // [4 quý đến Q, 4 quý cùng kỳ]
 function run(){
   const f=x=>T.map(()=>x), s={}, q={}, fspub={};
-  for(const c in NP){ s[c]={o:f(20),h:f(20),l:f(20),c:f(20),ac:f(20),v:f(1e6),val:f(20e9)}; q[c]={np:{[Q]:NP[c][0],[Q4]:NP[c][1]}}; fspub[c]={[Q]:"2026-04-28"}; }
-  return S.detect(S.build({shards:[{t:T,s}],uni:{stocks:Object.keys(NP).map(c=>({c,f:"HOSE",i:"A"}))},ix:{VNINDEX:{t:T,c:f(1000),o:f(1000)}},q:{s:q},fspub,xf:{T:[]}}),{look:60}).signals;
+  for(const c in NP){ s[c]={o:f(20),h:f(20),l:f(20),c:f(20),ac:f(20),v:f(1e6),val:f(20e9)}; q[c]={np:{[Q]:NP[c][0],[Q4]:NP[c][1]}}; fspub[c]={[Q]:T[97]}; }
+  return S.detect(S.build({shards:[{t:T,s}],uni:{stocks:Object.keys(NP).map(c=>({c,f:"HOSE",i:"A"}))},ix:{VNINDEX:{t:T,c:f(1000),o:f(1000)}},q:{s:q},fspub,xf:{T:[]}}),{look:1}).signals;
 }
 test("Tín hiệu lợi nhuận: số là cộng dồn 4 quý nên tên phải ghi 4 quý gần nhất; mã, chiều, điểm và số không đổi",()=>{
   const by=Object.fromEntries(run().map(s=>[s.id,s])), a=by["cat|AAA|lnq|"+Q], b=by["risk|BBB|lo|"+Q], c=by["cat|CCC|lai|"+Q], d=by["cat|DDD|lnq|"+Q];
