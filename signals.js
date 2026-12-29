@@ -20,7 +20,7 @@ const TYPES={
   rev:{n:"Thay đổi dự phóng",d:"CTCK nâng hoặc hạ giá mục tiêu từ 5%, đổi khuyến nghị, hoặc báo cáo mới lệch từ 10% so với đồng thuận của các CTCK khác. Thêm: báo cáo PDF nâng hoặc hạ dự phóng LNST, LNTT, EPS năm nay hoặc năm sau từ 5%, hoặc KQKD thấp, cao hơn dự phóng của CTCK."},
   policy:{n:"Chính sách",d:"Cần đọc văn bản chính sách bằng AI, chưa tự động hóa.",pending:true},
   com:{n:"Giá nguyên vật liệu",d:"Biến động 20 phiên của hàng hóa, tỷ giá vượt 1,5 độ lệch chuẩn của chính nó trong một năm; gán cho ngành theo chiều tác động."},
-  sd:{n:"Cung cầu ngành",d:"Khi đa số doanh nghiệp trong ngành đã công bố quý: trung vị biên lợi nhuận gộp và doanh thu so với cùng kỳ cùng cải thiện hoặc cùng xấu đi."},
+  sd:{n:"Cung cầu ngành",d:"Khi đa số doanh nghiệp trong ngành đã công bố quý: trung vị biên lợi nhuận gộp và doanh thu 4 quý gần nhất so với cùng kỳ cùng cải thiện hoặc cùng xấu đi."},
   deal:{n:"Hợp đồng lớn, backlog",d:"Công bố thông tin có ký hợp đồng, trúng thầu, đơn hàng. Chưa đánh giá được quy mô so với doanh thu (cần AI đọc văn bản)."},
   cat:{n:"Chất xúc tác",d:"Lợi nhuận 4 quý gần nhất tăng hoặc giảm vượt xu hướng, có lãi trở lại, cổ tức tiền cao, người nội bộ đăng ký mua, phát hành thêm."},
   risk:{n:"Rủi ro mới",d:"Bị đưa vào diện cảnh báo, kiểm soát, đình chỉ; ý kiến kiểm toán ngoại trừ; chậm nộp báo cáo; xử phạt; người nội bộ đăng ký bán; lợi nhuận 4 quý gần nhất chuyển lỗ; đòn bẩy tăng mạnh."}
@@ -94,7 +94,7 @@ const sc=x=>Math.round(clamp(x,0,100));
 const vn=x=>String(x).replace(".",",");
 const LN4="Lợi nhuận 4 quý gần nhất ";
 /* Sổ tín hiệu trước 29/12/2026 ghi "Lợi nhuận quý", "Quý ... chuyển sang lỗ", "Quý ... có lãi trở lại" cho số cộng dồn 4 quý. Sổ giữ nguyên; chỉ đổi tên khi hiển thị. */
-const relabel=ti=>String(ti).replace(/^Lợi nhuận quý (\d\/\d{4}) (?=tăng|giảm)/,LN4+"(đến quý $1) ").replace(/^Quý (\d\/\d{4}) (?=chuyển sang lỗ|có lãi trở lại)/,LN4+"(đến quý $1) ");
+const relabel=ti=>String(ti).replace(/^Quý (\d\/\d{4})(?=: trung vị biên gộp ngành )/,"4 quý gần nhất (đến quý $1)").replace(/^Lợi nhuận quý (\d\/\d{4}) (?=tăng|giảm)/,LN4+"(đến quý $1) ").replace(/^Quý (\d\/\d{4}) (?=chuyển sang lỗ|có lãi trở lại)/,LN4+"(đến quý $1) ");
 const qMinus4=q=>(+q.slice(0,4)-1)+q.slice(4);
 const qPrev=q=>{ const y=+q.slice(0,4), m=+q.slice(5,7); return m===3?(y-1)+"-12-31":y+"-"+["","","","","","","03-31","","","06-30","","","09-30"][m]; };
 function secRet(D,sec,a,b,except){
@@ -285,7 +285,7 @@ function detect(D,opt={}){
         x:{s:id,chg:r2(m.chg),z:r2(m.z),v:m.v}},pricedGroup(D,codes,iEv,iNow,dir));
     }
   }
-  /* 7 */
+  /* 7: doanh thu (mã 52016) và biên gộp (mã 53006) của VNDirect đều là số 4 quý gần nhất, không phải riêng quý */
   const byI4={}; for(const c in D.info){ const k=D.info[c].i4; if(k&&D.q[c]) (byI4[k]=byI4[k]||[]).push(c); }
   for(const k in byI4){
     const qs={}; for(const c of byI4[k]){ const fp=D.fspub[c]||{}; for(const q in fp) if(fp[q].slice(0,10)<=asOf) (qs[q]=qs[q]||[]).push([c,fp[q].slice(0,10)]); }
@@ -301,7 +301,7 @@ function detect(D,opt={}){
     const dir=mg>=.02&&mr>=.05&&up>=.6?1:mg<=-.02&&mr<=0&&up<=.4?-1:0; if(!dir) continue;
     const iEv=lastIdx(D,dEv); if(iEv<0) continue;
     add({id:"sd|"+k+"|"+Q,t:"sd",g:k,codes,d:dEv,dir,sc:sc(35+500*Math.min(Math.abs(mg),.06)+60*Math.min(Math.abs(mr),.3)),
-      ti:"Quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+": trung vị biên gộp ngành "+(mg>=0?"tăng":"giảm")+" "+Math.abs(mg*100).toFixed(1).replace(".",",")+" điểm %, doanh thu "+(mr>=0?"+":"")+(mr*100).toFixed(0)+"% so với cùng kỳ ("+pub.length+"/"+byI4[k].length+" doanh nghiệp đã công bố)",
+      ti:"4 quý gần nhất (đến quý "+Q.slice(5,7)/3+"/"+Q.slice(0,4)+"): trung vị biên gộp ngành "+(mg>=0?"tăng":"giảm")+" "+Math.abs(mg*100).toFixed(1).replace(".",",")+" điểm %, doanh thu "+(mr>=0?"+":"")+(mr*100).toFixed(0)+"% so với cùng kỳ ("+pub.length+"/"+byI4[k].length+" doanh nghiệp đã công bố)",
       x:{q:Q,mg:r2(mg),mr:r2(mr),up:r2(up),n:pub.length,of:byI4[k].length}},pricedGroup(D,codes,iEv,iNow,dir));
   }
   /* 9a, 10: lợi nhuận 4 quý gần nhất (np = mã 52015 của VNDirect, cộng dồn 4 quý, không phải riêng quý) và đòn bẩy */

@@ -152,7 +152,7 @@ Mỗi biến được đổi ra thang 0–100 theo mức thay đổi 3 tháng (g
   | Thay đổi dự phóng | Nâng/hạ giá mục tiêu ≥ 5%, đổi khuyến nghị, hoặc báo cáo mới lệch ≥ 10% so với đồng thuận các CTCK khác |
   | Chính sách | Chờ AI (giai đoạn 5) |
   | Giá nguyên vật liệu | Biến động 20 phiên vượt 1,5 độ lệch chuẩn của chính chuỗi trong một năm, gán cho ngành theo bảng biến dẫn dắt |
-  | Cung cầu ngành | Khi đa số doanh nghiệp ngành đã công bố quý: trung vị biên gộp ±2 điểm % và doanh thu cùng chiều |
+  | Cung cầu ngành | Khi đa số doanh nghiệp ngành đã công bố quý: trung vị biên gộp 4 quý gần nhất ±2 điểm % và doanh thu 4 quý cùng chiều |
   | Hợp đồng lớn, backlog | Tiêu đề công bố có ký hợp đồng, trúng thầu, đơn hàng (chưa đánh giá quy mô) |
   | Chất xúc tác | Lợi nhuận 4 quý gần nhất ±30% vượt xu hướng 4 quý, có lãi trở lại, cổ tức tiền ≥ 3% thị giá, nội bộ đăng ký mua ≥ 0,3% cổ phiếu, phát hành thêm |
   | Rủi ro mới | Diện cảnh báo, kiểm soát, đình chỉ, hủy niêm yết; ý kiến kiểm toán; chậm nộp; xử phạt; nội bộ đăng ký bán ≥ 0,3%; lợi nhuận 4 quý gần nhất chuyển lỗ; nợ vay/vốn chủ tăng ≥ 0,5 lần |
