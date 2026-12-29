@@ -262,7 +262,9 @@ test("Hạn mức đọc SQLite: lượt chạy đều đặn không quét hết
   await st.tick(T0 + 2 * 60e3); st.sql.exec = ex;                          // chưa tới lượt đẩy trang, chưa tới lượt đối chiếu
   const plan = q => ex("EXPLAIN QUERY PLAN " + q, ...Array((q.match(/\?/g) || []).length).fill(null)).toArray().map(r => r.detail).join("; ");
   const bad = [...seen].filter(q => /SCAN (src|ev|s|e)\b/.test(plan(q)));
-  assert.ok(seen.size > 8, "phải bắt được truy vấn của lượt chạy"); assert.deepEqual(bad, [], "truy vấn quét cả bảng");
+  const fomc = [...seen].find(q => /fomc statement/.test(q));
+  assert.ok(fomc, "phải bắt được truy vấn tìm thông cáo FOMC chạy mỗi phút, nguyên nhân của sự cố"); assert.deepEqual(bad, [], "truy vấn quét cả bảng");
+  ex("DROP INDEX src_s"); assert.match(plan(fomc), /SCAN s\b/, "bỏ chỉ mục thì phép kiểm này phải phát hiện được");
   assert.ok(st.get("cp").rows && st.get("cp").rows.d === "2026-12-21", "đếm dòng đọc theo ngày UTC"); assert.equal(st.health().rowsReadToday.limit, 5e6);
 });
 test("Báo Chính phủ: giờ không ghi múi giờ là giờ Việt Nam; Fed vẫn theo GMT", async () => {
