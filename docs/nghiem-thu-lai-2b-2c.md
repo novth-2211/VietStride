@@ -32,7 +32,8 @@ Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Gi�
 | 2.4 | Giờ tin Báo Chính phủ lệch 7 giờ | Đã sửa cho tin mới; 2 tin cũ giữ giờ sai |
 | 2.5 | Số "0 tin bỏ sót" trước đây không đáng tin: lần nạp bù mỗi giờ xóa dấu vết | Đã sửa, đo lại từ 29/12 |
 | 2.6 | Nhãn P1 sai nhiều, chủ yếu do chứng quyền | Chưa sửa, cần bạn duyệt |
-| 2.7 | **Tín hiệu "Lợi nhuận quý" thực ra dùng lợi nhuận 4 quý gần nhất** | Chưa sửa, cần bạn duyệt |
+| 2.7 | **Tín hiệu "Lợi nhuận quý" thực ra dùng lợi nhuận 4 quý gần nhất** | Đã đổi tên chiều 29/12, theo lựa chọn của bạn |
+| 2.8 | Tín hiệu "Cung cầu ngành" ghi "Quý 3/2026" nhưng doanh thu và biên gộp cũng là số 4 quý | Chưa sửa, cần bạn duyệt |
 
 ## 3. Nguyên nhân gốc
 
@@ -46,6 +47,7 @@ Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Gi�
 
 - Thêm chỉ mục cho truy vấn và bộ đếm dòng đọc trong ngày, xem được ở `/health`.
 - Viết lại quy tắc nhận bản sửa đổi; chỉ gắn khi cùng năm, cùng quý hoặc bán niên, và cùng loại hợp nhất hay riêng.
+- Tín hiệu lợi nhuận mang tên "Lợi nhuận 4 quý gần nhất (đến quý …)", gồm cả hai trường hợp chuyển sang lỗ và có lãi trở lại. Chỉ đổi chữ; điều kiện, điểm và số không đổi. Sổ tín hiệu cũ giữ nguyên bản gốc, tên chỉ đổi khi hiển thị.
 - Sửa múi giờ Báo Chính phủ; giữ số tin bỏ sót đến khi chốt ngày.
 
 Không đổi trọng số, ngưỡng, xếp hạng hay phân hạng tin.
@@ -56,6 +58,8 @@ Không đổi trọng số, ngưỡng, xếp hạng hay phân hạng tin.
 |---|---|---|
 | `scheduler/store.js` | `d3b9966` | Chỉ mục, bộ đếm đọc, giữ số bỏ sót |
 | `scheduler/events.js` | `d3b9966`, `3a7338e` | Múi giờ; nhận bản sửa đổi |
+| `signals.js`, `run-signals.js`, `README.md` | `2732993` | Tên tín hiệu lợi nhuận |
+| `tests/signals.test.js` | `2732993`, `ac5c13c` | Kiểm thử tên, điểm, số của tín hiệu (mới) |
 | `tests/events.test.js` | `d3b9966`, `e901cf2`, `3a7338e` | Kiểm thử hồi quy cho từng lỗi |
 
 Khôi phục: `git revert` từng commit; bộ hẹn giờ tự triển khai lại.
@@ -169,7 +173,9 @@ T0 là giờ công bố, T1 giờ VietStride nhận, T2 giờ xử lý xong, T3 
 | "Chuyển sang lỗ" nhưng riêng quý có lãi | 12/39 |
 | "Có lãi trở lại" nhưng riêng quý không lãi | 41/85 |
 
-Số dùng để tính là đúng, nhưng tên gọi sai. Người đọc sẽ hiểu là kết quả của riêng quý.
+Số dùng để tính là đúng, nhưng tên gọi sai. Người đọc sẽ hiểu là kết quả của riêng quý. **Tên đã sửa chiều 29/12.** Bảng trên vẫn đúng sau khi đổi tên: số 4 quý có thể đi ngược riêng quý, nên cần xem thêm kết quả riêng quý trước khi quyết định.
+
+**Đã rà các chỗ khác:** "LN quý" ở thẻ CANSLIM dùng mã 53035, đúng là riêng quý (HPG quý 3/2026: +106%, khớp báo cáo tài chính). Tín hiệu "Cung cầu ngành" thì sai tên theo cùng kiểu: doanh thu (52016) và biên gộp (53006) của HPG khớp với tổng 4 quý, không khớp riêng quý.
 
 ### 7.8 Cổ phiếu có chạy trước cảnh báo không
 
@@ -217,6 +223,6 @@ Chưa có dữ liệu phút, nên **chưa trả lời được ở mức phút**
 
 Cần bạn duyệt, theo thứ tự ưu tiên:
 
-1. **Sửa tên tín hiệu "Lợi nhuận quý"** thành "Lợi nhuận 4 quý gần nhất", hoặc chuyển sang số riêng quý. Cách đầu chỉ đổi chữ; cách sau đổi tín hiệu.
+1. **Sửa tên tín hiệu "Cung cầu ngành"** theo cùng cách: ghi rõ là số 4 quý gần nhất. Chỉ đổi chữ.
 2. **Loại chứng quyền và trái phiếu thường khỏi P1.** Việc này đổi quy tắc phân loại, nên phải đi cùng M9-3.
 3. Đọc nội dung PDF có chữ: để sau, vì là chức năng mới.

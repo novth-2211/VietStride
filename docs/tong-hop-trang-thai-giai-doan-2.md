@@ -79,7 +79,7 @@ Giờ email đến hộp thư chưa đo. Số liệu vĩ mô chưa có lần đo
 
 | # | Rủi ro | Mức | Hiện trạng |
 |---|---|---|---|
-| 1 | Tín hiệu ghi "Lợi nhuận quý" nhưng dùng lợi nhuận 4 quý. Ở 94/391 mã, riêng quý đi ngược chiều | **Cao** | **Chưa sửa, chờ bạn duyệt** |
+| 1 | Tín hiệu ghi "Lợi nhuận quý" nhưng dùng lợi nhuận 4 quý. Ở 94/391 mã, riêng quý đi ngược chiều | **Cao** | **Đã đổi tên chiều 29/12.** Tín hiệu "Cung cầu ngành" sai tên cùng kiểu, chờ duyệt |
 | 2 | Hiểu "vượt nhóm tương đồng" là có lãi. Lệnh theo tin cổ tức vẫn lỗ 0,79% sau 5 phiên | Cao | Đã ghi trong báo cáo |
 | 3 | Nhãn P1 sai 44% trong mẫu, 22% nếu bỏ chứng quyền | Trung bình | Chưa sửa |
 | 4 | Tin quan trọng nằm trong file đính kèm hoặc tiêu đề chung bị xếp P3 | Trung bình | Chưa có chức năng |
@@ -101,7 +101,8 @@ Sáng 29/12: 2D được nghiệm thu có điều kiện, chuyển sàn mới c�
 | Bỏ sót tin đính chính, thay thế | `\b` của JavaScript không hiểu chữ có dấu | Đã sửa |
 | Lịch nghỉ 2026, 2027 sai | Lập trước khi có thông báo của HOSE | Đã sửa |
 | Giờ tin Chính phủ lệch 7 giờ | Nguồn không ghi múi giờ | Đã sửa |
-| Tên tín hiệu lợi nhuận sai | Hiểu nhầm định nghĩa mã 52015 | Chờ duyệt |
+| Tên tín hiệu lợi nhuận sai | Hiểu nhầm định nghĩa mã 52015 | Đã đổi tên |
+| Tên tín hiệu "Cung cầu ngành" sai cùng kiểu | Hiểu nhầm định nghĩa mã 52016, 53006 | Chờ duyệt |
 | Nhãn sự kiện lẫn | Phân loại chỉ theo từ khóa trong tiêu đề | Chờ duyệt, M9-3 |
 | Kế hoạch 2D ghi sai lịch sử nến 1 phút | Lần thử cũ chỉ xem nến đầu tiên | Đã ghi chú |
 
@@ -113,6 +114,7 @@ Sáng 29/12: 2D được nghiệm thu có điều kiện, chuyển sàn mới c�
 | `b4e414b` | `tools/m9-audit.js`, `tools/nghiem-thu-san.js`, `.github/workflows/nghiem-thu.yml`, `.github/workflows/tests.yml` | `git revert` |
 | `0a2bf18` | `market-brief.js`, `tools/do-nguon-2d.js`, hai file kiểm thử | `git revert` |
 | `3a7338e` | `scheduler/events.js`, `tests/events.test.js` | `git revert` |
+| `2732993`, `ac5c13c` | `signals.js`, `run-signals.js`, `README.md`, `tests/signals.test.js` | `git revert` |
 
 Không đổi công thức chấm điểm, trọng số, ngưỡng, xếp hạng. Không xóa dữ liệu lịch sử. Không phát sinh chi phí.
 
@@ -148,7 +150,7 @@ Không đổi công thức chấm điểm, trọng số, ngưỡng, xếp hạng
 
 Theo thứ tự ưu tiên, đều chờ bạn quyết định:
 
-1. **Sửa tên tín hiệu "Lợi nhuận quý".** Rủi ro cao nhất và sửa nhanh nhất.
+1. **Sửa tên tín hiệu "Cung cầu ngành"**, cùng cách đã làm với tín hiệu lợi nhuận.
 2. **M9-3:** làm sạch nhãn, thêm đà giá vào cách ghép, dùng vốn hóa thật. Phương pháp khóa trước khi chạy.
 3. **Bạn hỏi SSI và DNSE** về phí, giới hạn và quyền hiển thị lại. Không có câu trả lời thì M1 không có nguồn hợp lệ.
 4. Xét M7 và M1A sau ngày 05/01/2027.
