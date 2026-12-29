@@ -192,3 +192,8 @@ test("Bản tin 28/12 khi nguồn chưa đổi sàn: vẫn đúng HOSE; bản ti
   const [a,m24,m28]=await Promise.all([mb(D28,{src:"HNX"}),mb(D23,{kind:"pre",today:D24}),mb(D25,{kind:"pre",today:D28})]);
   assert.match(a.text,/HOSE: (80|0) tăng/); assert.match(m24.text,/299 cổ phiếu HNX: tạm ngừng giao dịch/); assert.match(m28.text,/phiên đầu tiên trên HOSE/);
 });
+/* Lịch nghỉ giao dịch: nguồn là thông báo của HOSE (năm 2027 đăng 11/12/2026). Lịch sai làm cổng cuối ngày đòi số của phiên không có, hoặc bỏ qua một phiên thật */
+test("Lịch giao dịch: ngày nghỉ 2026 và 2027 đúng thông báo của HOSE",()=>{ const {HOLIDAYS}=require("../market-brief.js"), of=y=>[...HOLIDAYS].filter(d=>d.startsWith(y)).sort();
+  assert.deepEqual(of("2026"),["2026-01-01","2026-01-02","2026-02-16","2026-02-17","2026-02-18","2026-02-19","2026-02-20","2026-04-27","2026-04-30","2026-05-01","2026-08-31","2026-09-01","2026-09-02","2026-11-24"]);
+  assert.deepEqual(of("2027"),["2027-01-01","2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-04-16","2027-04-30","2027-05-03","2027-07-27","2027-09-02","2027-09-03","2027-11-24"]);
+  for(const d of ["2027-02-11","2027-02-12","2027-02-03","2027-01-04"]) assert.equal(isTradingDay(d),true,d+" là phiên thật"); for(const d of HOLIDAYS) assert.equal(isTradingDay(d),false); });
