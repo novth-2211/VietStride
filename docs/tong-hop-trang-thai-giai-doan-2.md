@@ -1,6 +1,6 @@
 # Tổng hợp trạng thái Giai đoạn 2
 
-Ngày lập: 29/12/2026, cập nhật 10:15 ngày 30/12/2026. Báo cáo chi tiết: [giám sát 2C](giam-sat-2c-5-ngay.md), [chuyển sàn](nghiem-thu-chuyen-san-hnx-hose.md), [M9-2](nghiem-thu-m9-2.md), [nguồn M1, M7](khao-sat-nguon-du-lieu-m1-m7.md), [2B và 2C](nghiem-thu-lai-2b-2c.md).
+Ngày lập: 29/12/2026, cập nhật 10:00 ngày 30/12/2026. Báo cáo chi tiết: [giám sát 2C](giam-sat-2c-5-ngay.md), [chuyển sàn](nghiem-thu-chuyen-san-hnx-hose.md), [M9-2](nghiem-thu-m9-2.md), [nguồn M1, M7](khao-sat-nguon-du-lieu-m1-m7.md), [2B và 2C](nghiem-thu-lai-2b-2c.md).
 
 ## Kết luận nhanh
 
@@ -176,4 +176,4 @@ M9-3, đọc PDF, phân loại sự kiện, chỉ tiêu tài chính, NHNN, SSI v
 | Lúc | Thay đổi |
 |---|---|
 | 29/12, 14:50 | Bản đầu. Chuyển sàn CONDITIONAL PASS, 0/5 phiên khảo sát |
-| 30/12, 10:15 | Ghi quyết định nghiệm thu; chuyển sàn và tên tín hiệu lên PASS; cập nhật bản sửa `7d5021b`, 1/5 phiên, số mới của 2C |
+| 30/12, 10:00 | Ghi quyết định nghiệm thu; chuyển sàn và tên tín hiệu lên PASS; cập nhật bản sửa `7d5021b`, 1/5 phiên, số mới của 2C |

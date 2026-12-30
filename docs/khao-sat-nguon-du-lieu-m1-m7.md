@@ -1,6 +1,6 @@
 # Khảo sát nguồn dữ liệu cho M1 và M7
 
-Ngày lập: 29/12/2026, cập nhật 10:15 ngày 30/12/2026. **Kết quả tạm thời.**
+Ngày lập: 29/12/2026, cập nhật 10:00 ngày 30/12/2026. **Kết quả tạm thời.**
 
 **M1A, M1B, M3, M7: PENDING** (bạn quyết định ngày 30/12/2026). Đủ 1/5 phiên thường. Còn 30, 31/12/2026, 04 và 05/01/2027.
 
@@ -217,4 +217,4 @@ Giới hạn số lần gọi của VNDirect không được công bố. Khảo 
 |---|---|
 | 29/12, 14:45 | Bản đầu, 0/5 phiên thường, chỉ có số buổi sáng |
 | 30/12, 09:40 | Đủ 1/5 phiên, thêm số trọn phiên 29/12; nến khớp khối lượng ngày 48/48 mã |
-| 30/12, 10:15 | Ghi quyết định PENDING. Điều tra 85 lần đọc trễ, thêm mục 7.1b và tệp CSV |
+| 30/12, 10:00 | Ghi quyết định PENDING. Điều tra 85 lần đọc trễ, thêm mục 7.1b và tệp CSV |

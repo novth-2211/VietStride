@@ -1,6 +1,6 @@
 # Báo cáo giám sát 2C, 5 ngày giao dịch (22–28/12) và ngày 29/12
 
-Ngày lập: 30/12/2026, cập nhật lúc 10:15 cùng ngày. Nguồn số: `/daily`, `/stats` và `/health` của bộ thu thập, danh sách tin của HOSE và HNX, sổ sự kiện (một lượt đọc, bạn đã cho phép). Báo cáo này trả phần còn nợ ở mục 1.5 của `giam-sat-2c.md`.
+Ngày lập: 30/12/2026, cập nhật lúc 10:00 cùng ngày. Nguồn số: `/daily`, `/stats` và `/health` của bộ thu thập, danh sách tin của HOSE và HNX, sổ sự kiện (một lượt đọc, bạn đã cho phép). Báo cáo này trả phần còn nợ ở mục 1.5 của `giam-sat-2c.md`.
 
 ## Kết luận
 
@@ -248,4 +248,4 @@ Giữ cả ba nguồn HOSE, HNX và VNDirect.
 |---|---|
 | 30/12, 09:04 | Bản đầu. Đề xuất giữ CONDITIONAL PASS; UPCoM chưa có đối chiếu; HOSE 29/12 mới đối chiếu 65/101 tin; cuối tuần gây trễ 60,9 giờ mới là giả định |
 | 30/12, 09:38 | Triển khai `7d5021b` |
-| 30/12, 10:15 | Ghi quyết định của bạn. Khớp từng mã tin 28–29/12; tách bốn nhóm email; xác định ba tin gây ra 60,9 giờ; giải thích cảnh báo nghi trùng; thêm số của Cloudflare |
+| 30/12, 10:00 | Ghi quyết định của bạn. Khớp từng mã tin 28–29/12; tách bốn nhóm email; xác định ba tin gây ra 60,9 giờ; giải thích cảnh báo nghi trùng; thêm số của Cloudflare |

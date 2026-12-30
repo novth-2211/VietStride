@@ -188,4 +188,4 @@ Ngày 28/12 trang HOSE đăng 85 tin nhưng chỉ 13 tin của mã đã chuyển
 |---|---|
 | 29/12, 14:45 | CONDITIONAL PASS, chờ đối chiếu phiên 29/12 |
 | 30/12, 09:40 | Đối chiếu tối 29/12 (run `52507669692`): 13 đạt, 1 lưu ý, 0 sai lệch. Đề xuất PASS |
-| 30/12, 10:15 | Ghi quyết định PASS |
+| 30/12, 10:00 | Ghi quyết định PASS |
