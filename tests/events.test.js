@@ -264,6 +264,61 @@ test("Đối chiếu UPCoM: đọc danh sách tổ chức phát hành UPCoM, n�
   assert.equal(st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z")).coverage.upcom.total, 2);
 });
 
+/* Ma trận nghiệm thu đối chiếu (30/12/2026): cỡ danh sách quanh các mốc 90, 100, 200 và lỗi giữa chừng. fakeState từ chối truy vấn trên 100 tham số như Cloudflare */
+const D41 = Date.parse("2026-12-21T16:41:00Z"), pageOf = (L, p, n) => L.slice((p - 1) * n, p * n);   // 23:41 giờ VN
+for (const n of [0, 1, 90, 91, 100, 101, 200, 201, 500]) test(`Đối chiếu HOSE ${n} tin: khớp theo từng mã tin, tìm đúng tin sót ở đầu, giữa và cuối`, async () => {
+  const all = Array.from({ length: n }, (_, i) => hoseItem(5000 + i, `TCB: Nghị quyết HĐQT số ${i}`, D41 - 1200e3 - i * 30e3));
+  const lose = new Set(n > 2 ? [0, n >> 1, n - 1] : []), first = all.filter((_, i) => !lose.has(i));
+  let recon = false;
+  const { st } = await mk({ hose: (p, url) => hoseJson(pageOf(recon && /startDate=2026-12-21&endDate=2026-12-21/.test(url) ? all : first, p, 50)) });
+  // nạp trước mọi tin trừ các tin cố ý làm sót (đường đọc thường chỉ đọc tối đa 5 trang)
+  const { parseHose } = await imp("events.js"); st.ingest(parseHose(JSON.parse(hoseJson(first))) || [], D41 - 700e3, {});
+  await st.tick(D41 - 600e3); recon = true;
+  const o = await st.tick(D41);
+  assert.equal(o.err["recon-hose"], undefined); assert.deepEqual(o.recon.hose, { total: n, found: n - lose.size, missed: lose.size });
+  assert.deepEqual(st.q("SELECT eid FROM ev WHERE bfw='doi-chieu' ORDER BY eid").map(x => x.eid), [...lose].map(i => "hose:" + (5000 + i)).sort());
+  assert.deepEqual(new Set(st.q("SELECT sid FROM src WHERE s='hose'").map(x => String(x.sid))), new Set(all.map(x => String(x.id))), "tập mã tin trong sổ bằng tập mã tin của sở");
+});
+for (const n of [0, 1, 90, 91, 100, 101, 200, 201, 500]) test(`VNDirect ${n} tin: đọc đủ trang, không trùng, không thiếu mã tin`, async () => {
+  const L = Array.from({ length: n }, (_, i) => ({ newsId: "V" + i, newsTitle: `CAR: Thông báo số ${i}`, tagCodes: "CAR", newsDate: "2026-12-21", newsTime: "09:00:00", newsSource: "HNX" })), pages = [];
+  const { st } = await mk({ vnd: p => { pages.push(p); return vndJson(pageOf(L, p, 200)); } });
+  const o = await st.tick(T0);
+  assert.equal(o.err.vnd, undefined); assert.equal(pages.length, Math.min(3, Math.floor(n / 200) + 1));
+  assert.deepEqual(new Set(st.q("SELECT sid FROM src WHERE s='vnd'").map(x => x.sid)), new Set(L.map(x => x.newsId)));
+});
+test("Đếm mã tin đã có: chia nhóm đúng ở mọi cỡ, mã lặp lại chỉ đếm một lần, một nhóm lỗi thì báo lỗi chứ không trả số thiếu", async () => {
+  const { st } = await mk({});
+  for (const n of [0, 1, 90, 91, 100, 101, 200, 201, 500]) { st.q("DELETE FROM src"); const K = Array.from({ length: n }, (_, i) => "hose:" + i); for (const k of K) st.q("INSERT INTO src(skey,eid,s,sid) VALUES(?,?,?,?)", k, k, "hose", k);
+    assert.equal(st.countSrc(K), n); assert.equal(st.countSrc(K.concat(K, ["hose:khong-co"])), n); }
+  const q0 = st.q.bind(st); let k = 0; st.q = (sql, ...a) => { if (/COUNT\(\*\) n FROM src WHERE skey IN/.test(sql) && ++k === 2) throw new Error("kho lỗi"); return q0(sql, ...a); };
+  assert.throws(() => st.countSrc(Array.from({ length: 201 }, (_, i) => "hose:" + i)), /kho lỗi/);
+});
+test("Đối chiếu: tin lặp lại ở hai trang chỉ tính một lần; lỗi ở trang giữa thì giữ số cũ, báo lỗi và lần sau chạy lại đủ", async () => {
+  const all = Array.from({ length: 101 }, (_, i) => hoseItem(7000 + i, `TCB: Nghị quyết HĐQT số ${i}`, D41 - 1200e3 - i * 30e3));
+  let mode = "cu"; const { parseHose } = await imp("events.js");
+  const { st } = await mk({ hose: (p, url) => { if (mode === "cu") return hoseJson(pageOf(all.slice(0, 40), p, 50)); if (!/startDate=2026-12-21/.test(url)) return hoseJson([]);
+    if (mode === "loi" && p === 2) return new Response("lỗi", { status: 502 }); return hoseJson(p === 1 ? all.slice(0, 50) : p === 2 ? all.slice(45, 95) : all.slice(90)); } });
+  await st.tick(D41 - 600e3); st.ingest(parseHose(JSON.parse(hoseJson(all.slice(40, 100)))), D41 - 500e3, {});
+  st.q("INSERT OR REPLACE INTO cov(day,s,total,found,missed,at) VALUES('2026-12-21','hose',40,40,0,1)");
+  mode = "loi"; const a = await st.tick(D41); assert.ok(a.err["recon-hose"]); assert.equal(st.q("SELECT total FROM cov WHERE s='hose'")[0].total, 40);
+  mode = "du"; const b = await st.tick(D41 + 60e3); assert.deepEqual(b.recon.hose, { total: 101, found: 100, missed: 1 });
+  assert.equal(st.q("SELECT COUNT(*) n FROM src WHERE s='hose'")[0].n, 101);
+});
+test("Đối chiếu: tin đã có từ VNDirect gắn đúng vào tin gốc, không tạo sự kiện thứ hai; bản đính chính, thay thế không bị tính là tin sót", async () => {
+  const at = D41 - 3600e3, L = [hoseItem(1, "TCB: Báo cáo tài chính quý 3/2026 hợp nhất", at), hoseItem(2, "TCB: Đính chính Báo cáo tài chính quý 3/2026 hợp nhất", at + 600e3), hoseItem(3, "TCB: Báo cáo tài chính quý 3/2026 hợp nhất (thay thế)", at + 1200e3), hoseItem(4, "MWG: Nghị quyết HĐQT về vay vốn", at)];
+  let full = false;
+  const { st } = await mk({ hose: p => hoseJson(p > 1 ? [] : full ? L : L.slice(0, 3)), vnd: p => vndJson(p > 1 ? [] : [{ newsId: "V4", newsTitle: "MWG: Nghị quyết HĐQT về vay vốn", tagCodes: "MWG", newsDate: "2026-12-21", newsTime: "22:41:00", newsSource: "HOSE" }]) });
+  await st.tick(D41 - 600e3); assert.equal(ev(st, "WHERE code='TCB'").length, 1); assert.equal(ev(st, "WHERE code='TCB'")[0].ver, 3);
+  full = true; const o = await st.tick(D41);
+  assert.equal(o.recon.hose.total, 4); assert.equal(ev(st, "WHERE code='MWG'").length, 1, "MWG: một sự kiện, hai nguồn");
+  assert.equal(st.q("SELECT COUNT(*) n FROM src WHERE eid=(SELECT eid FROM ev WHERE code='MWG')")[0].n, 2); assert.equal(ev(st, "WHERE code='TCB'").length, 1);
+});
+test("Đối chiếu: nguồn trả trang lạ thì báo lỗi, không ghi độ phủ", async () => {
+  let bad = false; const { st } = await mk({ upcom: () => bad ? "<html>Request Rejected</html>" : hnxHtml([hnxRow(1, "PRC", "Nghị quyết HĐQT", D41 - 3600e3)]) });
+  for (const m of [6, 1]) await st.tick(D41 + 10 * 60e3 - m * 60e3 - 60e3);
+  bad = true; const o = await st.tick(D41 + 10 * 60e3); assert.ok(o.err["recon-upcom"] || o.err.upcom); assert.equal(st.q("SELECT COUNT(*) n FROM cov WHERE s='upcom'")[0].n, 0);
+});
+
 test("Gửi email xong: trang báo lại, ghi thời điểm gửi một lần; độ trễ công bố → email", async () => {
   let acks = [];
   const { st } = await mk({ hose: () => hoseJson(hs), acks: () => acks });
