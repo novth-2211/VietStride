@@ -1,7 +1,7 @@
 /* Kiểm thử phần chạy song song (shadow/): bộ phân loại v2, bộ đọc PDF. Không gọi mạng, không cần tesseract. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
-const R = path.join(__dirname, ".."), P = require("../shadow/phan-loai.js"), D = require("../shadow/doc-pdf.js"), k = (t, o) => P.phanLoai({ title: t }, o);
+const R = path.join(__dirname, ".."), P = require("./phan-loai.js"), D = require("./doc-pdf.js"), k = (t, o) => P.phanLoai({ title: t }, o);
 
 test("mẫu đọc tay: không tụt dưới mức đã đạt; P1 không sai, không sót", () => {
   const M = JSON.parse(fs.readFileSync(path.join(R, "shadow", "mau-nhan.json"))); let muc = 0, nhom = 0;
@@ -56,14 +56,27 @@ test("che số giấy tờ, điện thoại, email", () => {
   const s = D.che("CCCD số 001099012345, điện thoại 0912 345 678, a.b@c.vn; giá trị 1.250.000.000 đồng"); assert.ok(!/001099|0912|@/.test(s)); assert.ok(s.includes("1.250.000.000"));
 });
 test("tệp hỏng không làm dừng", () => assert.equal(D.docVanBan(Buffer.from("x".repeat(200)), { title: "Nghị quyết HĐQT số 1" }).loi, "khong-phai-pdf"));
-test("shadow: không tệp nào của trang, của Worker, của workflow gọi tới shadow/", () => {
-  for (const d of [".", "scheduler", "functions/api", ".github/workflows"]) for (const f of fs.readdirSync(path.join(R, d))) if (/\.(js|html|yml|ps1)$/.test(f)) assert.ok(!/shadow\/|phan-loai\.js|doc-pdf\.js/.test(fs.readFileSync(path.join(R, d, f), "utf8")), d + "/" + f);
+test("shadow: không tệp nào của trang, của Worker, của workflow gọi tới shadow/, trừ lịch chạy thử buổi tối", () => {
+  for (const d of [".", "scheduler", "functions/api", ".github/workflows"]) for (const f of fs.readdirSync(path.join(R, d))) if (/\.(js|html|yml|ps1)$/.test(f) && f !== "phan-loai-shadow.yml") assert.ok(!/shadow\/|phan-loai\.js|doc-pdf\.js/.test(fs.readFileSync(path.join(R, d, f), "utf8")), d + "/" + f);
 });
 
 test("lỗi lộ ra ở lô 2: Điều thông qua BCTC không phải công bố số liệu, ngày luật không phải ngày hiệu lực", () => {
-  const P = require("../shadow/phan-loai.js"), D = require("../shadow/doc-pdf.js"), nq = { title: "Nghị quyết Hội đồng quản trị" };
+  const P = require("./phan-loai.js"), D = require("./doc-pdf.js"), nq = { title: "Nghị quyết Hội đồng quản trị" };
   assert.equal(P.phanLoai(nq, { trichYeu: [{ loai: "dieu-1", s: "Thông qua báo cáo tài chính năm 2025" }] }).prio, "P3");
   assert.equal(D.soLieu("Căn cứ Luật Doanh nghiệp số 59/2020/QH14, có hiệu lực ngày 01/01/2021", false).length, 0);
   assert.equal(D.soLieu("Ngày đăng ký cuối cùng để thực hiện quyền lấy ý kiến cổ đông bằng văn bản: ngày 21/12/2026", false)[0].k, "ngayDKCCHop");
   assert.equal(D.soLieu("Quyết định này có hiệu lực kể từ ngày 29/4/2026.", false)[0].k, "ngayHieuLuc");
+});
+
+test("lịch chạy thử: chỉ quyền đọc, không dùng secret, không xuất bản, không gửi thư", () => {
+  const y = fs.readFileSync(path.join(R, ".github/workflows/phan-loai-shadow.yml"), "utf8"), h = fs.readFileSync(path.join(__dirname, "hang-ngay.mjs"), "utf8");
+  assert.ok(/permissions:\s*\n\s*contents: read/.test(y)); assert.ok(!/secrets\.|wrangler|contents: write|alerts-run/.test(y)); assert.ok(!/ALERT_|SMTP|pages\.dev|workers\.dev|vndirect/i.test(h));
+});
+test("cửa sổ 24 giờ kết thúc lúc 21:30 giờ Việt Nam, không đổi khi lịch chạy trễ", async () => {
+  const { cuaSo } = await import("./hang-ngay.mjs"), f = t => cuaSo(Date.parse(t)).map(x => new Date(x).toISOString());
+  assert.deepEqual(f("2026-12-30T14:40:00Z"), ["2026-12-29T14:30:00.000Z", "2026-12-30T14:30:00.000Z"]);
+  assert.deepEqual(f("2026-12-30T17:55:00Z"), f("2026-12-30T14:40:00Z")); assert.deepEqual(f("2026-12-30T14:00:00Z")[1], "2026-12-29T14:30:00.000Z");
+});
+test("kết quả công khai: bỏ tên người, giữ chức vụ", async () => {
+  const { cheTen } = await import("./hang-ngay.mjs"); assert.equal(cheTen("Bổ nhiệm ông Nguyễn Văn A giữ chức vụ Tổng Giám đốc"), "Bổ nhiệm ông [tên] giữ chức vụ Tổng Giám đốc"); assert.equal(cheTen("Công bố thông tin"), "Công bố thông tin");
 });
