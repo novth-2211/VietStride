@@ -1,13 +1,13 @@
-# Thiết kế M9-3 (bản nháp 3)
+# Thiết kế M9-3 (bản nháp 4)
 
-Cập nhật: 30/12/2026, sau khi có kết luận về vốn hóa 51003. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
+Cập nhật: 30/12/2026, sau khi bạn chọn hệ số phạt 0,25. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
 
 ## 1. Tóm tắt
 
 | Yêu cầu bổ sung của bạn | Kết quả | Mục |
 |---|---|---|
-| 1. Đo lại cân bằng trên nhãn mới | Đã đo với nhãn 2.1 và vốn hóa 51003. Ba nhóm đạt; nhóm rủi ro (R1) **không đạt** với hệ số phạt 0,5 | 3 |
-| 2. Độ nhạy hệ số phạt khác ngành | Đã so 6 mức. Đề xuất đổi 0,5 thành **0,25**, chờ bạn quyết | 3.3 |
+| 1. Đo lại cân bằng trên nhãn mới | Đã đo với nhãn 2.1 và vốn hóa 51003. Cả 4 nhóm chính đạt với hệ số phạt 0,25 | 3 |
+| 2. Độ nhạy hệ số phạt khác ngành | Đã so 6 mức. Bạn đã chọn **0,25** ngày 30/12/2026 | 3.3 |
 | 3. Vốn hóa 51003 theo thời điểm | Đã xác minh: đúng thời điểm, dùng được, kèm danh sách ngoại lệ | 3.4 |
 | 4. Tám mã lệch vốn hóa | Đã có kết luận cho cả 8 mã | 3.4 |
 | 5. Tin có nhiều nội dung | Đã có quy tắc và số đếm | 2.3 |
@@ -90,7 +90,7 @@ Mức mất mẫu nhỏ: R1 4/147, C1 33/584, C2 25/343, D1 9/169. Trường h�
 
 `d = bình quân của [(Δln vốn hóa / 1,2)², (Δln thanh khoản / 1,5)², (Δln biến động / 0,3)², (Δđà giá 20 phiên / 0,06)²]`
 
-- Giữ mã có `d ≤ 1`. Xếp theo `d`, cộng hệ số phạt nếu khác ngành (0,5 đã đồng ý về nguyên tắc; 0,25 là đề xuất mới, xem 3.3). Lấy 5 mã; có 3 hoặc 4 thì lấy 3; ít hơn thì không so.
+- Giữ mã có `d ≤ 1`. Xếp theo `d`, cộng **0,25** nếu khác ngành (lý do ở 3.3). Lấy 5 mã; có 3 hoặc 4 thì lấy 3; ít hơn thì không so.
 - Mọi đại lượng đo tới phiên liền trước tin. Vốn hóa lấy từ 51003 (mục 3.4).
 
 ### 3.2 Kết quả cân bằng
@@ -117,7 +117,7 @@ Tiêu chí đặt trước: chênh chuẩn hóa của cả bốn đại lượng
 - Siết thang để về 0,097 chỉ là đạt trên giấy: lấy mẫu lại vẫn thường vượt ngưỡng.
 - Ba nhóm còn lại vượt ngưỡng không quá 2% số lần, ở mọi lựa chọn trên.
 - Lấy mẫu lại có xu hướng đẩy số "lớn nhất" lên, nên dùng cột này để so các lựa chọn, không đọc như xác suất thật.
-- "Gỡ hoặc hạ mức" (38 tin) lệch thanh khoản −0,15 ở phạt 0,5, không đạt. Nhóm này chỉ thăm dò.
+- "Gỡ hoặc hạ mức" (38 tin) lệch thanh khoản −0,13, không đạt. Nhóm này chỉ thăm dò.
 
 ### 3.3 Độ nhạy của hệ số phạt khác ngành
 
@@ -128,14 +128,13 @@ Thang nháp 2, vốn hóa 51003:
 | Chỉ cùng ngành | 0,16 | 0,09 | 0,04 | 0,07 | **53%** | 0% | 8,48% |
 | 1 và 2 (giống nhau) | 0,14 | 0,09 | 0,03 | 0,05 | 95% | 39% | 8,77% |
 | 0,5 | **0,11** | 0,08 | 0,03 | 0,05 | 95% | 50% | 8,88% |
-| **0,25 (đề xuất)** | **0,07** | **0,07** | **0,03** | **0,03** | **95%** | **65%** | **8,90%** |
+| **0,25 (đã chọn)** | **0,07** | **0,07** | **0,03** | **0,03** | **95%** | **65%** | **8,90%** |
 | Không xét ngành | 0,07 | 0,07 | 0,03 | 0,03 | 95% | 86% | 9,02% |
 
 *Độ tản: khoảng tứ phân vị của kết quả trên ngày ngẫu nhiên không có tin. Càng nhỏ, phép đo càng ít nhiễu.*
 
-- **Đề xuất 0,25** vì đó là mức phạt lớn nhất trong các mức đã thử mà R1 đạt, không phải chỉnh thang thêm lần nữa. Nhiễu gần như không tăng (8,88% → 8,90%).
+- **Chọn 0,25** vì đó là mức phạt lớn nhất trong các mức đã thử mà R1 đạt, không phải chỉnh thang thêm lần nữa. Nhiễu gần như không tăng (8,88% → 8,90%).
 - **Cái giá:** đối chứng khác ngành của R1 tăng từ 50% lên 65%. Nếu cả ngành cùng lên hoặc xuống quanh ngày có tin, phép so tách yếu tố ngành kém hơn.
-- **Chưa đổi khi bạn chưa đồng ý**, vì 0,5 là mức bạn đã duyệt về nguyên tắc.
 - Phạt 1 và 2 giống hệt nhau vì `d` không quá 1: phạt từ 1 trở lên nghĩa là chỉ lấy khác ngành khi cùng ngành không đủ.
 - Trên ngày ngẫu nhiên, mọi mức phạt đều lệch dưới 0,1%, không mức nào tự tạo ra hiệu ứng.
 - Phép so phụ bắt buộc: chạy lại với "chỉ cùng ngành" và "không xét ngành".
@@ -177,19 +176,17 @@ Trong mẫu, không tin nào của 4 nhóm chính rơi đúng vào mã và ngày
 
 **Hai loại giả dược, phải đạt trước khi khóa:** ngày ngẫu nhiên (40 hạt giống, quy tắc như m9-2) và dời lịch (200 lần mỗi nhóm, báo nhầm không quá 10%).
 
-Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, 80 lần mỗi nhóm:
+Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, hệ số phạt 0,25, 80 lần mỗi nhóm:
 
-| Nhóm | Mức nền, 5 phiên | Báo nhầm 5 phiên, phạt 0,5 | Phạt 0,25 | Mức nền, 20 phiên | Báo nhầm 20 phiên, phạt 0,5 | Phạt 0,25 |
-|---|---|---|---|---|---|---|
-| R1 | −0,25% | 4/80 | 5/80 | **−1,02%** | **14/80** | **14/80** |
-| C1 | 0,00% | 4/80 | 3/80 | 0,02% | 3/80 | 1/80 |
-| C2 | 0,02% | 4/80 | 4/80 | 0,07% | 5/80 | 2/80 |
-| D1 | 0,05% | 4/80 | 4/80 | 0,05% | 5/80 | 6/80 |
+| Nhóm | Mức nền, 5 phiên | Báo nhầm, 5 phiên | Mức nền, 20 phiên | Báo nhầm, 20 phiên |
+|---|---|---|---|---|
+| R1 | −0,22% | 5/80 | **−0,86%** | **14/80 (18%)** |
+| C1 | 0,01% | 3/80 | 0,01% | 1/80 |
+| C2 | 0,01% | 4/80 | 0,01% | 2/80 |
+| D1 | 0,03% | 4/80 | 0,04% | 6/80 |
 
-*Mức nền ghi theo phạt 0,5. Với 0,25, R1 là −0,22% và −0,86%; các nhóm khác không quá 0,04%.*
-
-- Cả 5 phép so chính đều dưới 10% ở cả hai mức phạt.
-- **R1 ở 20 phiên không đạt** ở cả hai mức. Mã sắp hoặc vừa bị xử lý vốn đã yếu hơn đối chứng, kể cả ngày không có tin. Vì vậy R1 chỉ kiểm định ở 5 phiên.
+- Cả 5 phép so chính đều dưới 10%.
+- **R1 ở 20 phiên không đạt**, với phạt 0,5 cũng vậy. Mã sắp hoặc vừa bị xử lý vốn đã yếu hơn đối chứng, kể cả ngày không có tin. Vì vậy R1 chỉ kiểm định ở 5 phiên.
 
 ## 6. Tiêu chuẩn công nhận ngoài mẫu
 
@@ -227,10 +224,10 @@ Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, 80 lần
 
 | Phép so | Số cụm sau 36 tháng | Hiệu ứng nhỏ nhất phát hiện được | Mức m9-2 đo trên nhãn cũ | Triển vọng |
 |---|---|---|---|---|
-| C1a | ~530 | 0,46% | 0,51% | Đủ, không dư nhiều |
-| C1b | ~530 | 1,03% | 1,09% | Đủ, không dư nhiều |
+| C1a | ~530 | 0,47% | 0,51% | Đủ, không dư nhiều |
+| C1b | ~530 | 1,01% | 1,09% | Đủ, không dư nhiều |
 | C2 | ~300 | 0,62% | 0,51% | Hơi thiếu |
-| D1 | ~150 | 0,88% | 0,13% | Thiếu, trừ khi nhãn sạch cho hiệu ứng lớn hơn hẳn |
+| D1 | ~150 | 0,91% | 0,13% | Thiếu, trừ khi nhãn sạch cho hiệu ứng lớn hơn hẳn |
 | R1 | ~130 | 1,1–2,2% | 1,45% | Không chắc |
 
 - Tính cho 80% khả năng phát hiện, ở mức p 2% là ngưỡng khắt khe nhất của Benjamini–Hochberg với 5 phép so.
@@ -254,10 +251,7 @@ Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, 80 lần
 | 5 | **Bạn duyệt**, khóa bằng một commit ghi ngày | Chưa |
 | 6 | Chạy kết quả lần đầu | Chưa. **Không chạy trước bước 5** |
 
-**Hai điểm cần bạn quyết:**
-
-1. Hệ số phạt khác ngành: đổi sang 0,25 (đề xuất) hay giữ 0,5 (mục 3.3).
-2. Khi khóa: mốc kiểm định duy nhất 36 tháng (mục 6.1). Tôi đề xuất mốc này vì ngắn hơn thì cổ tức cũng chưa đủ mẫu.
+**Một điểm cần bạn quyết khi khóa:** mốc kiểm định duy nhất 36 tháng (mục 6.1). Tôi đề xuất mốc này vì ngắn hơn thì cổ tức cũng chưa đủ mẫu.
 
 ## 9. Giới hạn
 
@@ -278,7 +272,7 @@ Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, 80 lần
 | Chưa thực hiện | Lập trình, khóa, chạy M9-3 |
 | Đã triển khai | Không có gì |
 
-Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện thật. Chạy lại: `DATA_DIR=... PART=nhan` (mục 2), `can-bang`, `chac`, `von`, `luoi` và `phat` (mục 3), `dich N=80 HP=0.5` hoặc `HP=0.25` (mục 5) với `node tools/m9-3-do.js`. Thêm `CAP=` tệp 51003 và `NGOAILE=` danh sách ngoại lệ; thiếu `CAP` thì chạy theo vốn hóa cũ.
+Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện thật. Chạy lại: `DATA_DIR=... PART=nhan` (mục 2), `can-bang`, `chac`, `von`, `luoi` và `phat` (mục 3), `dich N=80` (mục 5; phạt mặc định 0,25, đổi bằng `HP=`) với `node tools/m9-3-do.js`. Thêm `CAP=` tệp 51003 và `NGOAILE=` danh sách ngoại lệ; thiếu `CAP` thì chạy theo vốn hóa cũ.
 
 ## Lịch sử thay đổi
 
@@ -287,3 +281,4 @@ Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện t
 | Nháp 1, 30/12/2026 sáng | Bản đầu, dùng nhãn nháp theo từ khóa |
 | Nháp 2, 30/12/2026 chiều | Dùng nhãn 2.1-shadow. Chỉnh thang vốn hóa 1,5 → 1,2 và đà giá 0,08 → 0,06. Thêm quy tắc tin nhiều nội dung, thay đổi sau công bố, tiêu chuẩn ngoài mẫu. Thay ước tính thời gian ngoài mẫu |
 | Nháp 3, 30/12/2026 chiều | Vốn hóa chuyển sang 51003 kèm danh sách ngoại lệ. Đo lại cân bằng và dời lịch. Rút kết luận "phạt 0,5 đạt cả bốn nhóm": với 51003, R1 là 0,112. Đề xuất phạt 0,25, chờ duyệt |
+| Nháp 4, 30/12/2026 chiều | Bạn chọn hệ số phạt 0,25 thay 0,5. Mục 5 và 6.4 ghi theo mức 0,25 |
