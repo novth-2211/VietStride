@@ -2,7 +2,9 @@
 
 Ngày lập: 29/12/2026, 14:45. **Kết quả tạm thời.**
 
-**Kết luận: PENDING.** Có 0/5 phiên thường đo đủ. Phiên thường đầu tiên là hôm nay; số trong báo cáo gồm buổi sáng 29/12 và phiên 28/12 (phiên đặc biệt, để riêng). Còn thiếu 29, 30, 31/12/2026, 04 và 05/01/2027.
+**Cập nhật 30/12/2026: đủ 1/5 phiên thường.** Phiên 29/12 có 285 lần đọc, 0 lỗi; trễ P50 / P95 / P99 là 75 / 386 / 3.536 giây; nến khớp khối lượng ngày 48/48 mã (run tổng hợp `52663883015`). Còn thiếu 30, 31/12/2026, 04 và 05/01/2027. P95 vẫn trên mức yêu cầu 120 giây.
+
+**Kết luận ngày 29/12: PENDING.** Có 0/5 phiên thường đo đủ. Phiên thường đầu tiên là hôm nay; số trong báo cáo gồm buổi sáng 29/12 và phiên 28/12 (phiên đặc biệt, để riêng). Còn thiếu 29, 30, 31/12/2026, 04 và 05/01/2027.
 
 **Đã thấy rõ dù chưa đủ phiên:** bảng giá VNDirect dùng một mình không đạt mức trễ 120 giây đã đặt ra cho M1.
 

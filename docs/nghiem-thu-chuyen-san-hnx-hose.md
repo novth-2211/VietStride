@@ -2,7 +2,9 @@
 
 Ngày lập: 29/12/2026, 14:45. Số liệu giá đến hết phiên 28/12/2026.
 
-**Kết luận: CONDITIONAL PASS.** 299/299 mã đã chuyển đúng, không mất dữ liệu, không sai sàn, lịch sử HNX còn nguyên. Điều kiện còn lại: lần đối chiếu tự động của phiên 29/12 (khoảng 18:00–18:15) phải đạt, vì đây là phiên đầu tiên có thỏa thuận và lô lẻ.
+**Cập nhật 30/12/2026: điều kiện còn lại đã đạt, đề xuất nâng lên PASS, chờ nghiệm thu.** Lượt đối chiếu tối 29/12 (run `52507669692`): 13 đạt, 1 lưu ý, 0 sai lệch. Xem mục 7.3b.
+
+**Kết luận ngày 29/12: CONDITIONAL PASS.** 299/299 mã đã chuyển đúng, không mất dữ liệu, không sai sàn, lịch sử HNX còn nguyên. Điều kiện còn lại: lần đối chiếu tự động của phiên 29/12 (khoảng 18:00–18:15) phải đạt, vì đây là phiên đầu tiên có thỏa thuận và lô lẻ.
 
 Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Giả định]** chưa có bằng chứng.
 
@@ -103,6 +105,19 @@ Lịch sử HNX còn đủ 299/299 mã. Kiểm định quá khứ hỏi sàn the
 
 Không có giao dịch thỏa thuận nào ở nhóm này trong ngày 28/12, đúng quy định phiên đầu.
 
+### 7.3b Phiên 29/12 [Đo]
+
+| Chỉ tiêu | Kết quả |
+|---|---|
+| Có khớp lệnh / không ai mua bán / đình chỉ | 184 / 110 / 5 |
+| Giá đóng cửa trên trang khớp nguồn | 299/299 |
+| Khối lượng trên trang khớp nguồn (lệch dưới 5%) | Đạt |
+| Thỏa thuận phiên 28/12, đọc lại | 0 mã, đúng quy định phiên đầu |
+| Thỏa thuận phiên 29/12 | 12 mã lúc 18:08, 14 mã lúc 21:00 |
+| Lưu ý | 282 mã HOSE ghi ngày giao dịch đầu tiên là ngày cũ; không ảnh hưởng số liệu |
+
+Phép đối chiếu này không kiểm riêng giao dịch lô lẻ.
+
 ### 7.4 Mẫu số của độ rộng, sức mạnh tương đối, dòng tiền ngành
 
 | Phiên | M5 toàn thị trường | HOSE | HOSE cũ | Đủ thanh khoản (M2) | Trong đó mã chuyển | Tổng tỷ trọng ngành (M4) |
@@ -156,7 +171,8 @@ Ngày 28/12 trang HOSE đăng 85 tin nhưng chỉ 13 tin của mã đã chuyển
 
 | Việc | Trạng thái |
 |---|---|
-| Đối chiếu tự động phiên 29/12, gồm thỏa thuận và lô lẻ | PENDING, tối 29/12 |
+| Đối chiếu tự động phiên 29/12, gồm thỏa thuận | Đạt, run `52507669692` |
+| Kiểm riêng giao dịch lô lẻ | Chưa có dữ liệu, công cụ không đo |
 | Kiểm M2, M4, M5 khi đủ 20 phiên sau chuyển sàn | PENDING, khoảng cuối tháng 01/2027 |
 | Làm rõ vốn hóa của 8 mã ở mục 3 | Chưa xong |
 

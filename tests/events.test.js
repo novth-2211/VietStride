@@ -9,7 +9,7 @@ const { DatabaseSync } = require("node:sqlite");
 /* ---------- giả lập ---------- */
 function fakeState() {
   const db = new DatabaseSync(":memory:");
-  return { storage: { sql: { exec: (q, ...a) => { const st = db.prepare(q); const rows = st.all(...a); return { toArray: () => rows.map(r => ({ ...r })) }; } } } };
+  return { storage: { sql: { exec: (q, ...a) => { if (a.length > 100) throw new Error("too many SQL variables"); const st = db.prepare(q); const rows = st.all(...a); return { toArray: () => rows.map(r => ({ ...r })) }; } } } };
 }
 const T0 = Date.parse("2026-12-21T03:00:00Z");           // 10:00 giờ VN, thứ Hai
 const sec = s => Math.floor(s / 1000);
@@ -229,6 +229,39 @@ test("Đối chiếu cuối ngày: tin có trên sở mà kho chưa có được
   const e = ev(st, "WHERE eid='hose:2'")[0]; assert.equal(e.bf, 1, "tin nạp bổ sung không vào phép đo độ trễ");
   const s = st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z"));
   assert.deepEqual([s.coverage.hose.coverage, s.coverage.hose.missRate], [0.5, 0.5]);
+});
+
+test("Đối chiếu ngày trên 100 tin: không vượt 100 tham số mỗi truy vấn của Cloudflare, vẫn tìm ra tin sót", async () => {
+  const day = Date.parse("2026-12-21T16:41:00Z");           // 23:41 giờ VN
+  const all = Array.from({ length: 130 }, (_, i) => hoseItem(1000 + i, `TCB: Nghị quyết HĐQT số ${i}`, day - 3600e3 - i * 60e3));
+  let have = all.slice(0, 127);
+  const { st } = await mk({ hose: p => hoseJson(have.slice((p - 1) * 50, p * 50)) });
+  await st.tick(day - 10 * 60e3); have = all;
+  // lượt đọc thường chỉ thấy 50 tin đầu; 3 tin cuối danh sách chỉ đối chiếu mới tìm ra
+  const o = await st.tick(day);
+  assert.equal(o.err["recon-hose"], undefined);
+  assert.deepEqual(o.recon.hose, { total: 130, found: 127, missed: 3 });
+  assert.equal(ev(st, "WHERE bfw='doi-chieu'").length, 3);
+});
+
+test("Nguồn trả 200 tin một trang (VNDirect): kiểm tra tin đã biết không vượt giới hạn tham số, vẫn đọc trang sau", async () => {
+  const pages = [], vnd = Array.from({ length: 210 }, (_, i) => ({ newsId: "V" + i, newsTitle: `CAR: Thông báo số ${i}`, tagCodes: "CAR", newsDate: "2026-12-21", newsTime: "09:00:00", newsSource: "HNX" }));
+  const { st } = await mk({ vnd: p => { pages.push(p); return vndJson(vnd.slice((p - 1) * 200, p * 200)); } });
+  await st.tick(T0);
+  assert.deepEqual(pages, [1, 2]);
+});
+
+test("Đối chiếu UPCoM: đọc danh sách tổ chức phát hành UPCoM, nạp tin sót, có trong độ phủ", async () => {
+  const day = Date.parse("2026-12-21T16:51:00Z");           // 23:51 giờ VN
+  const rows = [hnxRow(1, "PRC", "Nghị quyết HĐQT", day - 3600e3), hnxRow(2, "CAR", "Nghị quyết HĐQT", day - 7200e3)];
+  let full = false;
+  const { st, N } = await mk({ upcom: (p, url, body) => p > 1 ? hnxHtml([]) : hnxHtml(full && /pFromDate=21\/12\/2026&pToDate=21\/12\/2026/.test(body) ? rows : rows.slice(0, 1)) });
+  for (const m of [16, 11, 6]) await st.tick(day - m * 60e3);        // HOSE chốt 23:40, HNX 23:45
+  full = true;
+  const o = await st.tick(day);
+  assert.ok(N.calls.some(c => /NextPageTCPHUpCoM/.test(c.url)));
+  assert.equal(o.recon.upcom.total, 2); assert.equal(o.recon.upcom.missed, 1);
+  assert.equal(st.stats(new URLSearchParams("from=2026-12-21T00:00:00Z&to=2026-12-22T00:00:00Z")).coverage.upcom.total, 2);
 });
 
 test("Gửi email xong: trang báo lại, ghi thời điểm gửi một lần; độ trễ công bố → email", async () => {

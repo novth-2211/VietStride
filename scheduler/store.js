@@ -59,6 +59,8 @@ export class EventStore {
   clock() { return this.clockFn ? this.clockFn() : Date.now(); }   // giờ thật trong lần chạy (kiểm thử: giờ giả lập + thời gian đã trôi)
   // tự đo tài nguyên thật: số dòng SQLite đọc/ghi (theo con trỏ của Cloudflare) và số lượt gọi ra ngoài trong mỗi lần chạy
   q(sql, ...a) { const c = this.sql.exec(sql, ...a.map(b)), r = c.toArray(); if (this.meter) { this.meter.rr += c.rowsRead || 0; this.meter.rw += c.rowsWritten || 0; } return r; }
+  // đếm các mã tin đã có trong sổ, chia nhóm 90: Cloudflare chỉ cho 100 tham số mỗi truy vấn (29/12/2026: ngày 101 tin HOSE làm hỏng đối chiếu từ 18:50)
+  countSrc(keys) { const K = [...new Set(keys)]; let n = 0; for (let i = 0; i < K.length; i += 90) { const g = K.slice(i, i + 90); n += this.q(`SELECT COUNT(*) n FROM src WHERE skey IN (${g.map(() => "?").join(",")})`, ...g)[0].n; } return n; }
   // gọi ra ngoài có hạn chờ; bộ hẹn giờ được hủy ngay khi có phản hồi. (AbortSignal.timeout để lại bộ hẹn giờ treo tới hết hạn,
   // giữ Durable Object hoạt động thêm khoảng 20 giây sau mỗi lần chạy: Cloudflare đo thời gian thực trung vị 20 giây mỗi lần gọi.)
   f(url, init) {
@@ -127,7 +129,7 @@ export class EventStore {
           if (!L) throw new Error("không đọc được nội dung (đổi giao diện hoặc bị chặn)");
           got.push(...L);
           if (L.length < (s === "vnd" ? 200 : 50)) break;
-          const known = this.q(`SELECT COUNT(*) n FROM src WHERE skey IN (${L.map(() => "?").join(",")})`, ...L.map(x => x.s + ":" + x.id))[0].n;
+          const known = this.countSrc(L.map(x => x.s + ":" + x.id));
           if (known > 0) break;                                           // đã chạm vùng tin đã biết: không cần trang sau
         }
       } catch (e) { err = String(e.message || e); }
@@ -347,7 +349,7 @@ export class EventStore {
     const w = ["t_ingest >= ?"], a = [since];
     if (sp.get("prio")) { w.push("prio = ?"); a.push(sp.get("prio")); }
     if (sp.get("code")) { w.push("code = ?"); a.push(sp.get("code").toUpperCase()); }
-    if (sp.get("ids")) { const ids = sp.get("ids").split(",").slice(0, 200); w.length = 0; a.length = 0; w.push(`eid IN (${ids.map(() => "?").join(",")})`); a.push(...ids); }
+    if (sp.get("ids")) { const ids = sp.get("ids").split(",").slice(0, 100); w.length = 0; a.length = 0; w.push(`eid IN (${ids.map(() => "?").join(",")})`); a.push(...ids); }
     return { items: this.q(`SELECT * FROM ev WHERE ${w.join(" AND ")} ORDER BY t_ingest DESC LIMIT ${lim}`, ...a).map(e => this.view(e)) };
   }
   health() {
@@ -441,13 +443,13 @@ export class EventStore {
     }
   }
 
-  /* ---------- đối chiếu độ phủ cuối ngày (23:40 giờ VN cho HOSE, 23:45 cho HNX): đọc toàn bộ danh sách của ngày ---------- */
+  /* ---------- đối chiếu độ phủ cuối ngày (23:40 giờ VN cho HOSE, 23:45 cho HNX, 23:50 cho UPCoM): đọc toàn bộ danh sách của ngày ---------- */
   async reconcile(now, cp, out, take) {
     const vn = new Date(now + VN), hm = vn.getUTCHours() * 60 + vn.getUTCMinutes(), day = vnDay(now);
     cp.recon = cp.recon || {};
-    for (const [s, at] of [["hose", 23 * 60 + 40], ["hnx", 23 * 60 + 45]]) {
-      // đối chiếu chốt ngày lúc 23:40-23:45; thêm một lần mỗi giờ (phút 50) cho tin đăng trước đó 10 phút trở lên, để có độ phủ trong ngày
-      const hourly = vn.getUTCMinutes() === 50 && hm < at, hk = day + "T" + vn.getUTCHours();
+    for (const [s, at, mm] of [["hose", 23 * 60 + 40, 50], ["hnx", 23 * 60 + 45, 50], ["upcom", 23 * 60 + 50, 55]]) {
+      // đối chiếu chốt ngày lúc 23:40-23:45; thêm một lần mỗi giờ (phút 50, UPCoM phút 55 để không dồn lượt gọi) cho tin đăng trước đó 10 phút trở lên, để có độ phủ trong ngày
+      const hourly = vn.getUTCMinutes() === mm && hm < at, hk = day + "T" + vn.getUTCHours();
       cp.reconH = cp.reconH || {};
       if (hourly ? cp.reconH[s] === hk : (hm < at || cp.recon[s] === day)) continue;
       if (hourly) { if (!take(10)) return; cp.reconH[s] = hk; }
@@ -460,13 +462,12 @@ export class EventStore {
       for (let pg = 1; pg <= 20; pg++) {
         let t;
         if (s === "hose") t = await (await this.f(`https://api.hsx.vn/n/api/v1/1/news/securitiesType/1?pageIndex=${pg}&pageSize=50&startDate=${day}&endDate=${day}`, { headers: { "User-Agent": UA }, timeout: 15000 })).text();
-        else t = await (await this.f("https://www.hnx.vn/ModuleArticles/ArticlesCPEtfs/NextPageTinCPNY_CBTCPH", { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: hnxBody(pg, ddmmyyyy(now), ddmmyyyy(now)), timeout: 15000 })).text();
+        else t = await (await this.f("https://www.hnx.vn" + SOURCES[s].post, { method: "POST", headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: hnxBody(pg, ddmmyyyy(now), ddmmyyyy(now)), timeout: 15000 })).text();
         const L = SOURCES[s].parse(t); if (!L) throw new Error(s + ": không đọc được danh sách đối chiếu");
         all.push(...L.filter(x => x.pub && vnDay(Date.parse(x.pub)) === day && (!hourly || Date.parse(x.pub) < now - 10 * MIN)));
         if (L.length < 50) break;
       }
       const ids = [...new Set(all.map(x => s + ":" + x.id))];
-      const found = ids.length ? this.q(`SELECT COUNT(*) n FROM src WHERE skey IN (${ids.map(() => "?").join(",")})`, ...ids)[0].n : 0;
       const miss = all.filter(x => !this.q("SELECT 1 FROM src WHERE skey=?", s + ":" + x.id).length);
       if (miss.length) this.ingest(miss, now, { bf: true, bfWhy: "doi-chieu" });          // nạp tin bị sót, đánh dấu bổ sung (không vào phép đo độ trễ)
       // tin bị sót đã được lượt đối chiếu trước trong ngày nạp bù vẫn phải tính là bỏ sót, nếu không lượt chốt ngày luôn báo 0
