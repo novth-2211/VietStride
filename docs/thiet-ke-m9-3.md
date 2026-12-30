@@ -1,15 +1,15 @@
-# Thiết kế M9-3 (bản nháp 2)
+# Thiết kế M9-3 (bản nháp 3)
 
-Cập nhật: 30/12/2026, sau khi bạn đồng ý về nguyên tắc. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
+Cập nhật: 30/12/2026, sau khi có kết luận về vốn hóa 51003. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
 
 ## 1. Tóm tắt
 
 | Yêu cầu bổ sung của bạn | Kết quả | Mục |
 |---|---|---|
-| 1. Đo lại cân bằng trên nhãn mới | Đã đo. Thang cũ **không đạt** ở nhóm rủi ro, đã chỉnh thang, nay đạt cả 4 nhóm chính | 3 |
-| 2. Độ nhạy hệ số phạt khác ngành | Đã so 6 mức. Giữ **0,5** | 3.3 |
-| 3. Vốn hóa 51003 theo thời điểm | Đang làm ở luồng kiểm toán vốn hóa | 3.4 |
-| 4. Tám mã lệch vốn hóa | Đang làm ở luồng kiểm toán vốn hóa | 3.4 |
+| 1. Đo lại cân bằng trên nhãn mới | Đã đo với nhãn 2.1 và vốn hóa 51003. Ba nhóm đạt; nhóm rủi ro (R1) **không đạt** với hệ số phạt 0,5 | 3 |
+| 2. Độ nhạy hệ số phạt khác ngành | Đã so 6 mức. Đề xuất đổi 0,5 thành **0,25**, chờ bạn quyết | 3.3 |
+| 3. Vốn hóa 51003 theo thời điểm | Đã xác minh: đúng thời điểm, dùng được, kèm danh sách ngoại lệ | 3.4 |
+| 4. Tám mã lệch vốn hóa | Đã có kết luận cho cả 8 mã | 3.4 |
 | 5. Tin có nhiều nội dung | Đã có quy tắc và số đếm | 2.3 |
 | 6. Hủy, đổi phương án sau công bố | Đã có quy tắc và số đếm | 2.4 |
 | 7. Chiều dự đoán chỉ là giả thuyết | Đã ghi thành quy tắc | 4 |
@@ -24,7 +24,7 @@ Cập nhật: 30/12/2026, sau khi bạn đồng ý về nguyên tắc. **Chưa k
 
 - Bộ phân loại: `shadow/phan-loai.js`, phiên bản **2.1-shadow**, commit `7927de0`.
 - Bảng chuyển sang nhóm M9-3: `tools/m9-3-nhan.js`, phiên bản **nhap-2**.
-- Bộ phân loại đang được bổ sung trạng thái quyết định ở luồng khác. **Có phiên bản mới thì phải đo lại mục 2 và 3** trước khi khóa.
+- Bộ phân loại đang được bổ sung trạng thái quyết định ở luồng khác. **Có phiên bản mới thì phải đo lại mục 2, 3 và 5** trước khi khóa.
 
 ### 2.2 Nhóm và số đếm
 
@@ -90,50 +90,69 @@ Mức mất mẫu nhỏ: R1 4/147, C1 33/584, C2 25/343, D1 9/169. Trường h�
 
 `d = bình quân của [(Δln vốn hóa / 1,2)², (Δln thanh khoản / 1,5)², (Δln biến động / 0,3)², (Δđà giá 20 phiên / 0,06)²]`
 
-- Giữ mã có `d ≤ 1`. Xếp theo `d`, cộng 0,5 nếu khác ngành. Lấy 5 mã; có 3 hoặc 4 thì lấy 3; ít hơn thì không so.
-- Mọi đại lượng đo tới phiên liền trước tin.
+- Giữ mã có `d ≤ 1`. Xếp theo `d`, cộng hệ số phạt nếu khác ngành (0,5 đã đồng ý về nguyên tắc; 0,25 là đề xuất mới, xem 3.3). Lấy 5 mã; có 3 hoặc 4 thì lấy 3; ít hơn thì không so.
+- Mọi đại lượng đo tới phiên liền trước tin. Vốn hóa lấy từ 51003 (mục 3.4).
 
-### 3.2 Vì sao phải chỉnh thang
+### 3.2 Kết quả cân bằng
 
-Tiêu chí đặt trước: chênh chuẩn hóa của cả bốn đại lượng không quá 0,10, độ phủ từ 70%. Bản nháp 1 (vốn hóa 1,5; đà giá 0,08) **không đạt** trên nhãn mới:
+Tiêu chí đặt trước: chênh chuẩn hóa của cả bốn đại lượng không quá 0,10, độ phủ từ 70%. Bảng ghi số lớn nhất trong bốn đại lượng.
 
-| Nhóm | Bản nháp 1, lớn nhất | Bản nháp 2, lớn nhất | Đà giá | Biến động | Vốn hóa | Thanh khoản | Phủ |
-|---|---|---|---|---|---|---|---|
-| R1 | **0,129** (đà giá) | **0,096** | −0,09 | 0,10 | −0,08 | −0,02 | 96% |
-| C1 | **0,101** (vốn hóa) | **0,078** | 0,03 | −0,03 | 0,08 | −0,04 | 98% |
-| C2 | 0,033 | 0,029 | 0,03 | −0,03 | 0,00 | 0,02 | 97% |
-| D1 | 0,054 | 0,060 | 0,03 | −0,01 | 0,00 | 0,06 | 96% |
+| Nhóm | Phạt 0,5, vốn hóa cũ (nháp 2) | Phạt 0,5, vốn hóa 51003 | Phạt 0,25, vốn hóa 51003 | Phủ |
+|---|---|---|---|---|
+| R1 | 0,096 | **0,112, không đạt** (biến động) | 0,074 | 95% |
+| C1 | 0,078 | 0,075 | 0,068 | 98% |
+| C2 | 0,029 | 0,031 | 0,026 | 97% |
+| D1 | 0,060 | 0,048 | 0,033 | 96% |
 
-- Tôi thử lưới 36 tổ hợp thang và hệ số phạt, chọn tổ hợp đạt tiêu chí ở cả bốn nhóm với độ phủ cao nhất trong các tổ hợp có phạt 0,5.
-- **R1 đạt sát ngưỡng.** Nhóm này chỉ có 143 tin nên số cân bằng có sai số khoảng 0,08. Nhãn đổi phiên bản có thể làm nó vượt ngưỡng trở lại.
-- "Gỡ hoặc hạ mức" (38 tin) lệch thanh khoản −0,15, không đạt. Nhóm này chỉ thăm dò.
+**Vì sao R1 đổi từ đạt sang không đạt?** Không phải vì 51003 kém. Vốn hóa của chính các mã có tin gần như không đổi: hai cách tính chênh trung vị 0,01–0,03%, chỉ 17 trong 1.172 tin chênh trên 20%. Nhưng một số mã đối chứng đổi vốn hóa, nên 34% tin R1 đổi ít nhất một đối chứng. R1 chỉ có 143 tin và vốn nằm sát ngưỡng, thay đổi nhỏ là đủ vượt.
+
+**Số nào chắc hơn?** Tôi lấy mẫu lại các tin R1 2.000 lần rồi đếm số lần vượt 0,10:
+
+| Lựa chọn cho R1 | Chênh lớn nhất | Lấy mẫu lại, vượt 0,10 | Phủ R1 |
+|---|---|---|---|
+| Phạt 0,5, thang nháp 2 | 0,112 | 83% | 95% |
+| Phạt 0,5, siết thang biến động 0,3 → 0,25 | 0,097 | 76% | 93% |
+| **Phạt 0,25, thang nháp 2** | **0,074** | **23%** | **95%** |
+
+- Siết thang để về 0,097 chỉ là đạt trên giấy: lấy mẫu lại vẫn thường vượt ngưỡng.
+- Ba nhóm còn lại vượt ngưỡng không quá 2% số lần, ở mọi lựa chọn trên.
+- Lấy mẫu lại có xu hướng đẩy số "lớn nhất" lên, nên dùng cột này để so các lựa chọn, không đọc như xác suất thật.
+- "Gỡ hoặc hạ mức" (38 tin) lệch thanh khoản −0,15 ở phạt 0,5, không đạt. Nhóm này chỉ thăm dò.
 
 ### 3.3 Độ nhạy của hệ số phạt khác ngành
 
+Thang nháp 2, vốn hóa 51003:
+
 | Hệ số phạt | Chênh lớn nhất: R1 | C1 | C2 | D1 | Phủ thấp nhất | Đối chứng khác ngành, R1 | Độ tản, 20 phiên |
 |---|---|---|---|---|---|---|---|
-| Chỉ cùng ngành | 0,15 | 0,10 | 0,04 | 0,06 | **55%** | 0% | 8,48% |
-| 2 | 0,13 | 0,09 | 0,03 | 0,06 | 96% | 38% | 8,75% |
-| 1 | 0,13 | 0,09 | 0,03 | 0,06 | 96% | 38% | 8,75% |
-| **0,5** | **0,10** | **0,08** | **0,03** | **0,06** | **96%** | **49%** | **8,80%** |
-| 0,25 | 0,07 | 0,07 | 0,03 | 0,04 | 96% | 64% | 8,89% |
-| Không xét ngành | 0,07 | 0,07 | 0,03 | 0,04 | 96% | 86% | 9,00% |
+| Chỉ cùng ngành | 0,16 | 0,09 | 0,04 | 0,07 | **53%** | 0% | 8,48% |
+| 1 và 2 (giống nhau) | 0,14 | 0,09 | 0,03 | 0,05 | 95% | 39% | 8,77% |
+| 0,5 | **0,11** | 0,08 | 0,03 | 0,05 | 95% | 50% | 8,88% |
+| **0,25 (đề xuất)** | **0,07** | **0,07** | **0,03** | **0,03** | **95%** | **65%** | **8,90%** |
+| Không xét ngành | 0,07 | 0,07 | 0,03 | 0,03 | 95% | 86% | 9,02% |
 
 *Độ tản: khoảng tứ phân vị của kết quả trên ngày ngẫu nhiên không có tin. Càng nhỏ, phép đo càng ít nhiễu.*
 
-- **Phạt 1 và 2 cho kết quả giống hệt nhau.** Vì `d` không quá 1, phạt từ 1 trở lên nghĩa là chỉ lấy khác ngành khi cùng ngành không đủ.
-- **0,5 là mức phạt lớn nhất trong các mức đã thử còn đạt tiêu chí ở R1**, tức giữ được nhiều đối chứng cùng ngành nhất. Phạt nhỏ hơn cân bằng tốt hơn một chút nhưng nhiễu hơn và mất yếu tố ngành.
+- **Đề xuất 0,25** vì đó là mức phạt lớn nhất trong các mức đã thử mà R1 đạt, không phải chỉnh thang thêm lần nữa. Nhiễu gần như không tăng (8,88% → 8,90%).
+- **Cái giá:** đối chứng khác ngành của R1 tăng từ 50% lên 65%. Nếu cả ngành cùng lên hoặc xuống quanh ngày có tin, phép so tách yếu tố ngành kém hơn.
+- **Chưa đổi khi bạn chưa đồng ý**, vì 0,5 là mức bạn đã duyệt về nguyên tắc.
+- Phạt 1 và 2 giống hệt nhau vì `d` không quá 1: phạt từ 1 trở lên nghĩa là chỉ lấy khác ngành khi cùng ngành không đủ.
 - Trên ngày ngẫu nhiên, mọi mức phạt đều lệch dưới 0,1%, không mức nào tự tạo ra hiệu ứng.
 - Phép so phụ bắt buộc: chạy lại với "chỉ cùng ngành" và "không xét ngành".
 
 ### 3.4 Vốn hóa
 
-Số ở mục 3 vẫn dùng vốn hóa kiểu m9-2 (lợi nhuận chia EPS). Việc chuyển sang 51003 **chờ luồng kiểm toán** trả lời hai câu:
+Luồng kiểm toán kết luận 51003 **đúng thời điểm lịch sử**: 638/701 lần chốt quyền đổi số cổ phiếu đúng ngày không hưởng quyền, 3 lần sớm hơn. Chi tiết ở mục 8 của `kiem-toan-chi-tieu-tai-chinh.md`. Quy tắc:
 
-1. 51003 của một ngày quá khứ có đúng là số biết được ngày đó không. Báo cáo kiểm toán cho thấy VNDirect cộng trước cổ phiếu quyền mua ở MSB và VBB, tức có thể dùng thông tin sớm.
-2. Kết luận cuối cho 8 mã lệch, gồm KKC và NAP.
+1. Dùng 51003 của phiên liền trước ngày tin.
+2. Mã và ngày nằm trong `ngoai-le-von-hoa-51003.csv`: lấy số cổ phiếu trong danh sách nhân giá gốc. Gồm KKC, NAP, TPC, NAF, ACV, MBS, BAF, NVL, SSI. Số của SSI là ước tính. MSB và VBB giữ 51003.
+3. Phiên thiếu số: lấy số cổ phiếu của phiên gần nhất có số, không quá 10 phiên trước, nhân giá gốc. Vẫn thiếu thì dùng cách của m9-2.
+4. Tin có hai cách tính chênh trên 20% (17 tin: R1 1, C1 6, C2 3, D1 7): chạy thêm một lần không có các tin này.
+5. Khóa danh sách ngoại lệ **trước** khi xem kết quả, cùng lúc khóa phương pháp.
 
-Nếu 51003 không đúng thời điểm, M9-3 giữ cách của m9-2 và đánh dấu mã vừa đổi số cổ phiếu. Có số mới thì đo lại mục 3.
+Trong mẫu, không tin nào của 4 nhóm chính rơi đúng vào mã và ngày ngoại lệ; danh sách chỉ ảnh hưởng tới mã làm đối chứng. 9 tin dùng số bù vì phiên đó thiếu dữ liệu.
+
+*Hạn chế: VNDirect không ghi ngày sửa số, nên không loại trừ hoàn toàn việc sửa ngược về sau.*
 
 ## 4. Giả thuyết chính
 
@@ -158,17 +177,19 @@ Nếu 51003 không đúng thời điểm, M9-3 giữ cách của m9-2 và đánh
 
 **Hai loại giả dược, phải đạt trước khi khóa:** ngày ngẫu nhiên (40 hạt giống, quy tắc như m9-2) và dời lịch (200 lần mỗi nhóm, báo nhầm không quá 10%).
 
-Thử trước phép dời lịch với nhãn và cách ghép mới, 80 lần mỗi nhóm:
+Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, 80 lần mỗi nhóm:
 
-| Nhóm | Mức nền, 5 phiên | Báo nhầm, 5 phiên | Mức nền, 20 phiên | Báo nhầm, 20 phiên |
-|---|---|---|---|---|
-| R1 | −0,27% | 6/80 | **−1,03%** | **12/80 (15%)** |
-| C1 | 0,00% | 4/80 | 0,01% | 2/80 |
-| C2 | 0,02% | 5/80 | 0,06% | 3/80 |
-| D1 | 0,05% | 3/80 | 0,03% | 4/80 |
+| Nhóm | Mức nền, 5 phiên | Báo nhầm 5 phiên, phạt 0,5 | Phạt 0,25 | Mức nền, 20 phiên | Báo nhầm 20 phiên, phạt 0,5 | Phạt 0,25 |
+|---|---|---|---|---|---|---|
+| R1 | −0,25% | 4/80 | 5/80 | **−1,02%** | **14/80** | **14/80** |
+| C1 | 0,00% | 4/80 | 3/80 | 0,02% | 3/80 | 1/80 |
+| C2 | 0,02% | 4/80 | 4/80 | 0,07% | 5/80 | 2/80 |
+| D1 | 0,05% | 4/80 | 4/80 | 0,05% | 5/80 | 6/80 |
 
-- Cả 5 phép so chính đều dưới 10%.
-- **R1 ở 20 phiên không đạt.** Mã sắp hoặc vừa bị xử lý vốn đã yếu hơn đối chứng, kể cả ngày không có tin. Vì vậy R1 chỉ kiểm định ở 5 phiên.
+*Mức nền ghi theo phạt 0,5. Với 0,25, R1 là −0,22% và −0,86%; các nhóm khác không quá 0,04%.*
+
+- Cả 5 phép so chính đều dưới 10% ở cả hai mức phạt.
+- **R1 ở 20 phiên không đạt** ở cả hai mức. Mã sắp hoặc vừa bị xử lý vốn đã yếu hơn đối chứng, kể cả ngày không có tin. Vì vậy R1 chỉ kiểm định ở 5 phiên.
 
 ## 6. Tiêu chuẩn công nhận ngoài mẫu
 
@@ -227,18 +248,21 @@ Thử trước phép dời lịch với nhãn và cách ghép mới, 80 lần m�
 | Bước | Việc | Trạng thái |
 |---|---|---|
 | 1 | Bộ phân loại bản mới, chấm tập kiểm định mù | Đang chờ |
-| 2 | Xác minh 51003 và 8 mã lệch vốn hóa | Đang chờ |
-| 3 | Đo lại mục 2 và 3 với nhãn và vốn hóa cuối | Chưa, cần bước 1 và 2 |
+| 2 | Xác minh 51003 và 8 mã lệch vốn hóa | Xong, đã đưa vào mục 3.4 |
+| 3 | Đo lại mục 2, 3 và 5 với nhãn cuối | Chưa, cần bước 1 |
 | 4 | Lập trình M9-3 thành tệp riêng, chạy đủ giả dược | Chưa |
 | 5 | **Bạn duyệt**, khóa bằng một commit ghi ngày | Chưa |
 | 6 | Chạy kết quả lần đầu | Chưa. **Không chạy trước bước 5** |
 
-**Một điểm cần bạn quyết khi khóa:** mốc kiểm định duy nhất 36 tháng (mục 6.1). Tôi đề xuất mốc này vì ngắn hơn thì cổ tức cũng chưa đủ mẫu.
+**Hai điểm cần bạn quyết:**
+
+1. Hệ số phạt khác ngành: đổi sang 0,25 (đề xuất) hay giữ 0,5 (mục 3.3).
+2. Khi khóa: mốc kiểm định duy nhất 36 tháng (mục 6.1). Tôi đề xuất mốc này vì ngắn hơn thì cổ tức cũng chưa đủ mẫu.
 
 ## 9. Giới hạn
 
 - Bộ phân loại 2.1 chưa được kiểm độc lập trên các nhóm M9-3. Số đếm có thể đổi.
-- Thang ghép được chọn trên chính mẫu 2024–2026, nên cân bằng ngoài mẫu có thể kém hơn. Điều kiện 7 kiểm tra điều này.
+- Thang ghép được chọn trên chính mẫu 2024–2026, nên cân bằng ngoài mẫu có thể kém hơn. Điều kiện 7 kiểm tra điều này. R1 dễ trượt điều kiện này nhất vì ít tin.
 - Kết quả m9-2 và hai biến thể ghép (đà giá thang 0,12; không xét ngành) đã được xem ngày 29/12. Các lựa chọn ở đây dựa trên nhãn và giá trước tin, nhưng trong mẫu không thể coi là hoàn toàn chưa biết gì.
 - Phần lớn tin rủi ro (81%) thuộc mã kém thanh khoản, nằm ngoài phép đo.
 - Phân ngành trước 25/12/2026 không theo thời điểm.
@@ -249,12 +273,12 @@ Thử trước phép dời lịch với nhãn và cách ghép mới, 80 lần m�
 |---|---|
 | Đã thực hiện | Bản thiết kế này; `tools/m9-3-nhan.js`; `tools/m9-3-do.js` |
 | Đã kiểm thử | 5 kiểm thử nhãn M9-3 đạt |
-| Đã kiểm chứng trên dữ liệu thật | Số đếm, cân bằng, độ nhạy hệ số phạt, phép dời lịch |
-| Đang chờ dữ liệu | Bộ nhãn cuối, 51003, tập kiểm định mù |
+| Đã kiểm chứng trên dữ liệu thật | Số đếm, cân bằng, độ nhạy hệ số phạt, phép dời lịch, vốn hóa 51003 |
+| Đang chờ dữ liệu | Bộ nhãn cuối, tập kiểm định mù |
 | Chưa thực hiện | Lập trình, khóa, chạy M9-3 |
 | Đã triển khai | Không có gì |
 
-Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện thật. Chạy lại: `DATA_DIR=... PART=nhan` (mục 2), `can-bang`, `luoi` và `phat` (mục 3), `dich N=80` (mục 5) với `node tools/m9-3-do.js`.
+Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện thật. Chạy lại: `DATA_DIR=... PART=nhan` (mục 2), `can-bang`, `chac`, `von`, `luoi` và `phat` (mục 3), `dich N=80 HP=0.5` hoặc `HP=0.25` (mục 5) với `node tools/m9-3-do.js`. Thêm `CAP=` tệp 51003 và `NGOAILE=` danh sách ngoại lệ; thiếu `CAP` thì chạy theo vốn hóa cũ.
 
 ## Lịch sử thay đổi
 
@@ -262,3 +286,4 @@ Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện t
 |---|---|
 | Nháp 1, 30/12/2026 sáng | Bản đầu, dùng nhãn nháp theo từ khóa |
 | Nháp 2, 30/12/2026 chiều | Dùng nhãn 2.1-shadow. Chỉnh thang vốn hóa 1,5 → 1,2 và đà giá 0,08 → 0,06. Thêm quy tắc tin nhiều nội dung, thay đổi sau công bố, tiêu chuẩn ngoài mẫu. Thay ước tính thời gian ngoài mẫu |
+| Nháp 3, 30/12/2026 chiều | Vốn hóa chuyển sang 51003 kèm danh sách ngoại lệ. Đo lại cân bằng và dời lịch. Rút kết luận "phạt 0,5 đạt cả bốn nhóm": với 51003, R1 là 0,112. Đề xuất phạt 0,25, chờ duyệt |
