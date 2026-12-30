@@ -83,3 +83,112 @@ test("kết quả công khai: bỏ tên người, giữ chức vụ", async () =
 test("bầu Đoàn chủ tịch, Ban kiểm phiếu của đại hội không phải đổi lãnh đạo; bầu Chủ tịch HĐQT thì vẫn là", () => {
   assert.equal(D.tachY("2. Bầu Đoàn chủ tịch Đại hội tiến hành bầu Đoàn chủ tịch\n3. Bầu Ban Thư ký, Ban Kiểm phiếu").length, 0); assert.equal(D.tachY("2. Bầu ông Nguyễn Văn A giữ chức Chủ tịch HĐQT").length, 1);
 });
+
+/* ---------- trạng thái quyết định, từ phủ định ---------- */
+const TT = require("./trang-thai.js"), qd = (t, o) => { const r = k(t, o); return [r.nhom, r.quyetDinh]; };
+test("ba câu mẫu của người dùng: tạm dừng, hủy, không thông qua không bị đảo nghĩa", () => {
+  const a = k("Nghị quyết HĐQT về việc tạm dừng phát hành cổ phiếu riêng lẻ"), b = k("Nghị quyết HĐQT hủy phương án đầu tư dự án Khu đô thị A"), c = k("Đại hội đồng cổ đông không thông qua chia cổ tức năm 2025");
+  assert.deepEqual([a.nhom, a.quyetDinh, a.chieuThayDoi], ["phat-hanh-cp", "tam-dung", "dung"]); assert.match(a.hienThi, /^Tạm dừng: /);
+  assert.deepEqual([b.nhom, b.quyetDinh, b.chieuThayDoi], ["dau-tu-von", "huy-bo", "huy"]); assert.match(b.hienThi, /^Hủy bỏ: /);
+  assert.deepEqual([c.nhom, c.quyetDinh], ["co-tuc", "khong-thong-qua"]); assert.match(c.hienThi, /^Không thông qua: /);
+});
+test("đủ các trạng thái", () => {
+  for (const [t, x] of [["Tờ trình ĐHĐCĐ về phương án chào bán cổ phiếu riêng lẻ", "de-xuat"], ["Nghị quyết HĐQT thông qua phương án chào bán cổ phiếu riêng lẻ", "thong-qua"], ["HĐQT không chấp thuận phương án chào bán cổ phiếu riêng lẻ", "khong-thong-qua"],
+    ["Nghị quyết HĐQT tạm hoãn chào bán cổ phiếu ra công chúng", "tam-dung"], ["Nghị quyết HĐQT hủy bỏ phương án chào bán cổ phiếu ra công chúng", "huy-bo"], ["Nghị quyết HĐQT gia hạn thời gian phân phối cổ phiếu cho cổ đông hiện hữu", "gia-han"],
+    ["Nghị quyết HĐQT thay thế Nghị quyết số 12 về phương án chào bán cổ phiếu ra công chúng", "thay-the"], ["Nghị quyết HĐQT hủy Nghị quyết số 09 và thông qua việc chuyển nhượng cổ phần tại CTCP B", "thay-the"],
+    ["Nghị quyết HĐQT điều chỉnh tăng kế hoạch lợi nhuận năm 2026", "dieu-chinh-tang"], ["Nghị quyết HĐQT điều chỉnh giảm kế hoạch lợi nhuận năm 2026", "dieu-chinh-giam"], ["Nghị quyết HĐQT điều chỉnh kế hoạch lợi nhuận từ 500 tỷ xuống 320 tỷ", "dieu-chinh-giam"],
+    ["Nghị quyết HĐQT điều chỉnh kế hoạch kinh doanh năm 2026", "dieu-chinh"], ["Báo cáo kết quả chào bán cổ phiếu ra công chúng", "hoan-thanh"], ["Thông báo chào bán cổ phiếu ra công chúng", "chua-xac-dinh"]]) assert.equal(k(t).quyetDinh, x, t);
+});
+test("phủ định khó: phủ định của việc hủy, việc không làm, phủ định chỉ thuộc một vế", () => {
+  const a = k("Nghị quyết HĐQT không thông qua việc hủy phương án phát hành cổ phiếu riêng lẻ"); assert.deepEqual([a.quyetDinh, a.ve], ["khong-thong-qua", "huy-bo"]); assert.match(a.hienThi, /^Không thông qua việc hủy bỏ/);
+  const b = k("Nghị quyết HĐQT về việc không tạm dừng phương án phát hành cổ phiếu riêng lẻ"); assert.notEqual(b.quyetDinh, "tam-dung"); assert.match(b.hienThi, /không tạm dừng/);
+  const c = k("Nghị quyết HĐQT thông qua việc không chia cổ tức năm 2025"); assert.equal(c.khongThucHien, true); assert.match(c.hienThi, /^Không thực hiện/); assert.doesNotMatch(c.hienThi, /^Thông qua/);
+  assert.deepEqual(qd("Nghị quyết ĐHĐCĐ không thông qua phương án phát hành cổ phiếu riêng lẻ và chia cổ tức"), ["phat-hanh-cp", "khong-thong-qua"]);
+  assert.deepEqual(qd("Nghị quyết HĐQT tạm dừng vay vốn tại ngân hàng và thông qua phương án chào bán cổ phiếu riêng lẻ"), ["phat-hanh-cp", "thong-qua"]);
+  assert.equal(k("Tờ trình phát hành cổ phiếu riêng lẻ chưa được Đại hội thông qua").quyetDinh === "thong-qua", false);
+});
+test("chữ hủy, không, chưa, ngừng thuộc tên sự kiện hay tên người thì không phải trạng thái", () => {
+  for (const t of ["Quyết định hủy niêm yết cổ phiếu ABC", "Thông báo giao dịch cổ phiếu của người nội bộ Nguyễn Thanh Thủy", "Báo cáo về ngày không còn là cổ đông lớn", "Quyết định tạm ngừng giao dịch cổ phiếu ABC", "Nghị quyết HĐQT về phương án xử lý số cổ phiếu chưa phân phối hết"]) assert.ok(!["huy-bo", "tam-dung", "khong-thong-qua"].includes(k(t).quyetDinh) && !k(t).khongThucHien, t);
+});
+test("mức P không nói tin tốt hay xấu; việc bị dừng, hủy, bác thì không gán chiều", () => {
+  for (const t of ["Nghị quyết HĐQT tạm dừng chào bán cổ phiếu riêng lẻ", "Nghị quyết HĐQT hủy phương án chào bán cổ phiếu riêng lẻ"]) assert.deepEqual([k(t).prio, k(t).dir], ["P1", "chua-ro"], t);
+  assert.ok(!/tốt|xấu|tích cực|tiêu cực/i.test(Object.values(TT.NHAN).join())); assert.ok(!/tốt|xấu|tích cực|tiêu cực/i.test(k("Nghị quyết HĐQT chào bán cổ phiếu riêng lẻ").hienThi));
+});
+test("đủ tám phần trong kết quả, có bằng chứng gốc", () => {
+  const r = P.phanLoai({ title: "Nghị quyết HĐQT gia hạn hợp đồng thuê tàu", url: "https://a/1" }); for (const f of ["taiSan", "nhom", "buoc", "quyetDinh", "chieuThayDoi", "prio", "doTinCay"]) assert.ok(r[f], f);
+  assert.deepEqual([r.chungCu.nguon, r.chungCu.cum, r.chungCu.url], ["tieu-de", "gia hạn", "https://a/1"]); assert.equal(k("Thông báo số 5").doTinCay, "thap");
+});
+/* ---------- năm trường hợp lỗi đã gặp trên văn bản thật; câu chữ lấy từ văn bản, tên người đã bỏ ---------- */
+const NQ = "Nghị quyết Hội đồng quản trị", doc = (title, ...pages) => { const Y = D.tachY(pages.map((s, i) => ({ p: i + 1, s }))); return P.phanLoai({ title }, { trichYeu: Y }); };
+test("C69: tạm dừng chào bán riêng lẻ", () => {
+  const r = doc(NQ, "2. Nội dung thông tin công bố: Công ty công bố thông tin Nghị quyết Hội đồng quản trị số 21/2026/NQ-HĐQT ngày 05/12/2026 về việc Tạm dừng\nviệc triển khai Phương án chào bán cổ phiếu riêng lẻ năm 2026", "NGHỊ QUYẾT\nCăn cứ:\nĐiều 1. Thông qua việc tạm dừng triển khai phương án\nĐiều 2. Hội đồng quản trị báo cáo Đại hội đồng cổ đông xem xét các nội dung liên quan đến Phương án chào bán cổ phiếu riêng lẻ");
+  assert.deepEqual([r.nhom, r.quyetDinh, r.prio, r.dir], ["phat-hanh-cp", "tam-dung", "P1", "chua-ro"]); assert.equal(r.chungCu.trang, 1);
+});
+test("CSC: vay vốn; báo cáo tài chính và kế hoạch đi kèm chỉ là hồ sơ vay", () => {
+  const r = doc(NQ, "(V/v: Vay vốn, sử dụng tài sản làm biện pháp bảo đảm tại Ngân hàng TMCP Đầu tư và Phát triển Việt Nam)\nCăn cứ Luật Doanh nghiệp\nĐiều 1. Thông qua báo cáo tài chính năm 2025\nĐiều 2. Thông qua Kế hoạch kinh doanh giai đoạn 2026-2027 với các chỉ tiêu chính\nĐiều 3. Thông qua việc vay vốn, bảo lãnh tại Ngân hàng");
+  assert.deepEqual([r.nhom, r.prio, r.quyetDinh], ["vay-von", "P3", "thong-qua"]);
+  assert.deepEqual([k("Nghị quyết HĐQT thông qua Đề xuất kế hoạch kinh doanh và phương án vay vốn năm 2026-2027 tại Ngân hàng TMCP Công thương").nhom, k("Nghị quyết HĐQT thông qua kế hoạch kinh doanh năm 2027").nhom], ["vay-von", "ke-hoach"]);
+});
+test("HMR: lấy ý kiến cổ đông; nhân sự trong đó mới là đề xuất", () => {
+  const r = doc(NQ, "V/v: thực hiện lấy ý kiến cổ đông bằng văn bản năm 2026\nCăn cứ Điều lệ\nĐiều 2. Thông qua các tài liệu liên quan đến miễn nhiệm và bầu bổ sung Thành viên Hội đồng quản trị");
+  assert.deepEqual([r.nhom, r.prio], ["dai-hoi", "P3"]); assert.equal(r.suKien.find(x => x.nhom === "nhan-su").quyetDinh, "de-xuat");
+});
+test("PTD: đại hội thông qua chuyển nhượng tài sản", () => {
+  const r = doc("Nghị quyết Đại hội đồng cổ đông bất thường lần 2 năm 2026", "Điều 1. Thông qua Tờ trình số 10/2026/TTr-HĐQT ngày 19 tháng 11 năm 2026 thông qua phương án chuyển nhượng tài sản của Công ty");
+  assert.deepEqual([r.nhom, r.prio, r.quyetDinh], ["dau-tu-von", "P2", "thong-qua"]);
+});
+test("G36: bầu Đoàn chủ tịch đại hội không phải đổi Chủ tịch HĐQT", () => {
+  const r = doc("Biên bản họp, Nghị quyết Đại hội đồng cổ đông bất thường", "2. Bầu Đoàn chủ tịch\nĐại hội tiến hành bầu Đoàn chủ tịch để điều hành Đại hội.\n3. Bầu Ban Thư ký, Ban Kiểm phiếu\nĐiều 1. Thông qua tờ trình tổng mức đầu tư Dự án nhà ở cao tầng"); assert.notEqual(r.nhom, "lanh-dao"); assert.notEqual(r.prio, "P1");
+});
+test("DPS: vừa đình chỉ mới vừa duy trì hạn chế là tin mới", () => {
+  const r = k("Quyết định đưa vào đình chỉ giao dịch, Quyết định duy trì hạn chế giao dịch và Thông báo trạng thái chứng khoán của cổ phiếu DPS"); assert.deepEqual([r.prio, r.phu.tinhTrang, r.phu.bac], ["P1", "moi", "dinh-chi"]);
+});
+/* ---------- số liệu ---------- */
+test("đơn vị, dấu phân cách, kế hoạch và thực hiện, công ty con, hạn mức và khoản vay", () => {
+  const g = (s, x = "giaTri") => D.soLieu(s, true).find(y => y.k === x);
+  assert.equal(g("Hạn mức tín dụng: 130.000 triệu đồng").v, 130e9); assert.equal(g("Khoản vay 1,5 tỷ đồng").v, 1.5e9); assert.equal(g("Số tiền 250.000 nghìn đồng").v, 250e6);
+  assert.deepEqual([g("Tổng giá trị 10,000 tỷ đồng").tinCay, g("Số tiền vay: 10.000.000.000 đồng (Bằng chữ: Một trăm tỷ đồng)").tinCay, g("Số tiền vay: 100.000.000.000 đồng (Bằng chữ: Một trăm tỷ đồng)").tinCay, g("Số tiền vay: 100.000.000.000 đồng").tinCay], ["khong-dung", "khong-dung", "cao", "thap"]);
+  assert.deepEqual([g("Hạn mức tín dụng: 130.000 triệu đồng").loaiVay, g("Khoản vay 1,5 tỷ đồng").loaiVay], ["han-muc", "khoan-vay"]);
+  assert.deepEqual([g("Tổng giá trị dự kiến: 75.000.000.000 đồng").kyGhi, g("Tổng giá trị đã giải ngân số tiền 75.000.000.000 đồng").kyGhi, g("Tổng giá trị 75.000.000.000 đồng").kyGhi], ["ke-hoach", "thuc-hien", "khong-ro"]);
+  assert.equal(g("Công ty con được vay số tiền 75.000.000.000 đồng").chuThe, "cong-ty-con");
+  const S = D.soLieu("Số lượng cổ phiếu chào bán: 6.000.000 cổ phiếu. Giá chào bán: 12.500 đồng/cổ phiếu. Tổng giá trị: 75.000.000.000 đồng.", true); assert.ok(S.length === 3 && S.every(x => x.nhan === "khop-phep-nhan" && x.tinCay === "cao"));
+});
+test("số mang trang; ngày quá xa ngày công bố và chữ số mờ thì không dùng", () => {
+  const S = D.soLieu([{ p: 4, cach: "ocr", s: "Nghị quyết này có hiệu lực kể từ ngày 05/12/2016. Tổng giá trị 75.000.000.000 đồng", soMo: ["75.000.000.000"] }], true, { pub: "2026-12-05" });
+  assert.deepEqual(S.map(x => [x.k, x.trang, x.tinCay, x.canhBao[0]]), [["giaTri", 4, "khong-dung", "chu-so-mo"], ["ngayHieuLuc", 4, "khong-dung", "ngay-xa-ngay-cong-bo"]]);
+});
+test("nghị quyết ghi 'thông qua nội dung như sau': lấy nội dung ở dòng kế tiếp; câu dặn dò, tuân thủ không phải sự kiện", () => {
+  const f = s => P.phanLoai({ title: "Nghị quyết HĐQT số 407 ngày 28/12/2026" }, { trichYeu: D.tachY(s) });
+  const x = f("NGHỊ QUYẾT\nQUYẾT NGHỊ\nĐiều 1. Hội đồng quản trị Tổng công ty thông qua nội dung như sau:\nThống nhất thông qua Phương án phát hành cổ phiếu để tăng vốn điều lệ từ\nnguồn vốn chủ sở hữu của Công ty:\nĐiều 2. Nghị quyết có hiệu lực kể từ ngày ký."); assert.deepEqual([x.nhom, x.quyetDinh, x.prio], ["co-tuc", "thong-qua", "P2"]);
+  assert.ok(!D.tachY("Điều 1. Chấp thuận Công ty tham gia hệ thống giao dịch các-bon.\nĐiều 2. Công ty phải tuân thủ quy chế của Sở Giao dịch Chứng khoán.").some(y => y.loai === "dieu-2"));
+});
+test("giao xây dựng kế hoạch chưa phải là kế hoạch; giao dịch với người liên quan không phải giao dịch cổ phiếu của người nội bộ", () => {
+  assert.notEqual(k("Thống nhất giao Ban Tổng Giám đốc xây dựng kế hoạch sản xuất kinh doanh năm 2027").nhom, "ke-hoach");
+  assert.notEqual(k("Nghị quyết về giao dịch với người có liên quan năm 2027; phương án phát hành cổ phiếu tăng vốn").nhom, "noi-bo");
+});
+test("PDF ký số nhiều lần mà phiên bản cuối hỏng: mở phiên bản trước", t => {
+  try { require("child_process").execFileSync("pdfinfo", ["-v"], { stdio: "ignore" }); } catch (e) { return t.skip("máy không có poppler"); }
+  let s = "%PDF-1.4\n"; const O = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"], X = [];
+  O.forEach((o, i) => { X.push(s.length); s += `${i + 1} 0 obj\n${o}\nendobj\n`; }); const at = s.length;
+  s += `xref\n0 4\n0000000000 65535 f \n${X.map(x => String(x).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`;
+  const hong = s + `1 0 obj\nnull\nendobj\nxref\n1 1\n${String(s.length).padStart(10, "0")} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R /Prev ${at} >>\nstartxref\n${s.length + 22}\n%%EOF\n`;
+  const r = D.docChu(Buffer.from(hong, "latin1"), { ocr: false }); assert.equal(r.soTrang, 1); assert.equal(r.luiPhienBan, 1);
+});
+test("cổ phiếu người lao động, cổ đông không mua: không được đọc thành công ty không thực hiện", () => {
+  for (const t of ["Thông qua phương án xử lý cổ phiếu người lao động không thực hiện mua trong đợt phát hành ESOP", "Nghị quyết HĐQT phương án xử lý cổ phiếu cổ đông hiện hữu không đăng ký mua"]) { const x = k(t); assert.equal(x.khongThucHien, false, t); assert.equal(x.quyetDinh, "thong-qua", t); }
+  assert.equal(k("Nghị quyết HĐQT thông qua việc không mua cổ phiếu quỹ").khongThucHien, true);
+});
+test("trích yếu dừng trước phần Căn cứ; trạng thái không lấy từ chữ 'sửa đổi' của luật; quyết định đính kèm thì ghi là đã thông qua", () => {
+  const y = D.tachY("NGHỊ QUYẾT\nV/v: Thông qua chuyển nhượng toàn bộ cổ phần tại công ty liên kết\n- Căn cứ Luật Doanh nghiệp (sửa đổi bởi Luật số 76/2025/QH15);"); assert.ok(!/Căn cứ/.test(y[0].s));
+  const f = s => P.phanLoai({ title: "Thay đổi nhân sự" }, { trichYeu: D.tachY(s) }).quyetDinh;
+  assert.equal(f("QUYẾT ĐỊNH\nV/v: Thôi giữ chức vụ Giám đốc Công ty"), "thong-qua"); assert.equal(f("ĐƠN TỪ NHIỆM\nV/v: Thôi giữ chức vụ Giám đốc Công ty"), "chua-xac-dinh");
+  assert.ok(D.tachY("NGHỊ QUYẾT CỦA HỘI ĐỒNG QUẢN TRỊ\n(W% Thông qua và ban hành Quy chế công bố thông tin)").some(z => /Quy chế công bố/.test(z.s)));
+});
+test("biên bản họp: trạng thái của tờ trình lấy theo tỷ lệ tán thành ghi trong biên bản, không có tỷ lệ thì vẫn là đề xuất", () => {
+  const f = tl => { const y = D.tachY("BIÊN BẢN HỌP\n4.1. Tờ trình số 367/TTr-HĐQT ngày 25/11/2026 về việc chi trả cổ tức\nbằng tiền năm 2025.\n" + (tl ? `Tán thành: 103.434.640 cổ phần, chiếm ${tl} % tổng số cổ phần\nKhông tán thành: 0 cổ phần, chiếm 0 %` : "Đại hội thảo luận.")); const x = P.phanLoai({ title: "Nghị quyết Đại hội đồng cổ đông bất thường năm 2026" }, { trichYeu: y }); return [x.nhom, x.quyetDinh]; };
+  assert.deepEqual(f("100"), ["co-tuc", "thong-qua"]); assert.deepEqual(f("31,5"), ["co-tuc", "khong-thong-qua"]); assert.deepEqual(f("55"), ["co-tuc", "de-xuat"]); assert.deepEqual(f(""), ["co-tuc", "de-xuat"]);
+});
+test("'thông qua đề xuất' là đã thông qua; 'thông qua đề xuất đại hội' vẫn là đề xuất", () => {
+  assert.equal(k("Nghị quyết HĐQT thông qua đề xuất kế hoạch kinh doanh và phương án vay vốn tại Ngân hàng").quyetDinh, "thong-qua");
+  assert.equal(k("Nghị quyết HĐQT thông qua việc đề xuất đại hội đồng cổ đông chia cổ tức").quyetDinh, "de-xuat");
+});
