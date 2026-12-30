@@ -1,12 +1,12 @@
-# Thiết kế M9-3 (bản nháp 4)
+# Thiết kế M9-3 (bản nháp 5)
 
-Cập nhật: 30/12/2026, sau khi bạn chọn hệ số phạt 0,25. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
+Cập nhật: 30/12/2026, sau khi đo lại trên bộ nhãn 2.2. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
 
 ## 1. Tóm tắt
 
 | Yêu cầu bổ sung của bạn | Kết quả | Mục |
 |---|---|---|
-| 1. Đo lại cân bằng trên nhãn mới | Đã đo với nhãn 2.1 và vốn hóa 51003. Cả 4 nhóm chính đạt với hệ số phạt 0,25 | 3 |
+| 1. Đo lại cân bằng trên nhãn mới | Đã đo với nhãn 2.2 và vốn hóa 51003. Cả 4 nhóm chính đạt với hệ số phạt 0,25 | 3 |
 | 2. Độ nhạy hệ số phạt khác ngành | Đã so 6 mức. Bạn đã chọn **0,25** ngày 30/12/2026 | 3.3 |
 | 3. Vốn hóa 51003 theo thời điểm | Đã xác minh: đúng thời điểm, dùng được, kèm danh sách ngoại lệ | 3.4 |
 | 4. Tám mã lệch vốn hóa | Đã có kết luận cho cả 8 mã | 3.4 |
@@ -22,9 +22,11 @@ Cập nhật: 30/12/2026, sau khi bạn chọn hệ số phạt 0,25. **Chưa kh
 
 ### 2.1 Phiên bản nhãn dùng để đo
 
-- Bộ phân loại: `shadow/phan-loai.js`, phiên bản **2.1-shadow**, commit `7927de0`.
-- Bảng chuyển sang nhóm M9-3: `tools/m9-3-nhan.js`, phiên bản **nhap-2**.
-- Bộ phân loại đang được bổ sung trạng thái quyết định ở luồng khác. **Có phiên bản mới thì phải đo lại mục 2, 3 và 5** trước khi khóa.
+- Bộ phân loại: `shadow/phan-loai.js`, phiên bản **2.2-shadow**, commit `d8cd1f1`.
+- Bảng chuyển sang nhóm M9-3: `tools/m9-3-nhan.js`, phiên bản **nhap-3**.
+- M9-3 chỉ dùng nhãn từ **tiêu đề**. Nhãn đọc từ PDF chưa dùng, vì ở lần đo mới nhất mức P1 từ PDF còn báo nhầm 8 lần so với 12 lần đúng.
+- **Đổi so với bản trước rất ít:** 134 trong 184.898 tin đổi nhóm. Đáng kể nhất là 5 tin phát hành bị bản trước hiểu ngược, ví dụ VTZ và HCD *rút* hồ sơ chào bán, C47 *tạm ngừng* chào bán. Nay cả 5 nằm ở nhóm hủy, dừng.
+- Có phiên bản nhãn mới thì phải đo lại mục 2, 3 và 5 trước khi khóa.
 
 ### 2.2 Nhóm và số đếm
 
@@ -32,14 +34,14 @@ Dữ liệu 02/01/2024 – 25/12/2026, 35,7 tháng. "Dùng được" là mã đ�
 
 | Mã | Nhóm chính | Lần đầu của chuỗi | Đủ thanh khoản | Dùng được | Cụm mỗi tháng, 5 phiên |
 |---|---|---|---|---|---|
-| R1 | Rủi ro mới hoặc nâng mức | 762 | 147 | 143 | 3,8 |
+| R1 | Rủi ro mới hoặc nâng mức | 763 | 147 | 143 | 3,8 |
 | C1 | Cổ tức tiền mặt | 2.656 | 584 | 551 | 14,9 |
 | C2 | Cổ tức cổ phiếu, cổ phiếu thưởng | 588 | 343 | 318 | 8,5 |
-| D1 | Phát hành thu tiền, kế hoạch | 278 | 169 | 160 | 4,4 |
+| D1 | Phát hành thu tiền, kế hoạch | 274 | 166 | 157 | 4,3 |
 
-- **Để riêng, chỉ thăm dò:** ESOP (280 tin dùng được), duy trì diện cũ (67), giải trình khắc phục (253), gỡ hoặc hạ mức (38), kết quả phát hành (671), chủ tịch và tổng giám đốc (205).
+- **Để riêng, chỉ thăm dò:** ESOP (277 tin dùng được), duy trì diện cũ (67), giải trình khắc phục (253), gỡ hoặc hạ mức (38), kết quả phát hành (671), chủ tịch và tổng giám đốc (205).
 - **C2** gộp cổ tức bằng cổ phiếu với cổ phiếu thưởng, vì cả hai đều không thu tiền và chỉ chia nhỏ vốn. Vẫn báo riêng từng loại.
-- 278 tin cổ tức của mã thanh khoản không nói rõ loại. Chúng cần đọc PDF; chưa đọc được thì không dùng.
+- 272 tin cổ tức của mã thanh khoản không nói rõ loại. Chúng cần đọc PDF; chưa đọc được thì không dùng.
 
 **Lần đầu của chuỗi.** Nghị quyết, giấy phép, ngày chốt của cùng một đợt là một sự kiện. Tin cùng mã, cùng nhóm, cách tin trước không quá số phiên dưới đây thì thuộc chuỗi cũ:
 
@@ -61,7 +63,7 @@ Quy tắc định trước, áp dụng theo thứ tự:
 4. Phép so phụ: đưa các tin đó trở lại, mỗi tin vào **một** nhóm theo thứ tự ở điểm 2. Kết quả đổi chiều thì không công nhận.
 5. Tin trọng yếu ra **sau** đó trong cửa sổ chỉ được đánh dấu, **không** dùng để loại sự kiện. Loại theo việc xảy ra sau là dùng thông tin tương lai.
 
-Mức mất mẫu nhỏ: R1 4/147, C1 33/584, C2 25/343, D1 9/169. Trường hợp hay gặp nhất là trả cổ tức bằng cả tiền và cổ phiếu.
+Mức mất mẫu nhỏ: R1 4/147, C1 33/584, C2 25/343, D1 9/166. Trường hợp hay gặp nhất là trả cổ tức bằng cả tiền và cổ phiếu.
 
 *Hạn chế: số này đếm theo tiêu đề. Nghị quyết đại hội nhiều nội dung cần đọc PDF mới tách được.*
 
@@ -69,19 +71,21 @@ Mức mất mẫu nhỏ: R1 4/147, C1 33/584, C2 25/343, D1 9/169. Trường h�
 
 | Loại | Ví dụ | Số tin | Xử lý |
 |---|---|---|---|
-| Hủy, tạm dừng, không thông qua | HSL tạm dừng chào bán riêng lẻ | 25 | **Sự kiện mới, nhóm riêng** |
-| Đổi phương án: tỷ lệ, giá, khối lượng | HTN sửa phương án chào bán | 37 | **Sự kiện mới, nhóm riêng** |
-| Đổi lịch, gia hạn | VOS đổi ngày chốt cổ tức | 128 | Ghi vào chuỗi, không phải sự kiện mới |
+| Hủy, tạm dừng, không thông qua | HSL tạm dừng chào bán riêng lẻ; VTZ rút hồ sơ chào bán | 37 | **Sự kiện mới, nhóm riêng** |
+| Đổi phương án: tỷ lệ, giá, khối lượng | HTN sửa phương án chào bán | 38 | **Sự kiện mới, nhóm riêng** |
+| Đổi lịch, gia hạn | VOS đổi ngày chốt cổ tức | 130 | Ghi vào chuỗi, không phải sự kiện mới |
+| Đính chính, thay thông báo cũ | ICT đính chính nội dung chi trả cổ tức | 76 | Ghi vào chuỗi, không phải sự kiện mới |
 
 1. Tin hủy **không bao giờ** được tính vào nhóm gốc. "Tạm dừng phát hành" không phải "phát hành".
 2. Sự kiện gốc **vẫn giữ** trong mẫu, dù sau đó bị hủy. Bỏ nó đi là dùng thông tin tương lai.
-3. Phép so phụ: cắt cửa sổ của sự kiện gốc ở phiên liền trước tin hủy hoặc đổi. Ảnh hưởng nhỏ: 17 thay đổi rơi vào cửa sổ 20 phiên và 3 vào cửa sổ 5 phiên, tính cả đổi lịch.
-4. Hủy và đổi phương án ở mã thanh khoản mới có 41 tin trong ba năm. **Chỉ mô tả, không kiểm định.**
+3. Phép so phụ: cắt cửa sổ của sự kiện gốc ở phiên liền trước tin hủy hoặc đổi. Ảnh hưởng nhỏ: 35 thay đổi rơi vào cửa sổ 20 phiên và 14 vào cửa sổ 5 phiên, tính cả đổi lịch và đính chính.
+4. Hủy và đổi phương án ở mã thanh khoản mới có 50 tin trong ba năm. **Chỉ mô tả, không kiểm định.**
 
 ### 2.5 Điều kiện nhận bộ nhãn
 
-- Dùng **tập kiểm định mù** đang được tạo ở luồng riêng, 100 tin mỗi nhóm chính và 100 tin bị loại.
+- Dùng **tập kiểm định mù** đã tạo ở luồng riêng, đang chờ kết quả chấm, 100 tin mỗi nhóm chính và 100 tin bị loại.
 - Ít nhất **95/100 đúng** ở từng nhóm chính. Lỗi đảo ngược ý nghĩa ở nhóm chính phải bằng 0.
+- **11 trong 560 tin của tập này phải bỏ ra khi chấm nhãn M9-3**, vì tôi đã đọc tiêu đề của chúng lúc sửa bảng chuyển. Tôi phát hiện sau khi sửa, chưa xem đáp án nào.
 - Không dùng tin trong tập này để chỉnh quy tắc. Nhãn chưa đạt thì sửa, rồi đo trên tập mới.
 
 ## 3. Ghép đối chứng
@@ -104,7 +108,7 @@ Tiêu chí đặt trước: chênh chuẩn hóa của cả bốn đại lượng
 | C2 | 0,029 | 0,031 | 0,026 | 97% |
 | D1 | 0,060 | 0,048 | 0,033 | 96% |
 
-**Vì sao R1 đổi từ đạt sang không đạt?** Không phải vì 51003 kém. Vốn hóa của chính các mã có tin gần như không đổi: hai cách tính chênh trung vị 0,01–0,03%, chỉ 17 trong 1.172 tin chênh trên 20%. Nhưng một số mã đối chứng đổi vốn hóa, nên 34% tin R1 đổi ít nhất một đối chứng. R1 chỉ có 143 tin và vốn nằm sát ngưỡng, thay đổi nhỏ là đủ vượt.
+**Vì sao R1 đổi từ đạt sang không đạt?** Không phải vì 51003 kém. Vốn hóa của chính các mã có tin gần như không đổi: hai cách tính chênh trung vị 0,01–0,03%, chỉ 17 trong 1.169 tin chênh trên 20%. Nhưng một số mã đối chứng đổi vốn hóa, nên 34% tin R1 đổi ít nhất một đối chứng. R1 chỉ có 143 tin và vốn nằm sát ngưỡng, thay đổi nhỏ là đủ vượt.
 
 **Số nào chắc hơn?** Tôi lấy mẫu lại các tin R1 2.000 lần rồi đếm số lần vượt 0,10:
 
@@ -176,16 +180,16 @@ Trong mẫu, không tin nào của 4 nhóm chính rơi đúng vào mã và ngày
 
 **Hai loại giả dược, phải đạt trước khi khóa:** ngày ngẫu nhiên (40 hạt giống, quy tắc như m9-2) và dời lịch (200 lần mỗi nhóm, báo nhầm không quá 10%).
 
-Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, hệ số phạt 0,25, 80 lần mỗi nhóm:
+Thử trước phép dời lịch với nhãn 2.2 và vốn hóa 51003, hệ số phạt 0,25, 80 lần mỗi nhóm:
 
 | Nhóm | Mức nền, 5 phiên | Báo nhầm, 5 phiên | Mức nền, 20 phiên | Báo nhầm, 20 phiên |
 |---|---|---|---|---|
 | R1 | −0,22% | 5/80 | **−0,86%** | **14/80 (18%)** |
 | C1 | 0,01% | 3/80 | 0,01% | 1/80 |
-| C2 | 0,01% | 4/80 | 0,01% | 2/80 |
-| D1 | 0,03% | 4/80 | 0,04% | 6/80 |
+| C2 | 0,01% | 5/80 | 0,01% | 1/80 |
+| D1 | −0,01% | 7/80 | −0,05% | 4/80 |
 
-- Cả 5 phép so chính đều dưới 10%.
+- Cả 5 phép so chính đều dưới 10%. D1 cao nhất, 7/80 (8,8%), khá sát ngưỡng nên cần lần chạy đủ 200 lần trước khi khóa.
 - **R1 ở 20 phiên không đạt**, với phạt 0,5 cũng vậy. Mã sắp hoặc vừa bị xử lý vốn đã yếu hơn đối chứng, kể cả ngày không có tin. Vì vậy R1 chỉ kiểm định ở 5 phiên.
 
 ## 6. Tiêu chuẩn công nhận ngoài mẫu
@@ -225,9 +229,9 @@ Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, hệ s�
 | Phép so | Số cụm sau 36 tháng | Hiệu ứng nhỏ nhất phát hiện được | Mức m9-2 đo trên nhãn cũ | Triển vọng |
 |---|---|---|---|---|
 | C1a | ~530 | 0,47% | 0,51% | Đủ, không dư nhiều |
-| C1b | ~530 | 1,01% | 1,09% | Đủ, không dư nhiều |
+| C1b | ~530 | 1,02% | 1,09% | Đủ, không dư nhiều |
 | C2 | ~300 | 0,62% | 0,51% | Hơi thiếu |
-| D1 | ~150 | 0,91% | 0,13% | Thiếu, trừ khi nhãn sạch cho hiệu ứng lớn hơn hẳn |
+| D1 | ~150 | 0,96% | 0,13% | Thiếu, trừ khi nhãn sạch cho hiệu ứng lớn hơn hẳn |
 | R1 | ~130 | 1,1–2,2% | 1,45% | Không chắc |
 
 - Tính cho 80% khả năng phát hiện, ở mức p 2% là ngưỡng khắt khe nhất của Benjamini–Hochberg với 5 phép so.
@@ -244,9 +248,9 @@ Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, hệ s�
 
 | Bước | Việc | Trạng thái |
 |---|---|---|
-| 1 | Bộ phân loại bản mới, chấm tập kiểm định mù | Đang chờ |
+| 1 | Bộ phân loại 2.2; chấm tập kiểm định mù | Bộ 2.2 đã có. Kết quả chấm đang chờ |
 | 2 | Xác minh 51003 và 8 mã lệch vốn hóa | Xong, đã đưa vào mục 3.4 |
-| 3 | Đo lại mục 2, 3 và 5 với nhãn cuối | Chưa, cần bước 1 |
+| 3 | Đo lại mục 2, 3 và 5 với nhãn cuối | Đã đo với 2.2. Đo lại nếu tập mù buộc phải sửa nhãn |
 | 4 | Lập trình M9-3 thành tệp riêng, chạy đủ giả dược | Chưa |
 | 5 | **Bạn duyệt**, khóa bằng một commit ghi ngày | Chưa |
 | 6 | Chạy kết quả lần đầu | Chưa. **Không chạy trước bước 5** |
@@ -255,7 +259,7 @@ Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, hệ s�
 
 ## 9. Giới hạn
 
-- Bộ phân loại 2.1 chưa được kiểm độc lập trên các nhóm M9-3. Số đếm có thể đổi.
+- Bộ phân loại 2.2 chưa được kiểm độc lập trên các nhóm M9-3. Số đếm có thể đổi.
 - Thang ghép được chọn trên chính mẫu 2024–2026, nên cân bằng ngoài mẫu có thể kém hơn. Điều kiện 7 kiểm tra điều này. R1 dễ trượt điều kiện này nhất vì ít tin.
 - Kết quả m9-2 và hai biến thể ghép (đà giá thang 0,12; không xét ngành) đã được xem ngày 29/12. Các lựa chọn ở đây dựa trên nhãn và giá trước tin, nhưng trong mẫu không thể coi là hoàn toàn chưa biết gì.
 - Phần lớn tin rủi ro (81%) thuộc mã kém thanh khoản, nằm ngoài phép đo.
@@ -266,9 +270,9 @@ Thử trước phép dời lịch với nhãn 2.1 và vốn hóa 51003, hệ s�
 | Trạng thái | Nội dung |
 |---|---|
 | Đã thực hiện | Bản thiết kế này; `tools/m9-3-nhan.js`; `tools/m9-3-do.js` |
-| Đã kiểm thử | 5 kiểm thử nhãn M9-3 đạt |
+| Đã kiểm thử | 6 kiểm thử nhãn M9-3 đạt; toàn bộ 256 kiểm thử của kho mã đạt |
 | Đã kiểm chứng trên dữ liệu thật | Số đếm, cân bằng, độ nhạy hệ số phạt, phép dời lịch, vốn hóa 51003 |
-| Đang chờ dữ liệu | Bộ nhãn cuối, tập kiểm định mù |
+| Đang chờ dữ liệu | Kết quả chấm tập kiểm định mù |
 | Chưa thực hiện | Lập trình, khóa, chạy M9-3 |
 | Đã triển khai | Không có gì |
 
@@ -282,3 +286,4 @@ Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện t
 | Nháp 2, 30/12/2026 chiều | Dùng nhãn 2.1-shadow. Chỉnh thang vốn hóa 1,5 → 1,2 và đà giá 0,08 → 0,06. Thêm quy tắc tin nhiều nội dung, thay đổi sau công bố, tiêu chuẩn ngoài mẫu. Thay ước tính thời gian ngoài mẫu |
 | Nháp 3, 30/12/2026 chiều | Vốn hóa chuyển sang 51003 kèm danh sách ngoại lệ. Đo lại cân bằng và dời lịch. Rút kết luận "phạt 0,5 đạt cả bốn nhóm": với 51003, R1 là 0,112. Đề xuất phạt 0,25, chờ duyệt |
 | Nháp 4, 30/12/2026 chiều | Bạn chọn hệ số phạt 0,25 thay 0,5. Mục 5 và 6.4 ghi theo mức 0,25 |
+| Nháp 5, 30/12/2026 chiều | Dùng nhãn 2.2-shadow (d8cd1f1) và bảng chuyển nhap-3: thêm trạng thái hủy, rút, tạm ngừng; tách tin đính chính. Đo lại mục 2, 3, 5. Sửa số tin hủy từ 25 thành 37 |
