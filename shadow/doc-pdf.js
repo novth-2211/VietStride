@@ -1,0 +1,100 @@
+/* VietStride – đọc PDF công bố thông tin, CHẠY SONG SONG (shadow). Không tệp nào của trang hay của Worker gọi tới tệp này.
+   PDF → chữ (pdftotext; trang không có lớp chữ thì OCR bằng tesseract tiếng Việt) → trích yếu, các Điều, số liệu có bằng chứng.
+   - Cần poppler-utils, tesseract-ocr, tesseract-ocr-vie (miễn phí, chạy tại chỗ, không gửi văn bản đi đâu).
+   - Không lưu toàn văn. Dòng trích ra được che số giấy tờ, điện thoại, email trước khi ghi (kho mã công khai).
+   - Số đọc bằng OCR luôn gắn nhãn chưa xác minh; không có số nào được tự suy ra.
+   node shadow/doc-pdf.js <tệp.pdf> ["tiêu đề tin"] */
+"use strict";
+const fs = require("fs"), os = require("os"), path = require("path"), { execFileSync } = require("child_process");
+const { phanLoai, norm } = require("./phan-loai.js");
+const VER = "1.0-shadow", MAX_PAGE = 6, DPI = 200;
+
+const run = (cmd, args, ms) => execFileSync(cmd, args, { timeout: ms, maxBuffer: 64e6, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, OMP_THREAD_LIMIT: "1" } }).toString("utf8");
+/* lớp chữ dùng được: đủ dài và có chữ tiếng Việt có dấu (nhiều bản chụp có lớp chữ hỏng, không dấu hoặc toàn ký tự lạ) */
+function chuTot(s) {
+  const t = String(s || "").replace(/\s+/g, " ").trim(); if (t.length < 80) return false;
+  const L = (t.match(/\p{L}/gu) || []).length, V = (t.match(/[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/giu) || []).length;
+  return L / t.length > 0.5 && V / L > 0.08;
+}
+function docChu(buf, o = {}) {
+  if (!Buffer.isBuffer(buf) || buf.length < 100 || !buf.subarray(0, 1024).includes("%PDF-")) return { loi: "khong-phai-pdf", trang: [] };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cbtt-")), f = path.join(dir, "d.pdf"), t0 = Date.now();
+  try {
+    fs.writeFileSync(f, buf);
+    let n = 0; try { n = +(run("pdfinfo", [f], 20000).match(/^Pages:\s+(\d+)/m) || [])[1] || 0; } catch (e) { return { loi: "pdf-hong-hoac-khoa", trang: [] }; }
+    const max = Math.min(n, o.maxPage || MAX_PAGE), trang = [];
+    for (let p = 1; p <= max; p++) {
+      let s = ""; try { s = run("pdftotext", ["-f", p, "-l", p, "-enc", "UTF-8", f, "-"].map(String), 30000); } catch (e) { /* thử OCR */ }
+      if (chuTot(s)) { trang.push({ p, cach: "chu", s: s.normalize("NFC") }); continue; }
+      if (o.ocr === false) { trang.push({ p, cach: "bo-qua", s: "" }); continue; }
+      try {
+        const img = path.join(dir, "p" + p); run("pdftoppm", ["-f", p, "-l", p, "-r", o.dpi || DPI, "-gray", "-singlefile", "-png", f, img].map(String), 60000);
+        const tsv = run("tesseract", [img + ".png", "-", "-l", "vie", "--psm", "4", "tsv"], 90000), g = tuTsv(tsv); trang.push({ p, cach: "ocr", s: suaDau(g.s.normalize("NFC")), tinCay: g.c });
+      } catch (e) { trang.push({ p, cach: "loi-ocr", s: "" }); }
+    }
+    return { soTrang: n, daDoc: max, cat: n > max, trang, ms: Date.now() - t0 };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+function tuTsv(tsv) {
+  const L = new Map(); let c = 0, n = 0;
+  for (const r of tsv.split("\n").slice(1)) { const x = r.split("\t"); if (x.length < 12 || x[0] !== "5" || !x[11].trim()) continue; const k = x.slice(1, 5).join("."); L.set(k, (L.get(k) ? L.get(k) + " " : "") + x[11].trim()); c += +x[10]; n++; }
+  return { s: [...L.values()].join("\n"), c: n ? Math.round(c / n) : 0 };
+}
+
+/* OCR hay nhầm dấu thanh ("cố phiếu", "chuyến nhượng", "Tống Giám đốc"). Chỉ sửa những cụm nghiệp vụ từ 2 tiếng trở lên có cùng chữ cái
+   khi bỏ dấu; không đụng tên riêng và chữ số. Bản có lớp chữ không qua bước này. */
+const CUM = `cổ phiếu|cổ phần|cổ tức|cổ đông|vốn cổ phần|quyền mua|chào bán|phát hành|riêng lẻ|ra công chúng|hiện hữu|người lao động|vốn chủ sở hữu|vốn điều lệ|vốn góp|góp vốn|thoái vốn|chuyển nhượng|chuyển đổi|trái phiếu|chứng quyền|tổng giám đốc|phó tổng giám đốc|chủ tịch|hội đồng quản trị|ban kiểm soát|kế toán trưởng|bổ nhiệm|miễn nhiệm|từ nhiệm|bãi nhiệm|thay đổi nhân sự|bằng tiền|bằng cổ phiếu|tạm ứng|ngày đăng ký cuối cùng|ngày thanh toán|vay vốn|hạn mức|tín dụng|bảo lãnh|thế chấp|chi nhánh|phòng giao dịch|địa điểm|kế hoạch|kinh doanh|sản xuất|lợi nhuận|doanh thu|báo cáo tài chính|kiểm toán|soát xét|ngoại trừ|cảnh báo|kiểm soát|hạn chế giao dịch|đình chỉ|niêm yết|hủy niêm yết|giải thể|phá sản|xử phạt|vi phạm|hợp đồng|giao dịch|liên quan|người nội bộ|đầu tư|dự án|công ty con|sáp nhập|chào mua công khai|số lượng|giá trị|tỷ lệ|tỷ đồng|triệu đồng|kể từ ngày|thông qua|về việc|quyết nghị|điều chỉnh|sở hữu nước ngoài`.split("|");
+const boDau = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D"), KHUNG = CUM.map(c => [boDau(c), c.split(" ")]).sort((a, b) => b[0].length - a[0].length);
+const TU_KHUNG = new Map(); for (const [k, w] of KHUNG) { const f = k.split(" ")[0]; if (!TU_KHUNG.has(f)) TU_KHUNG.set(f, []); TU_KHUNG.get(f).push([k.split(" "), w]); }
+function suaDau(s) {
+  return s.split("\n").map(line => { const P = line.split(/(\p{L}+)/u), I = []; P.forEach((x, i) => { if (i % 2) I.push(i); }); const B = I.map(i => boDau(P[i].normalize("NFC")).toLowerCase());
+    for (let a = 0; a < I.length; a++) for (const [k, w] of TU_KHUNG.get(B[a]) || []) {
+      if (!k.every((x, j) => B[a + j] === x && (j === 0 || P[I[a + j] - 1] === " "))) continue;
+      k.forEach((_, j) => { const o = P[I[a + j]]; P[I[a + j]] = [...w[j]].map((c, n) => { const oc = [...o.normalize("NFC")][n]; return oc && oc !== oc.toLowerCase() ? c.toUpperCase() : c; }).join(""); }); a += k.length - 1; break; }
+    return P.join(""); }).join("\n");
+}
+
+/* ---------- trích yếu, các Điều ---------- */
+const che = s => String(s).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]").replace(/((?:CCCD|CMND|CMTND|căn cước|hộ chiếu|passport|định danh)[^\d\n]{0,40})[A-Z]?\d[\d. ]{6,}/giu, "$1[số giấy tờ]").replace(/(?<![\d.,])(?:\+84|0)(?:[ .-]?\d){9,10}(?!\d)/g, "[số điện thoại]").replace(/(?<![\d.,])\d{12}(?!\d)/g, "[số giấy tờ]");
+const gon = s => s.replace(/\s+/g, " ").trim();
+const HET = /^(căn cứ|kính gửi|nơi nhận|hội đồng quản trị$|quyết nghị|quyết định:?$|điều \d|\d+\.|chúng tôi|công ty .{3,80} (xin|trân trọng))/iu;
+function tachY(s) {
+  const D = s.split(/\n/).map(gon).filter(Boolean), out = [], add = (loai, x) => { x = gon(x).replace(/^[\s:.\-–"“(]+|[\s"”)]+$/g, ""); if (x.length > 12 && !out.some(y => y.s === x)) out.push({ loai, s: x.slice(0, 400) }); };
+  const noi = (i, first, k = 3) => { let x = first; for (let j = i + 1; j < Math.min(D.length, i + 1 + k); j++) { if (HET.test(D[j]) || /[.;:]$/.test(x)) break; x += " " + D[j]; } return x; };
+  D.forEach((d, i) => {
+    let m;
+    if ((m = d.match(/^[(“"]?\s*(?:V\/v|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && i < 60) add("trich-yeu", noi(i, m[1], 2));
+    if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố[^:]*:\s*(.*)$/iu))) add("noi-dung", noi(i, m[1], 3));
+    if ((m = d.match(/^Điều\s*(\d+)\s*[.:\-–]?\s*(.*)$/iu)) && !/(chịu trách nhiệm thi hành|có hiệu lực|thi hành (nghị quyết|quyết định))/iu.test(d + " " + (D[i + 1] || ""))) add("dieu-" + m[1], noi(i, m[2], 3));
+  });
+  return out.slice(0, 14);
+}
+
+/* ---------- số liệu: mỗi số kèm câu gốc; không có câu gốc thì không ghi ---------- */
+const so = s => { const t = String(s).trim(); return /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? +t.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? +t.replace(/,/g, "") : /^\d+([.,]\d+)?$/.test(t) ? +t.replace(",", ".") : null; };
+const N = "(\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)", ngay = (d, m, y) => { d = +d; m = +m; y = +y; const t = new Date(Date.UTC(y, m - 1, d)); return y >= 2000 && y < 2100 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : null; };
+const NG = "(\\d{1,2})\\s*(?:/|-|\\.|tháng)\\s*(\\d{1,2})\\s*(?:/|-|\\.|năm)\\s*(\\d{4})";
+const TRUONG = [
+  ["slDangKyMua", "(?:đăng ký mua|dự kiến mua|số lượng.{0,30}đăng ký mua)[^\\d\\n]{0,50}" + N + "\\s*(?:cổ phiếu|CP|cp)"], ["slDangKyBan", "(?:đăng ký bán|dự kiến bán|số lượng.{0,30}đăng ký bán)[^\\d\\n]{0,50}" + N + "\\s*(?:cổ phiếu|CP|cp)"],
+  ["slPhatHanh", "số lượng (?:cổ phiếu|cổ phần|CP) (?:dự kiến )?(?:chào bán|phát hành)(?: thêm)?[^\\d\\n]{0,40}" + N], ["giaPhatHanh", "giá (?:chào bán|phát hành)[^\\d\\n]{0,40}" + N + "\\s*(?:đồng|VND|VNĐ|đ)"],
+  ["coTucTienMat", "(?:cổ tức|tạm ứng)[^\\n]{0,80}?" + N + "\\s*%"], ["dongMoiCp", N + "\\s*(?:đồng|VND|VNĐ|đ)\\s*/\\s*(?:01 |1 |một )?(?:cổ phiếu|CP|cp|cổ phần)"],
+  ["giaTri", "(?:tổng giá trị|giá trị (?:hợp đồng|giao dịch|chuyển nhượng|góp vốn)|hạn mức|số tiền|vốn góp)[^\\d\\n]{0,60}" + N + "\\s*(tỷ|triệu)?\\s*(?:đồng|VND|VNĐ)"],
+];
+function soLieu(s, ocr) {
+  const t = gon(s), out = [], put = (k, v, i, len) => { if (v == null || out.some(x => x.k === k && x.v === v)) return; out.push({ k, v, cau: che(t.slice(Math.max(0, i - 40), i + len + 30)), nhan: ocr ? "ocr-chua-xac-minh" : "chu-chua-xac-minh" }); };
+  for (const [k, re] of TRUONG) for (const m of t.matchAll(new RegExp(re, "giu"))) { let v = so(m[1]); if (v != null && k === "giaTri") v *= m[2] === "tỷ" ? 1e9 : m[2] === "triệu" ? 1e6 : 1; if (k === "coTucTienMat" && !(v > 0 && v <= 500)) continue; put(k, v, m.index, m[0].length); }
+  for (const [k, re] of [["ngayDKCC", "(?:ngày đăng ký cuối cùng|ĐKCC)[^\\d\\n]{0,60}" + NG], ["ngayThanhToan", "(?:ngày thanh toán|thời gian thanh toán|thời gian thực hiện|ngày thực hiện)[^\\d\\n]{0,40}" + NG], ["ngayHieuLuc", "(?:hiệu lực|kể từ|từ) ngày[^\\d\\n]{0,10}" + NG]])
+    for (const m of t.matchAll(new RegExp(re, "giu"))) put(k, ngay(m[1], m[2], m[3]), m.index, m[0].length);
+  return (out.some(x => x.k === "giaPhatHanh") ? out.filter(x => x.k !== "dongMoiCp") : out).slice(0, 20);
+}
+
+/* một văn bản → bản ghi shadow. item: {code, title, pub} */
+function docVanBan(buf, item, o = {}) {
+  const d = docChu(buf, o), s = d.trang.map(x => x.s).join("\n"), ocr = d.trang.some(x => x.cach === "ocr"), Y = tachY(s);
+  const truoc = phanLoai(item || {}), sau = phanLoai(item || {}, { trichYeu: Y.map(y => y.s) });
+  const tc = d.trang.filter(x => x.cach === "ocr").map(x => x.tinCay);
+  return { v: VER, loi: d.loi || (chuTot(s) ? null : "khong-doc-duoc-chu"), soTrang: d.soTrang || 0, daDoc: d.daDoc || 0, cat: !!d.cat, cach: d.trang.map(x => x.cach), tinCayOcr: tc.length ? Math.min(...tc) : null, ms: d.ms || 0,
+    y: Y.map(y => ({ loai: y.loai, s: che(y.s) })), so: soLieu(s, ocr), truoc, sau: sau.bangChung ? { ...sau, bangChung: che(sau.bangChung) } : sau };
+}
+module.exports = { VER, suaDau, chuTot, docChu, tachY, soLieu, so, che, docVanBan, norm };
+if (require.main === module) { const [f, title] = process.argv.slice(2); console.log(JSON.stringify(docVanBan(fs.readFileSync(f), { title: title || "" }), null, 1)); }
