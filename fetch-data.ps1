@@ -723,7 +723,8 @@ try {   # chỉ số sản xuất công nghiệp theo ngành: tải riêng, lỗ
 $hostGap["sbv.gov.vn"] = 5000; $hostGap["dttktt.sbv.gov.vn"] = 3000
 # ib: lãi suất liên ngân hàng trên trang Lãi suất, hỏi đầu tiên. Lưu riêng ở macro.sbv.ib (hiển thị, chất lượng dữ liệu);
 #   KHÔNG ghi vào macro.interbank vì khóa đó đi vào điểm vĩ mô và biến dẫn dắt ngành (app.js).
-$SBVP = [ordered]@{ ib = "sbvIb"; credit = "sbvCredit"; rate = "sbvRate"; central = "sbvCentral"; omo = "sbvOmo"; bills = "sbvBills"; policy = "sbvPolicy"; m2 = "sbvM2" }
+# Thứ tự hỏi: số theo ngày trước (ib, tỷ giá, thị trường mở), số theo tháng sau. Không hỏi "rate" (cổng dttktt hết giờ chờ 0/30 lần, mỗi lần mất 12 giây).
+$SBVP = [ordered]@{ ib = "sbvIb"; central = "sbvCentral"; omo = "sbvOmo"; bills = "sbvBills"; credit = "sbvCredit"; policy = "sbvPolicy"; m2 = "sbvM2" }
 $sbv = [ordered]@{}
 $site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietstride.pages.dev" }
 if ($env:ALERT_TOKEN -and $site -match '^https://([a-z0-9-]+\.)*vietstride\.pages\.dev$') {
