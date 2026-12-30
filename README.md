@@ -200,6 +200,7 @@ Mỗi lần chạy lần lượt từng nguồn một báo cáo (mới trước)
 - trong phiên: VN-Index ±1,5% (±2,5% là Khẩn); mã theo dõi hoặc đang nắm giữ chạm trần/sàn, ±5%, khối lượng gấp 3 lần nhịp bình thường, vào vùng mua tích lũy, vùng quá mua, thủng ngưỡng cắt lỗ (giá vốn − 2 × ATR 14);
 - mọi lần chạy: công bố thông tin mới (rủi ro, mã đang theo dõi, mã vốn hóa lớn), báo cáo phân tích mới của CTCK;
 - sau phiên (khi trang đã cập nhật dữ liệu ngày, muộn nhất 18:00): bản tổng kết thị trường (chỉ số, thanh khoản so với bình quân 20 phiên, độ rộng, khối ngoại, mã kéo/đè VN-Index, ngành, danh mục theo dõi và lãi/lỗ), sau đó là tín hiệu sớm mới và các mục "Theo dõi" trong ngày. Phần tổng hợp nằm trong `market-brief.js`. Không gửi bản tin sáng và tổng kết vào thứ Bảy, Chủ nhật và ngày nghỉ lễ của sở (danh sách `HOLIDAYS` trong `market-brief.js`; ngày Tết và Giỗ Tổ là ước tính, cần đối chiếu thông báo của HOSE mỗi năm).
+- 20:30 ngày giao dịch: bản tin tối, chỉ gồm tin P1 của mã dưới 1.000 tỷ đang chờ; không có tin thì không gửi, tối đa một email mỗi ngày;
 
 Gửi thử: Actions → Cảnh báo qua email → Run workflow, chọn `morning` (bản tin sáng) hoặc `post` (tổng kết); bản thử có chữ [Thử], không ảnh hưởng bản tin thật trong ngày.
 
