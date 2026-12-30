@@ -62,13 +62,19 @@ const che = s => String(s).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]").rep
 const gon = s => s.replace(/\s+/g, " ").trim();
 /* điều khoản thi hành ("các ông bà… Kế toán trưởng… chịu trách nhiệm") không phải nội dung sự kiện */
 const THI_HANH = /(chịu|có) trách nhiệm (thi hành|thực hiện|tổ chức|triển khai)|(nghị quyết|quyết định) này (có|được|sẽ có)? ?hiệu lực|có hiệu lực (thi hành )?(kể )?từ|thi hành (nghị quyết|quyết định)|(nghị quyết|quyết định) này (để )?thi hành|^Điều \d+[^\p{L}]*(điều khoản|tổ chức) (thi hành|thực hiện)/iu;
-const UY_QUYEN = /^\W*(thống nhất )?(giao|ủy quyền|uỷ quyền|giao\/ủy quyền)(?!\p{L})(?! dịch)|^\W*triển khai thực hiện/iu;   // "Giao Tổng Giám đốc tổ chức thực hiện…": phân công, không phải sự kiện
+const UY_QUYEN = /^\W*(thống nhất )?(giao|ủy quyền|uỷ quyền|giao\/ủy quyền|chỉ định người đại|cử người|tổ chức (triển khai|thực hiện))(?!\p{L})(?! dịch)|^\W*triển khai thực hiện/iu;   // "Giao Tổng Giám đốc tổ chức thực hiện…": phân công, không phải sự kiện
 const HET = /^(căn cứ|kính gửi|nơi nhận|hội đồng quản trị$|quyết nghị|quyết định:?$|điều \d|\d+\.|chúng tôi|công ty .{3,80} (xin|trân trọng))/iu;
 function tachY(s) {
   const D = s.split(/\n/).map(gon).filter(Boolean), out = [], add = (loai, x) => { x = gon(x).replace(/^[\s:.\-–"“(]+|[\s"”)]+$/g, ""); if (x.length > 12 && !out.some(y => y.s === x)) out.push({ loai, s: x.slice(0, 400) }); };
   const noi = (i, first, k = 3) => { let x = first; for (let j = i + 1; j < Math.min(D.length, i + 1 + k); j++) { if (HET.test(D[j]) || /[.;:]$/.test(x)) break; x += " " + D[j]; } return x; };
+  /* quy chế, quy định đính kèm cũng đánh số "Điều": chỉ lấy tới trước phần đó */
+  const qc = D.findIndex(d => /^Điều\s*\d+\W+(quy định chung|phạm vi điều chỉnh|giải thích (thuật ngữ|từ ngữ)|đối tượng áp dụng)/iu.test(d));
   D.forEach((d, i) => {
     let m;
+    if (qc >= 0 && i >= qc) return;
+    if ((m = d.match(/^\W*Đảm nhận chức vụ\s*:\s*(.+)$/iu))) add("nhan-su", "Bổ nhiệm " + m[1]);
+    if ((m = d.match(/^\W*(?:Không còn đảm nhận chức vụ|Miễn nhiệm chức vụ)\s*:\s*(.+)$/iu))) add("nhan-su", "Miễn nhiệm " + m[1]);
+    if ((m = d.match(/^(?:\d{1,2}(?:\.\d)?[.)]|[-+•])\s*((?:Bổ nhiệm|Miễn nhiệm|Bãi nhiệm|Bầu|Thôi giữ).+)$/iu))) add("nhan-su", noi(i, m[1], 2));
     if ((m = d.match(/^[(“"]?\s*(?:V\/v|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && i < 60) add("trich-yeu", noi(i, m[1], 2));
     if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố[^:]*:\s*(.*)$/iu))) add("noi-dung", noi(i, m[1], 3));
     if ((m = d.match(/^Điều\s*(\d+)\s*[.:\-–]?\s*(.*)$/iu)) && !THI_HANH.test(D.slice(i, i + 5).join(" ").split(/Điều \d+/u).slice(0, 2).join(" ").slice(0, 420))) { const x = noi(i, m[2], 3); if (!UY_QUYEN.test(x)) add("dieu-" + m[1], x); }
@@ -84,12 +90,31 @@ const TRUONG = [
   ["slDangKyMua", "(?:đăng ký mua|dự kiến mua|số lượng.{0,30}đăng ký mua)[^\\d\\n]{0,50}" + N + "\\s*(?:cổ phiếu|CP|cp)"], ["slDangKyBan", "(?:đăng ký bán|dự kiến bán|số lượng.{0,30}đăng ký bán)[^\\d\\n]{0,50}" + N + "\\s*(?:cổ phiếu|CP|cp)"],
   ["slPhatHanh", "số lượng (?:cổ phiếu|cổ phần|CP) (?:dự kiến )?(?:chào bán|phát hành)(?: thêm)?[^\\d\\n]{0,40}" + N], ["giaPhatHanh", "giá (?:chào bán|phát hành)[^\\d\\n]{0,40}" + N + "\\s*(?:đồng|VND|VNĐ|đ)"],
   ["coTucTienMat", "(?:cổ tức|tạm ứng)[^\\n]{0,80}?" + N + "\\s*%"], ["dongMoiCp", N + "\\s*(?:đồng|VND|VNĐ|đ)\\s*/\\s*(?:01 |1 |một )?(?:cổ phiếu|CP|cp|cổ phần)"],
+  ["giaKhoiDiem", "giá khởi điểm[^\\n]{0,30}?" + N + "\\s*(?:đồng|VND|VNĐ)"],
   ["giaTri", "(?:tổng giá trị|giá trị (?:hợp đồng|giao dịch|chuyển nhượng|góp vốn)|hạn mức|số tiền|vốn góp)[^\\d\\n]{0,60}" + N + "\\s*(tỷ|triệu)?\\s*(?:đồng|VND|VNĐ)"],
 ];
+/* "(Bằng chữ: Hai trăm tỷ đồng…)" là bản ghi thứ hai của cùng con số trong văn bản: dùng để bắt lỗi OCR rơi hoặc thừa số 0 */
+const CHU_SO = { khong: 0, mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
+function docSoChu(x) {
+  const W = boDau(x.toLowerCase()).replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean); let tong = 0, nhom = 0, cs = null, co = false;
+  for (const w of W) {
+    if (w in CHU_SO) { if (cs != null) return null; cs = CHU_SO[w]; co = true; } else if (w === "muoi") { nhom += (cs == null ? 1 : cs) * 10; cs = null; co = true; } else if (w === "tram") { if (cs == null) return null; nhom += cs * 100; cs = null; }
+    else if (w === "linh" || w === "le") continue; else if (["nghin", "ngan", "trieu", "ty", "ti"].includes(w)) { nhom += cs || 0; cs = null; const u = w === "trieu" ? 1e6 : w === "ty" || w === "ti" ? 1e9 : 1e3; if (u === 1e9) tong = (tong + nhom) * 1e9; else tong += nhom * u; nhom = 0; }
+    else if (["dong", "viet", "chan", "vnd"].includes(w)) break; else return null;
+  }
+  return co ? tong + nhom + (cs || 0) : null;
+}
 function soLieu(s, ocr) {
   const t = gon(s), out = [], put = (k, v, i, len) => { if (v == null || out.some(x => x.k === k && x.v === v)) return; out.push({ k, v, cau: che(t.slice(Math.max(0, i - 40), i + len + 30)), nhan: ocr ? "ocr-chua-xac-minh" : "chu-chua-xac-minh" }); };
-  for (const [k, re] of TRUONG) for (const m of t.matchAll(new RegExp(re, "giu"))) { let v = so(m[1]); if (k === "dongMoiCp" && /mệnh giá[^\d]{0,20}$/iu.test(t.slice(Math.max(0, m.index - 30), m.index))) continue; if (v != null && k === "giaTri") v *= m[2] === "tỷ" ? 1e9 : m[2] === "triệu" ? 1e6 : 1; if (k === "coTucTienMat" && !(v > 0 && v <= 500)) continue; put(k, v, m.index, m[0].length); }
-  for (const [k, re] of [["ngayDKCC", "(?:ngày đăng ký cuối cùng|ĐKCC)[^\\d\\n]{0,60}" + NG], ["ngayThanhToan", "(?:ngày thanh toán|thời gian thanh toán|thời gian thực hiện|ngày thực hiện)[^\\d\\n]{0,40}" + NG], ["ngayHieuLuc", "(?:hiệu lực|kể từ|từ) ngày[^\\d\\n]{0,10}" + NG]])
+  for (const [k, re] of TRUONG) for (const m of t.matchAll(new RegExp(re, "giu"))) { let v = so(m[1]); if (k === "dongMoiCp" && /mệnh giá[^\d]{0,20}$/iu.test(t.slice(Math.max(0, m.index - 30), m.index))) continue; if (v != null && k === "giaTri") v *= m[2] === "tỷ" ? 1e9 : m[2] === "triệu" ? 1e6 : 1; if (k === "coTucTienMat" && !(v > 0 && v <= 500)) continue; 
+    const sau = t.slice(m.index + m[0].length), truoc = t.slice(Math.max(0, m.index - 60), m.index + m[0].length);
+    if (/^slPhatHanh|^slDangKy/.test(k) && v < 100) continue;                                                      // "6. [99.698": OCR cắt mất phần sau
+    if (/^gia(PhatHanh|KhoiDiem)$/.test(k) && !(v >= 1000 && v <= 2e6)) continue;
+    if (k === "giaTri" && (/^\s*trở (lên|xuống)/u.test(sau) || /(nếu|từ) [^.;]{0,40}$/iu.test(truoc.slice(0, -m[0].length)) || v < 1e6)) continue;       // ngưỡng trong quy định, không phải giá trị giao dịch
+    if (k === "dongMoiCp" && /không (thấp|cao) hơn|khởi điểm|tối thiểu/iu.test(truoc)) continue;
+    const c = sau.match(/^[^(]{0,12}\(\s*(?:bằng chữ|viết bằng chữ|b[ằăâ]ng ch[ữưu])?\s*[:;]?\s*([^()]{6,160})\)?/iu), bc = c && k === "giaTri" ? docSoChu(c[1]) : null;
+    put(k, v, m.index, m[0].length); if (bc) { const o = out.find(x => x.k === k && x.v === v); if (o) { o.nhan = bc === v ? "khop-bang-chu" : "lech-bang-chu"; if (bc !== v) o.bangChu = bc; } } }
+  for (const [k, re] of [["ngayDKCC", "(?:ngày đăng ký cuối cùng|ĐKCC)[^\\d\\n]{0,60}" + NG], ["ngayThanhToan", "(?:ngày thanh toán|thời gian thanh toán)[^\\d\\n]{0,40}" + NG], ["ngayHieuLuc", "(?:hiệu lực(?: thi hành)?(?: kể)?(?: từ)?|(?:nhiệm|vụ|động)[^.\\n]{0,120}kể từ) ngày[^\\d\\n]{0,10}" + NG]])
     for (const m of t.matchAll(new RegExp(re, "giu"))) if (!(k === "ngayHieuLuc" && /^\s*(đến|-|–)/u.test(t.slice(m.index + m[0].length)))) put(k, ngay(m[1], m[2], m[3]), m.index, m[0].length);
   return (out.some(x => x.k === "giaPhatHanh") ? out.filter(x => x.k !== "dongMoiCp") : out).slice(0, 20);
 }
@@ -105,10 +130,10 @@ function docTin(bufs, item, o = {}) {
 /* một văn bản → bản ghi shadow. item: {code, title, pub} */
 function docVanBan(buf, item, o = {}) {
   const d = docChu(buf, o), Tv = d.trang.filter(x => !tiengAnh(x.s)), s = Tv.map(x => x.s).join("\n"), ocr = d.trang.some(x => x.cach === "ocr"), Y = tachY(s);
-  const truoc = phanLoai(item || {}), sau = phanLoai(item || {}, { trichYeu: Y.map(y => y.s) });
+  const truoc = phanLoai(item || {}), sau = phanLoai(item || {}, { trichYeu: Y });
   const tc = d.trang.filter(x => x.cach === "ocr").map(x => x.tinCay);
   return { v: VER, loi: d.loi || (d.trang.length > Tv.length && !chuTot(s) ? "tieng-anh" : chuTot(s) ? null : "khong-doc-duoc-chu"), soTrang: d.soTrang || 0, daDoc: d.daDoc || 0, cat: !!d.cat, cach: d.trang.map(x => x.cach), trangAnh: d.trang.length - Tv.length, tinCayOcr: tc.length ? Math.min(...tc) : null, ms: d.ms || 0,
     y: Y.map(y => ({ loai: y.loai, s: che(y.s) })), so: soLieu(s, ocr), truoc, sau: sau.bangChung ? { ...sau, bangChung: che(sau.bangChung) } : sau };
 }
-module.exports = { VER, suaDau, trangCoChu, boChuKy, chuTot, docChu, tachY, soLieu, so, che, docVanBan, docTin, tiengAnh, norm };
+module.exports = { VER, suaDau, docSoChu, trangCoChu, boChuKy, chuTot, docChu, tachY, soLieu, so, che, docVanBan, docTin, tiengAnh, norm };
 if (require.main === module) { const [f, title] = process.argv.slice(2); console.log(JSON.stringify(docVanBan(fs.readFileSync(f), { title: title || "" }), null, 1)); }
