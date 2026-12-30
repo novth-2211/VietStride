@@ -70,7 +70,7 @@ Có 570 mã dính ít nhất một trong bốn chỉ tiêu này, trong đó 58 m
 
 **Vì sao đáng lo:** bình quân cộng phóng đại mạnh khi lợi nhuận lên xuống thất thường.
 
-- **HPG:** trang ghi lợi nhuận tăng 220% mỗi năm. Lợi nhuận đi từ 1.871 lên 27.446 tỷ, tức tăng kép 145% mỗi năm.
+- **HPG:** trang ghi lợi nhuận tăng 220% mỗi năm. Lợi nhuận đi từ 1.871 lên 27.450 tỷ, tức tăng kép 145% mỗi năm.
 - **NLG:** trang ghi tăng 28% mỗi năm, thực tế lợi nhuận 3 năm giảm 9% mỗi năm.
 - Có 37 mã được ghi tăng trên 15% mỗi năm dù lợi nhuận không tăng.
 
