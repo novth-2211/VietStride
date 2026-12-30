@@ -68,7 +68,7 @@ jobs:
             if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               changed=$(git diff --name-only "$BEFORE" HEAD)
               echo "Tệp thay đổi:"; echo "$changed"
-              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|price-merge\.ps1|exchange\.(js|ps1)|trade-status\.js|transfer-study\.js|gone\.js|market-intel\.js|event-study\.js|scheduler/events\.js|exchange-(transfer|history)\.json|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
+              if ! echo "$changed" | grep -qE '^(fetch-data\.ps1|fund-fix\.js|share-events-manual\.json|price-merge\.ps1|exchange\.(js|ps1)|trade-status\.js|transfer-study\.js|gone\.js|market-intel\.js|event-study\.js|scheduler/events\.js|exchange-(transfer|history)\.json|tests/.*|archive\.ps1|fc-(run|parse|src|verify)\.js|fc-audit\.json|guard-deploy\.js|dq\.js|sources\.json|cb\.ps1|quarantine\.js|quarantine-manual\.json|nso-parse\.ps1|run-signals\.js|signals\.js|backtest\.js|scorebt\.js|check-data\.js|market-brief\.js|\.github/workflows/pages\.yml)$'; then
                 if echo "$changed" | grep -qE '^(index\.html|model\.js|app\.js|coverage\.js|mi-view\.js|functions/|lib/)'; then mode=code; else mode=skip; fi
               fi
             fi
@@ -132,6 +132,12 @@ jobs:
           ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
           ALERT_TOKEN_OLD: ${{ secrets.ALERT_TOKEN_OLD }}
         run: ./archive.ps1 -CopyOnly:($env:MODE -eq "code")
+      # Bỏ chỉ số của quý cũ, quy đổi EPS và BVPS theo số cổ phiếu hiện tại (fund-fix.js). Cần kho sự kiện nên chạy sau bước cập nhật kho.
+      # Lỗi ở bước này không chặn việc xuất bản: trang dùng chỉ số nguyên gốc của nguồn như trước.
+      - name: Chỉnh chỉ số tài chính
+        if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'refresh'
+        continue-on-error: true
+        run: node fund-fix.js
       # Báo cáo phân tích PDF của CTCK (fc-run.js): mỗi báo cáo đọc một lần, lưu số dự phóng vào data/a/fc.
       # Ở đây chỉ đọc báo cáo mới phát hành trong 7 ngày (tối đa 3 phút); kho tồn đọng do workflow riêng fc-backlog.yml
       # xử lý ban đêm, không làm chậm lần cập nhật hằng ngày. Lỗi không chặn việc xuất bản.

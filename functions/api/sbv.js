@@ -7,6 +7,8 @@ import { handle, currentUser, json, fail, sameStr } from "../../lib/auth.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const PAGES = {
+  // trang Lãi suất của NHNN có cả bảng liên ngân hàng (ib) và lãi suất quy định (policy): cùng một địa chỉ, chỉ tải một lần
+  ib: { url: "https://sbv.gov.vn/l%C3%A3i-su%E1%BA%A5t1", ttl: 3 * 3600 },
   credit: { url: "https://sbv.gov.vn/vi/du-no-tin-dung-doi-voi-nen-kt-dttktt", ttl: 6 * 3600 },
   rate: { url: "https://dttktt.sbv.gov.vn/webcenter/portal/vi/menu/rm/ls/lsttlnh", ttl: 3 * 3600 },
   central: { url: "https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1", ttl: 3600 },
@@ -41,11 +43,12 @@ export function pageSig(text) {
   const s = String(text || ""), ti = (s.match(/<title[^>]*>([^<]{0,80})/i) || [])[1];
   return "trang lạ: " + (ti ? "tiêu đề \"" + ti.trim() + "\", " : "") + s.length + " ký tự";
 }
-async function get(p, ctx, parse) {
+async function get(p, ctx, parse, memo) {
+  if (memo && memo.has(p.url)) { const v = parse(memo.get(p.url)); if (v) return { v, cached: true }; }   // phần khác trong cùng yêu cầu vừa tải trang này
   const cache = typeof caches !== "undefined" && caches.default, key = new Request("https://sbv-cache.local/" + encodeURIComponent(p.url));
   const ekey = new Request("https://sbv-cache.local/err/" + encodeURIComponent(p.url));
   const hit = cache && await cache.match(key);
-  if (hit) { const tx = await hit.text(), v = parse(tx); if (v) return { v, cached: true }; }   // bản đệm cũ không đọc được thì bỏ qua, tải lại
+  if (hit) { const tx = await hit.text(), v = parse(tx); if (v && memo) memo.set(p.url, tx); if (v) return { v, cached: true }; }   // bản đệm cũ không đọc được thì bỏ qua, tải lại
   const eh = cache && await cache.match(ekey);
   if (eh) { const o = await eh.json(); throw new Error(o.msg + " (bộ ngắt: không gọi lại NHNN tới " + o.until + ")"); }
   let msg = null, ra = null;
@@ -57,6 +60,7 @@ async function get(p, ctx, parse) {
       if (/This page can't be displayed/.test(text)) msg = "HTTP 403 (tường lửa NHNN)";
       else {
         const v = parse(text);
+        if (v && memo) memo.set(p.url, text);
         if (v) { if (cache) ctx.waitUntil(cache.put(key, new Response(text, { headers: { "Cache-Control": "max-age=" + p.ttl } }))); return { v, cached: false }; }
         msg = "không đọc được bảng (" + pageSig(text) + ")";
       }
@@ -88,6 +92,22 @@ export function parseRate(h) {
   const d = t.match(/Ngày áp dụng:?\s*([0-9]{2}\/[0-9]{2}\/[0-9]{4})/);
   if (d) ib.d = d[1];
   return Object.keys(ib).filter(k => k !== "d").length ? ib : null;
+}
+/* lãi suất bình quân liên ngân hàng trên trang Lãi suất (sbv.gov.vn): bảng "Thời hạn | Lãi suất BQ liên Ngân hàng (% năm) | Doanh số (Tỷ đồng)".
+   Neo vào tiêu đề cột vì cụm "Lãi suất thị trường liên ngân hàng" còn nằm trong thực đơn. Lãi suất có thể là số nguyên ("9", không có dấu phẩy).
+   Không có ngày áp dụng thì không nhận: không tự gán ngày. */
+export function parseIb(h) {
+  const t = plain(h), i = t.search(/Lãi suất BQ liên ngân hàng/i);
+  if (i < 0) return null;
+  const DAY = /Ngày áp dụng\s*:?\s*(\d{2}\/\d{2}\/\d{4})/g, before = [...t.slice(Math.max(0, i - 300), i).matchAll(DAY)].pop();
+  const d = iso((before || [...t.slice(i, i + 1500).matchAll(DAY)][0] || [])[1]);
+  if (!d) return null;
+  const seg = t.slice(i, i + 1500), r = {}, vol = {};
+  for (const k of ["Qua đêm", "1 Tuần", "2 Tuần", "1 Tháng", "3 Tháng", "6 Tháng", "9 Tháng"]) {
+    const m = seg.match(new RegExp("(?:^|[^0-9])" + k + "\\s+(\\d{1,2}(?:,\\d+)?)(?!\\s+(?:Tuần|Tháng))(?:\\s+(\\d[\\d.]*(?:,\\d+)?))?(?=\\s|$)", "i"));
+    if (m) { r[k] = vn(m[1]); if (m[2]) vol[k] = vn(m[2]); }
+  }
+  return Object.keys(r).length ? { d, r, vol, volUnit: "tỷ đồng" } : null;
 }
 /* tỷ giá trung tâm: "áp dụng cho ngày 15/12/2026 ... 1 Đô la Mỹ = 25.701 VND ... Số văn bản 518/TB-NHNN Ngày ban hành 15/12/2026" */
 export function parseCentral(h) {
@@ -136,7 +156,7 @@ export function parseM2(h) {
   for (const m of h.matchAll(/const ([A-Za-z_]\w*)\s*=\s*\[([-\d.,\s]+)\]/g)) { const v = m[2].split(",").map(s => parseFloat(s)); if (v.length === L.length && v.every(isFinite)) S[m[1]] = v; }
   return Object.keys(S).length ? { labels: L, series: S } : null;
 }
-const PARSE = { credit: parseCredit, rate: parseRate, central: parseCentral, omo: parseOmo, bills: parseBills, policy: parsePolicy, m2: parseM2 };
+const PARSE = { ib: parseIb, credit: parseCredit, rate: parseRate, central: parseCentral, omo: parseOmo, bills: parseBills, policy: parsePolicy, m2: parseM2 };
 
 export const onRequestGet = handle(async (ctx) => {
   const { request, env } = ctx;
@@ -145,11 +165,11 @@ export const onRequestGet = handle(async (ctx) => {
   if (!machine && !(await currentUser(env, request))) return fail(401, "Chưa đăng nhập.");
   const want = (new URL(request.url).searchParams.get("parts") || DEFAULT.join(",")).split(",").filter(p => PAGES[p]);
   const out = { at: Date.now(), colo: (request.cf && request.cf.colo) || null, status: {} };
-  let n = 0;
+  let n = 0; const memo = new Map();
   for (const p of want) {
     try {
       if (n) await sleep(3000);            // đã gửi yêu cầu tới NHNN trước đó: giãn cách (tường lửa NHNN chặn khi nhiều yêu cầu liền nhau)
-      const r = await get(PAGES[p], ctx, PARSE[p]); if (!r.cached) n++;
+      const r = await get(PAGES[p], ctx, PARSE[p], memo); if (!r.cached) n++;
       out[p] = r.v; out.status[p] = "ok";
     } catch (e) { out[p] = null; out.status[p] = "lỗi: " + e.message; if (!/bộ ngắt/.test(e.message)) n++; }   // đã gửi yêu cầu (dù lỗi): lần sau vẫn giãn cách
   }

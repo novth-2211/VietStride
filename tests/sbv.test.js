@@ -35,6 +35,40 @@ test("Tín dụng, liên ngân hàng: giữ cách đọc của 2A", async ()=>{
   assert.equal(r["Qua đêm"],4.5); assert.equal(r["1 Tuần"],4.7); assert.equal(r.d,"11/12/2026");
 });
 
+/* cấu trúc và số của trang https://sbv.gov.vn/lãi-suất1 đọc ngày 30/12/2026 (HTML rút gọn dựng lại theo nội dung chữ của trang) */
+const LS=`<nav><a>Lãi suất NHNN quy định</a><a>Lãi suất thị trường liên ngân hàng</a></nav>
+  <table><tr><td>Lãi suất tái chiết khấu</td><td>3,000%</td><td>1123/QĐ-NHNN ngày 16/06/2023</td><td>19/03/2023</td></tr>
+  <tr><td>Lãi suất tái cấp vốn</td><td>4,500%</td><td>1123/QĐ-NHNN ngày 16/06/2023</td><td>19/03/2023</td></tr></table>
+  <p>Lãi suất thị trường liên ngân hàng</p><p>Ngày áp dụng: 25/12/2026</p>
+  <table><tr><th>Thời hạn</th><th>Lãi suất BQ liên Ngân hàng (% năm)</th><th>Doanh số (Tỷ đồng)</th></tr>
+  <tr><td>Qua đêm</td><td>3,07</td><td>886.475,0</td></tr><tr><td>1 Tuần</td><td>5,42</td><td>4.200,0</td></tr><tr><td>2 Tuần</td><td>8,9</td><td>68.130,0</td></tr>
+  <tr><td>1 Tháng</td><td>8,46</td><td>11.250,0</td></tr><tr><td>3 Tháng</td><td>9</td><td>28.219,0</td></tr><tr><td>6 Tháng</td><td>8,03</td><td>847,0</td></tr><tr><td>9 Tháng</td><td>8,3</td><td>80,0</td></tr></table>`;
+test("Liên ngân hàng trên trang Lãi suất mới: đủ 7 kỳ hạn, số nguyên, doanh số, ngày áp dụng", async ()=>{
+  const S=await load(), o=S.parseIb(LS);
+  assert.equal(o.d,"2026-12-25");
+  assert.deepEqual(o.r,{"Qua đêm":3.07,"1 Tuần":5.42,"2 Tuần":8.9,"1 Tháng":8.46,"3 Tháng":9,"6 Tháng":8.03,"9 Tháng":8.3});
+  assert.equal(o.vol["Qua đêm"],886475); assert.equal(o.vol["3 Tháng"],28219);
+  assert.equal(S.parseIb(LS.replace("Ngày áp dụng: 25/12/2026","")),null,"không có ngày áp dụng thì không nhận");
+  assert.equal(S.parseIb(LS.replace("Lãi suất BQ liên Ngân hàng","")),null,"thực đơn không bị coi là bảng");
+  assert.equal(S.parseIb("<p>This page can't be displayed</p>"),null);
+  const k=S.parseIb(LS.replace("<td>3 Tháng</td><td>9</td><td>28.219,0</td>","<td>3 Tháng</td><td></td><td></td>"));
+  assert.equal(k.r["3 Tháng"],undefined,"kỳ hạn trống thì để trống"); assert.equal(k.r["6 Tháng"],8.03);
+});
+test("Liên ngân hàng và lãi suất quy định dùng chung một trang: chỉ gửi một yêu cầu tới NHNN", async ()=>{
+  const S=await load(), keep=globalThis.fetch; let calls=0;
+  globalThis.fetch=async()=>{ calls++; return new Response(LS); };
+  try{ const r=await S.onRequestGet({request:new Request("https://x/api/sbv?parts=ib,policy",{headers:{Authorization:"Bearer t"}}),env:{ALERT_TOKEN:"t"},waitUntil(){}});
+    const j=await r.json(); assert.equal(calls,1); assert.equal(j.status.ib,"ok"); assert.equal(j.status.policy,"ok"); assert.equal(j.policy.refi,4.5); assert.equal(j.ib.r["Qua đêm"],3.07);
+    assert.equal(j.interbank,undefined,"không ghi vào interbank: khóa đó đi vào điểm vĩ mô"); }
+  finally{ globalThis.fetch=keep; }
+});
+test("Liên ngân hàng mới chỉ hiển thị: không vào điểm vĩ mô, biến dẫn dắt ngành hay tín hiệu", ()=>{
+  const fs=require("fs"), R=f=>fs.readFileSync(path.join(__dirname,"..",f),"utf8"), app=R("app.js");
+  assert.match(app,/inf\("Liên ngân hàng qua đêm/); assert.doesNotMatch(app,/add\([^\n]*B\.ib/);
+  for(const f of ["signals.js","model.js","run-signals.js","backtest.js","scorebt.js"]) assert.doesNotMatch(R(f),/sbvIb|sbv\.ib/,f);
+  assert.doesNotMatch(R("fetch-data.ps1"),/macro\.interbank\s*=\s*\$sbv\.ib/);
+});
+
 test("Bộ ngắt từng trang NHNN trong máy chủ trang: phân loại lỗi, thời hạn không gọi lại theo loại lỗi", async ()=>{
   const S=await load();
   assert.equal(S.errClass("HTTP 403 (tường lửa NHNN)"),"403"); assert.equal(S.errClass("HTTP 401"),"403");

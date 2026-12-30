@@ -92,7 +92,7 @@ Vì vậy tôi làm thêm một phép thử khó hơn: **dời cả lịch tin �
 | Thống kê ở 1 phiên: PASS | Giữ nguyên, nhưng giả dược ở đây là phép thử yếu: trung vị cả 20 lần đều gần đúng 0,000% |
 | M9-2: CONDITIONAL PASS | Giữ nguyên |
 | "0/20 cho thấy khoảng tin cậy hơi rộng" | **Rút lại**, thay bằng mục 4 |
-| "Ngoài mẫu cần 30 cụm: cổ tức 1–2 tháng, rủi ro nặng 4–5 tháng" | **Rút lại.** 30 cụm chỉ đủ để nêu số, không đủ để kết luận. Xem [thiết kế M9-3, mục 7](thiet-ke-m9-3.md) |
+| "Ngoài mẫu cần 30 cụm: cổ tức 1–2 tháng, rủi ro nặng 4–5 tháng" | **Rút lại.** 30 cụm chỉ đủ để nêu số, không đủ để kết luận. Xem [thiết kế M9-3, mục 6](thiet-ke-m9-3.md) |
 
 ## 7. Bằng chứng
 

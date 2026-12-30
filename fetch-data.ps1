@@ -265,6 +265,7 @@ $map = [ordered]@{
   "54018"="de"; "55001"="cr"; "55002"="car"; "56006"="ncash"; "56007"="eqa";
   "57012"="ldr"; "57016"="npl"; "57017"="cov"; "57031"="cc"; "57050"="nim"; "57052"="fown"; "57066"="ff"
 }
+$DK = @("mcap","eps","npg","npg3","npgq","payout","rg","rg3","cfor","roe","de","ncash","nm","gm")
 $items = ($map.Keys) -join ','
 $urls = @(); for ($b = 0; $b -lt $codes.Count; $b += 40) { $urls += "$VN/ratios/latest?filter=itemCode:$items&where=code:$((($codes[$b..([Math]::Min($b + 39, $codes.Count - 1))]) -join ','))&order=reportDate&fields=code,itemCode,value,reportDate&size=5000" }
 $res = Get-Many $urls 6
@@ -275,6 +276,7 @@ foreach ($u in $urls) {
     if (-not $fund[$row.code]) { $fund[$row.code] = [ordered]@{} }
     $k = $map[[string]$row.itemCode]; if ($k) { $fund[$row.code][$k] = [double]("{0:G5}" -f [double]$row.value) }
     if ([string]$row.itemCode -eq "52002") { $fund[$row.code]["fsDate"] = $row.reportDate }
+    if ($k -in $DK) { if (-not $fund[$row.code]["d"]) { $fund[$row.code]["d"] = [ordered]@{} }; $fund[$row.code]["d"][$k] = [string]$row.reportDate }   # kỳ của chỉ tiêu: fund-fix.js dùng để bỏ số cũ
   }
 }
 
@@ -719,7 +721,9 @@ try {   # chỉ số sản xuất công nghiệp theo ngành: tải riêng, lỗ
 #   Không coi chỉ tiêu khác định nghĩa là tương đương: tỷ giá trung tâm (NHNN) khác tỷ giá thương mại (Vietcombank), liên ngân hàng
 #   khác thị trường mở, tín phiếu (chào bán) khác kết quả trúng thầu.
 $hostGap["sbv.gov.vn"] = 5000; $hostGap["dttktt.sbv.gov.vn"] = 3000
-$SBVP = [ordered]@{ credit = "sbvCredit"; rate = "sbvRate"; central = "sbvCentral"; omo = "sbvOmo"; bills = "sbvBills"; policy = "sbvPolicy"; m2 = "sbvM2" }
+# ib: lãi suất liên ngân hàng trên trang Lãi suất, hỏi đầu tiên. Lưu riêng ở macro.sbv.ib (hiển thị, chất lượng dữ liệu);
+#   KHÔNG ghi vào macro.interbank vì khóa đó đi vào điểm vĩ mô và biến dẫn dắt ngành (app.js).
+$SBVP = [ordered]@{ ib = "sbvIb"; credit = "sbvCredit"; rate = "sbvRate"; central = "sbvCentral"; omo = "sbvOmo"; bills = "sbvBills"; policy = "sbvPolicy"; m2 = "sbvM2" }
 $sbv = [ordered]@{}
 $site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietstride.pages.dev" }
 if ($env:ALERT_TOKEN -and $site -match '^https://([a-z0-9-]+\.)*vietstride\.pages\.dev$') {
@@ -791,7 +795,7 @@ if ($sbv.central -and $sbv.central.d) { $hist.central = Hist-Put $hist.central @
 if ($sbv.omo -and $sbv.omo.d) { $r7 = @($sbv.omo.rows | ? { $_.tenor -eq 7 -and $_.type -eq "Mua kỳ hạn" } | Select-Object -First 1)
   $hist.omo = Hist-Put $hist.omo @($sbv.omo.d, $(if ($null -ne $sbv.omo.total) { [double]$sbv.omo.total } else { 0.0 }), $(if ($r7.Count) { [double]$r7[0].rate } else { $null })) }
 $macro.sbvHist = $hist
-$sb = [ordered]@{}; foreach ($k in @("central", "omo", "bills", "policy", "m2")) { if ($sbv[$k]) { $sb[$k] = $sbv[$k] } elseif ($prev -and $prev.sbv -and $prev.sbv.$k) { $sb[$k] = $prev.sbv.$k; $sstale["sbv.$k"] = if ($prev.sstale -and $prev.sstale."sbv.$k") { [string]$prev.sstale."sbv.$k" } else { $prevDay } } }
+$sb = [ordered]@{}; foreach ($k in @("ib", "central", "omo", "bills", "policy", "m2")) { if ($sbv[$k]) { $sb[$k] = $sbv[$k] } elseif ($prev -and $prev.sbv -and $prev.sbv.$k) { $sb[$k] = $prev.sbv.$k; $sstale["sbv.$k"] = if ($prev.sstale -and $prev.sstale."sbv.$k") { [string]$prev.sstale."sbv.$k" } else { $prevDay } } }
 # kỳ đến hạn của nghiệp vụ thị trường mở chỉ tính được khi lịch sử đủ kỳ hạn dài nhất đang dùng (91 ngày); chưa đủ thì ghi rõ, không ước
 if ($sb.omo) { $span = if ($hist.omo.Count) { ([datetime]$hist.omo[-1][0] - [datetime]$hist.omo[0][0]).TotalDays } else { 0 }
   $sb.omoNote = if ($span -ge 91) { "đủ lịch sử nhưng chưa tính bơm/hút ròng (chờ đối chiếu số đáo hạn)" } else { "chưa đủ lịch sử để tính lượng đến hạn (có $([int]$span) ngày, cần 91)" } }

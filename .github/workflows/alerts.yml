@@ -9,6 +9,7 @@ on:
     - cron: "*/15 0-8 * * 1-5"   # 07:00–15:59 giờ VN: bản tin trước giờ mở cửa, trong phiên, sau phiên
     - cron: "*/30 9-11 * * 1-5"  # 16:00–18:59: chờ dữ liệu cuối ngày để gửi tổng kết
     - cron: "0 12-16 * * 1-5"    # 19:00–23:00: tin công bố buổi tối
+    - cron: "30 13 * * 1-5"      # 20:30: bản tin tối (tin P1 đang chờ)
     - cron: "0 2,10 * * 0,6"     # cuối tuần: tin công bố
   workflow_dispatch:
     inputs:

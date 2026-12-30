@@ -268,6 +268,7 @@ function buildMacro(){
   const B=M.sbv||{};
   if(B.central&&num(B.central.v)) inf("Tỷ giá trung tâm USD/VND",f0.format(B.central.v),B.central.doc?"văn bản "+B.central.doc:"","Ngân hàng Nhà nước",B.central.d,"https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1");
   if(M.vcb&&num(M.vcb.sell)) inf("Tỷ giá USD/VND thương mại (bán ra)",f0.format(M.vcb.sell),"mua chuyển khoản "+f0.format(M.vcb.transfer),"Vietcombank",M.vcb.d);
+  if(B.ib&&B.ib.d&&B.ib.r&&num(B.ib.r["Qua đêm"])) inf("Liên ngân hàng qua đêm (bình quân, chỉ hiển thị)",P(B.ib.r["Qua đêm"],2),["1 Tuần","1 Tháng","3 Tháng"].filter(k=>num(B.ib.r[k])).map(k=>k.toLowerCase()+" "+P(B.ib.r[k],2)).join(", "),"Ngân hàng Nhà nước",B.ib.d,"https://sbv.gov.vn/l%C3%A3i-su%E1%BA%A5t1");
   if(B.omo&&B.omo.d) inf("Thị trường mở (ngày gần nhất)",num(B.omo.total)?f0.format(B.omo.total)+" tỷ đồng":"không có giao dịch",(B.omo.rows||[]).map(r=>r.tenor+" ngày "+nf(2).format(r.rate)+"%").slice(0,3).join(", ")+(B.omoNote?" · "+B.omoNote:""),"Ngân hàng Nhà nước",B.omo.d);
   if(B.bills&&B.bills.auction) inf("Tín phiếu NHNN (đợt gần nhất)",num(B.bills.vol)?f0.format(B.bills.vol)+" tỷ đồng":"—",(B.bills.tenor?"kỳ hạn "+B.bills.tenor+" ngày":"")+(B.bills.maturity?", đến hạn "+dmy(B.bills.maturity):""),"Ngân hàng Nhà nước",B.bills.auction);
   return {items:it,info,score,n:it.length};
@@ -666,6 +667,9 @@ function renderBreadth(){
   $("bbar").replaceChildren(seg(b.up,"--up"),seg(b.fl,"--ref"),seg(b.dn,"--down"));
 }
 
+/* fund-fix.js: chỉ số đã quy đổi (fu.sc) và chỉ số bị bỏ vì là số của quý cũ (fu.old) */
+const scOf=a=>{ const f=INFO[a.code]&&INFO[a.code].fu; return f&&f.sc||{}; };
+const OLDN={npg:"tăng trưởng LN 4 quý",npg3:"tăng trưởng LN 3 năm",npgq:"tăng trưởng LN quý",payout:"tỷ lệ chi trả cổ tức",rg:"tăng trưởng doanh thu",rg3:"tăng trưởng doanh thu 3 năm",cfor:"CFO / doanh thu",roe:"ROE",de:"nợ vay / vốn chủ",ncash:"tiền mặt ròng",nm:"biên ròng",gm:"biên gộp"};
 /* --- valuation --- */
 function aggregate(g){
   let M=0,E=0,B=0,AS=0,EA=0,n=0,a50=0,n50=0,a200=0,n200=0,hi=0,lo=0;
@@ -1709,7 +1713,7 @@ function renderDossier(){
     el("div",{style:"border-color:var(--down)"},el("span",{class:"label",text:"Cắt lỗ (2×ATR)"}),el("b",{class:"down",text:f2.format(a.stop)+"  "+pct(a.stop/a.px-1,1)})),
     el("div",{style:"border-color:var(--up)"},el("span",{class:"label",text:"Mục tiêu kỹ thuật"}),el("b",{class:"up",text:f2.format(a.target)+"  "+pct(a.target/a.px-1,1)}))]));
   renderReport(a);
-  $("dFacts").replaceChildren(...[["EPS 4 quý",a.eps?f0.format(a.eps)+" đ":"—"],["Giá trị sổ sách",a.bv?f2.format(a.bv):"—"],["P/E",a.pe?f1.format(a.pe):"—"],["P/B",a.pb?f2.format(a.pb):"—"],
+  $("dFacts").replaceChildren(...[[scOf(a).eps?"EPS 4 quý (quy đổi)":"EPS 4 quý",a.eps?f0.format(a.eps)+" đ":"—"],[scOf(a).bvps?"Giá trị sổ sách (quy đổi)":"Giá trị sổ sách",a.bv?f2.format(a.bv):"—"],["P/E",a.pe?f1.format(a.pe):"—"],["P/B",a.pb?f2.format(a.pb):"—"],
     ["ROE",a.roe!=null?f1.format(a.roe*100)+"%":"—"],["Vốn hóa",a.mcap?big(a.mcap):"—"],["ATR 14",a.atr?f2.format(a.atr):"—"],["GTGD TB20",ty(a.gt)]]
     .map(([k,v])=>el("div",null,el("span",{class:"label",text:k}),el("b",{text:v}))));
   renderPeers(a);
@@ -1799,6 +1803,8 @@ function renderReport(a){
     : [row("Nợ vay / vốn chủ",N(f.de),"",f.de>1.5?"down":""),row("Thanh toán hiện hành",N(f.cr)),row("CFO dương (2 năm)",num(f.cfo2)?f.cfo2+"/2":"—","",f.cfo2===0?"down":""),row("CFO / doanh thu",P(f.cfor,0)),
        row("Tiền mặt ròng / vốn chủ",P(f.ncash,0)),row("Biên gộp",P(f.gm),"ngành "+P(sec.gm)),row("Biên ròng",P(f.nm)),row("ROE",P(f.roe),"ngành "+P(sec.roe))];
   const s3=step("03","Tài chính",S.health,fin3,(f.fsDate?"Báo cáo tài chính đến "+f.fsDate.split("-").reverse().join("/")+". ":"")+
+    (f.sc&&f.sc.eps?"EPS"+(f.sc.bvps?" và giá trị sổ sách":"")+" đã quy đổi theo số cổ phiếu hiện tại (gấp "+f2.format(f.sc.k)+" lần cuối quý). ":"")+
+    (f.old?"Kỳ này nguồn không có số mới, để trống: "+Object.keys(f.old).map(k=>OLDN[k]||k).join(", ")+". ":"")+
     (num(e.npPos)?"Có lãi "+Math.round(e.npPos*20)+"/20 quý gần nhất (lũy kế 4 quý). ":"")+(num(e.roeSd)?"Độ lệch ROE 5 năm "+P(e.roeSd)+".":""));
   // lịch sử 20 quý và 60 tháng của chính mã
   const sHist=e.q?histBlock(e,g):null;
