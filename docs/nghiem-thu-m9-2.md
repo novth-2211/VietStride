@@ -23,7 +23,7 @@ Ngày lập: 29/12/2026. Mẫu kiểm định cắt tại 25/12/2026, ngày ch�
 1. **Vốn hóa ước tính bị trễ khi doanh nghiệp đổi số cổ phiếu.** Ở nhóm này sai số P95 là 33%.
 2. **Nhóm rủi ro nặng đã giảm giá trước tin** nhiều hơn đối chứng 3,3 điểm % trong 20 phiên.
 3. **Nhãn sự kiện còn lẫn.** Đây là hạn chế lớn nhất, xem mục 7.5.
-4. **Khoảng tin cậy theo khối thời gian quá hẹp ở 60 phiên:** 5/20 hạt giống loại 0 dù không có hiệu ứng nào.
+4. **Khoảng tin cậy theo khối thời gian quá hẹp ở 60 phiên:** nếu **chỉ** dùng cách này, 5/20 hạt giống loại 0 dù không có hiệu ứng nào. Quy tắc của m9-2 lấy khoảng rộng hơn trong hai cách nên ra 0/20 (mục 7.3). Xem [giải thích](giai-thich-m9-2-5-20-va-0-20.md).
 
 ## 3. Nguyên nhân gốc
 
@@ -128,7 +128,7 @@ So số cổ phiếu ước tính với vốn hóa hằng ngày của VNDirect (
 | 60 phiên | Tương đồng | **−0,18%** | −0,58 – 0,48 | 0/20 | **Không đạt** |
 | | Thông thường | −0,01% | −0,45 – 0,49 | 0/20 | Đạt |
 
-- Gần như không có hạt giống nào loại 0, thấp hơn mức 5% kỳ vọng: khoảng tin cậy của m9-2 hơi rộng, nghiêng về thận trọng.
+- Cột "Hạt giống loại 0" đếm theo quy tắc m9-2 (khoảng rộng hơn). 0/20 chưa đủ để nói khoảng tin cậy đúng hay quá rộng. Phép thử dời lịch ngày 30/12, giữ cách tin dồn cụm, cho tỷ lệ báo nhầm 3,8% ở 5 phiên và 4,6% ở 20 phiên, gần mức 5% thiết kế.
 - Bình quân số học của giả dược dương (0,27% ở 5 phiên, 0,59% ở 20 phiên) do lợi nhuận lệch phải. Vì vậy phải dùng trung vị.
 
 **Hai cách tính khoảng tin cậy và số nhóm độc lập:**
@@ -192,12 +192,12 @@ Nhãn lẫn thường làm hiệu ứng thật bị nhỏ đi. Do đó "không c
 
 ## 10. Nhiệm vụ chưa hoàn thành
 
-- Kiểm ngoài mẫu: PENDING. Cần tối thiểu 30 cụm mỗi nhóm. Với tốc độ trong mẫu, cổ tức cần khoảng 1–2 tháng, rủi ro nặng khoảng 4–5 tháng **[Ước tính]**.
+- Kiểm ngoài mẫu: PENDING. 30 cụm mỗi nhóm chỉ đủ để nêu số. Để có 80% khả năng phát hiện hiệu ứng cỡ trong mẫu ở 5 phiên, cổ tức cần khoảng 360 cụm (~11 tháng), rủi ro nặng 160–230 cụm (~20–28 tháng) **[Ước tính]**.
 - Đo trượt giá thật: chưa có dữ liệu.
 
 ## 11. Đề xuất bước tiếp theo
 
-Đề xuất **M9-3**, chờ bạn duyệt, chưa làm gì:
+Đề xuất **M9-3**, bản thiết kế đầy đủ ở [thiet-ke-m9-3.md](thiet-ke-m9-3.md), chờ bạn duyệt, chưa chạy:
 
 | Thay đổi | Lý do |
 |---|---|
@@ -208,3 +208,10 @@ Nhãn lẫn thường làm hiệu ứng thật bị nhỏ đi. Do đó "không c
 | Dùng 51003 thay LNST/EPS | Hết trễ khi đổi số cổ phiếu |
 
 Nếu duyệt, phương pháp được viết và khóa trước khi chạy. m9-2 vẫn chạy song song để so. Phần ngoài mẫu của m9-3 tính từ ngày khóa mới.
+
+## Lịch sử thay đổi
+
+| Ngày | Thay đổi |
+|---|---|
+| 29/12/2026 | Bản đầu |
+| 30/12/2026 | Nói rõ 5/20 và 0/20 là hai cách đếm. Rút lại nhận định "khoảng tin cậy hơi rộng" và ước tính ngoài mẫu "cổ tức 1–2 tháng, rủi ro nặng 4–5 tháng" dựa trên 30 cụm. Không đổi trạng thái PASS, FAIL nào |
