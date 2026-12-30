@@ -23,10 +23,10 @@ Các quyết định trên là của bạn, ngày 30/12/2026.
 |---|---|
 | Đã thực hiện | Bản sửa đối chiếu tin; tách bốn nhóm email; điều tra độ trễ phiên 29/12 |
 | Đã kiểm thử | 210/210 kiểm thử đạt, gồm 9 cỡ danh sách từ 0 đến 500 tin |
-| Đã triển khai | `7d5021b`, 09:38 ngày 30/12. Khôi phục về `1f7b2f6` khi cần |
+| Đã triển khai | `7d5021b`, 09:38 ngày 30/12, khôi phục về `1f7b2f6` khi cần. Bản tin tối 20:30, `fc1e294` |
 | Đã kiểm chứng trên dữ liệu thật | 29/12 khớp từng mã tin: HOSE 101/101, UPCoM 60/60 |
 | Đang chờ dữ liệu | Bỏ sót trọn ngày và dòng đọc trọn chu kỳ (31/12); 4 phiên khảo sát (đến 05/01/2027) |
-| Chưa thực hiện | Đổi chính sách gửi P1 mã nhỏ; đo giờ thư vào hộp thư; 4 lỗi nhỏ của 2C |
+| Chưa thực hiện | Đo giờ thư vào hộp thư; 4 lỗi nhỏ của 2C |
 
 ## Trả lời 8 câu hỏi
 
@@ -166,7 +166,7 @@ Không đổi công thức chấm điểm, trọng số, ngưỡng, xếp hạng
 
 ### Đề xuất bước tiếp theo
 
-1. Bạn chọn chính sách gửi cho P1 của mã nhỏ: giữ nguyên, thêm bản tin 20:30, hoặc gửi ngay. Số liệu ở mục 2.5 báo cáo giám sát 2C.
+1. Kiểm bản tin tối 20:30 (bạn đã chọn, commit `fc1e294`) sau lần gửi đầu tiên tối 30/12.
 2. Xét M7 và M1A sau ngày 05/01/2027.
 
 M9-3, đọc PDF, phân loại sự kiện, chỉ tiêu tài chính, NHNN, SSI và DNSE có báo cáo riêng, không lặp lại ở đây.

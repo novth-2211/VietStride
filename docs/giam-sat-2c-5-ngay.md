@@ -14,7 +14,7 @@ Ngày lập: 30/12/2026, cập nhật lúc 10:00 cùng ngày. Nguồn số: `/da
 | Độ phủ UPCoM, khớp từng mã tin | 28/12: 71/71. 29/12: 60/60 | Đạt, 2 ngày |
 | Độ phủ khung 16–18h | 29/12: HOSE 62/62, UPCoM 25/25 | Đạt, 2 ngày |
 | Cảnh báo nghi trùng | 12/149 trong 7 ngày; cả 10 cảnh báo P1 là văn bản khác nhau | Bộ đếm báo nhầm, xem mục 3.2 |
-| Email P1 của mã vốn hóa nhỏ | Trung vị 14 giờ, lâu nhất 61,4 giờ | Đúng thiết kế, cần bạn xem lại chính sách, mục 2.3 |
+| Email P1 của mã vốn hóa nhỏ | Trung vị 14 giờ, lâu nhất 61,4 giờ | Đúng thiết kế cũ; đã thêm bản tin 20:30, mục 2.5 |
 | Thu thập liên tục | 5 ngày đầu đủ 1.440 phút; 29/12 thiếu 157 phút | Chưa đạt trọn vẹn |
 | Hạn mức đọc Cloudflare | 28/12 dùng 102% hạn mức | Đã sửa 29/12. Chờ trọn chu kỳ, 07:00 ngày 31/12 |
 
@@ -102,7 +102,9 @@ Cách đọc bảng: mỗi ô là **trung vị / P95 (số tin)**. P95 nghĩa l�
 
 Ba mã có vốn hóa dưới 1.000 tỷ nên thuộc nhóm B. Tổng kết ngày 25/12 đã gửi lúc 15:45, còn cuối tuần không có bản tin. Hai trong ba tin là ngày đăng ký cuối cùng để mua cổ phiếu chào bán thêm, loại tin có thời hạn.
 
-### 2.5 Tác động nếu đổi chính sách (chưa đổi gì)
+### 2.5 Tác động của việc đổi chính sách
+
+**Bạn đã chọn thêm bản tin 20:30** (30/12/2026). Đã triển khai ở commit `fc1e294`; lần gửi thật đầu tiên là 20:30 ngày 30/12.
 
 Tính trên 15 tin P1 nhóm B của HOSE, 22–29/12:
 
@@ -112,7 +114,7 @@ Tính trên 15 tin P1 nhóm B của HOSE, 22–29/12:
 | Thêm bản tin 20:30 ngày giao dịch | 1,7 giờ | 3,3 giờ | 0/15 | Tối đa 1 email mỗi ngày giao dịch |
 | Gửi ngay mọi P1 | Khoảng 2 phút | Khoảng 2 phút | 0/15 | Tối đa 7 email mỗi ngày trong mẫu, chưa kể UPCoM và VNDirect |
 
-Đề xuất phương án 20:30. Nhãn P1 còn sai nhiều nên gửi ngay tất cả sẽ gây nhiễu.
+Nhãn P1 còn sai nhiều nên gửi ngay tất cả sẽ gây nhiễu. Bản tin tối chỉ gồm tin P1 đang chờ, không có tin thì không gửi. Tin đăng sau bản tin tối thứ Sáu vẫn chờ đến thứ Hai.
 
 ## 3. Độ phủ, bỏ sót, cảnh báo trùng
 
@@ -238,7 +240,8 @@ Chỉ dòng đọc từng vượt hạn mức. Ngày 29/12 vừa là ngày sửa
 | Tỷ lệ bỏ sót trọn ngày 30/12 | Sau 00:05 ngày 31/12 |
 | Dòng đọc, CPU, KV, GB-giây trọn chu kỳ | Sau 07:00 ngày 31/12 |
 | T3_receive | Cần cách đọc giờ nhận thư, chưa có |
-| Chính sách gửi P1 mã nhỏ và 4 lỗi ở mục 7 | Chờ bạn quyết định |
+| Kiểm chứng bản tin tối 20:30 | Tối 30/12 |
+| 4 lỗi ở mục 7 | Chờ bạn quyết định |
 
 Giữ cả ba nguồn HOSE, HNX và VNDirect.
 
@@ -249,3 +252,4 @@ Giữ cả ba nguồn HOSE, HNX và VNDirect.
 | 30/12, 09:04 | Bản đầu. Đề xuất giữ CONDITIONAL PASS; UPCoM chưa có đối chiếu; HOSE 29/12 mới đối chiếu 65/101 tin; cuối tuần gây trễ 60,9 giờ mới là giả định |
 | 30/12, 09:38 | Triển khai `7d5021b` |
 | 30/12, 10:00 | Ghi quyết định của bạn. Khớp từng mã tin 28–29/12; tách bốn nhóm email; xác định ba tin gây ra 60,9 giờ; giải thích cảnh báo nghi trùng; thêm số của Cloudflare |
+| 30/12, 10:10 | Bạn chọn thêm bản tin tối 20:30; triển khai `fc1e294` |
