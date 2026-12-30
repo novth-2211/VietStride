@@ -1,8 +1,9 @@
 /* Kiểm toán chỉ tiêu tài chính (chỉ đọc): lấy dữ liệu gốc của VNDirect để đối chiếu lại các chỉ tiêu trang đang dùng.
    Chạy trên GitHub Actions; kết quả nén in ra log giữa hai dòng BEGIN và END. Không ghi vào kho, không dùng khóa, không xuất bản.
-   PHAN=tham-do: vài mã, đủ mọi trường, để biết tên chỉ tiêu và cấu trúc báo cáo tài chính. */
+   PHAN=tham-do: vài mã, đủ mọi trường, để biết tên chỉ tiêu và cấu trúc báo cáo tài chính.
+   PHAN=toan-kho: mọi mã, chỉ số mới nhất kèm ngày báo cáo của từng chỉ số; các dòng chính của BCTC 8 quý để tính lại; loại mẫu BCTC của nhóm tài chính. */
 "use strict";
-const zlib=require("zlib"), V="https://api-finfo.vndirect.com.vn/v4", UA={headers:{"User-Agent":"Mozilla/5.0","Accept":"application/json"}};
+const zlib=require("zlib"), V="https://api-finfo.vndirect.com.vn/v4", UA={headers:{"User-Agent":"Mozilla/5.0 (compatible; VietStride)","Accept":"application/json"}};
 const ITEMS="51003,51006,51007,51012,51023,51030,51033,51055,52001,52002,52005,52015,52016,52021,53006,53007,53023,53030,53031,53032,53034,53035,53038,53041,53043,53044,53047,53048,53049,53051,53053,53060,54018,55001,55002,56006,56007,57012,57016,57017,57031,57050,57052,57066";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let err=0; async function get(p){ for(let k=0;k<4;k++){ try{ const r=await fetch(V+p,Object.assign({signal:AbortSignal.timeout(60000)},UA)); if(r.ok) return (await r.json()).data||[]; console.log("HTTP",r.status,p.slice(0,160)); if(r.status===404||r.status===400) break; }catch(e){ console.log("lỗi",e.message,p.slice(0,120)); } await sleep(1500*(k+1)); } err++; return []; }
@@ -15,4 +16,14 @@ async function thamDo(){
   const g={}; for(const c of G8) g[c]={cap:await get(`/ratios?q=code:${c}~itemCode:51003~reportDate:gte:2025-06-01&size=600&fields=value,reportDate`),st:await get(`/stocks?q=code:${c}`),all:await get(`/ratios/latest?where=code:${c}&order=reportDate&size=500`),bs:await get(`/financial_statements?q=code:${c}~reportType:QUARTER~modelType:1~fiscalDate:gte:2024-12-31&size=5000&fields=itemCode,numericValue,fiscalDate,modifiedDate`)};
   out("tammma",g);
 }
-(async()=>{ if((process.env.PHAN||"tham-do")==="tham-do") await thamDo(); console.log("Yêu cầu lỗi:",err); })().catch(e=>{ console.log("::error::"+e.stack); process.exit(1); });
+async function toanKho(){
+  const codes=(await (await fetch("https://vietstride.pages.dev/data/universe.json",UA)).json()).stocks.map(s=>s.c), jobs=[], L={}, S={}, X={}, F={};
+  for(let b=0;b<codes.length;b+=40) jobs.push(async()=>{ for(const r of await get(`/ratios/latest?filter=itemCode:${ITEMS}&where=code:${codes.slice(b,b+40).join(",")}&order=reportDate&fields=code,itemCode,value,reportDate&size=5000`)) if(r.value!=null) (L[r.code]=L[r.code]||{})[r.itemCode]=[r.value,r.reportDate]; });
+  /* 1: cân đối kế toán, 2: kết quả kinh doanh, 3: lưu chuyển tiền tệ (doanh nghiệp thường) */
+  const IT={1:"11000,11100,11200,12700,13000,13100,13110,13340,14000,14110,14140,14240",2:"21001,23100,23003,23000",3:"32000"};
+  for(const d of ["2024-12-31","2025-03-31","2025-06-30","2025-09-30","2025-12-31","2026-03-31","2026-06-30","2026-09-30"]) for(const t in IT) for(const it of IT[t].split(",")) jobs.push(async()=>{ const R=await get(`/financial_statements?q=itemCode:${it}~reportType:QUARTER~modelType:${t}~fiscalDate:${d}&size=5000&fields=code,numericValue`); if(R.length>=5000) console.log("CẮT BỚT",d,it); for(const r of R) ((S[r.code]=S[r.code]||{})[it]=S[r.code][it]||{})[d]=r.numericValue; });
+  for(const c of ["VCB","MSB","SSI","BVH","BMI"]) jobs.push(async()=>{ const R=await get(`/financial_statements?q=code:${c}~reportType:QUARTER~fiscalDate:2026-06-30&size=3000&fields=itemCode,modelType,numericValue`); const t=[...new Set(R.map(x=>x.modelType))]; X[c]={t,s:R}; for(const m of t) F[m]=F[m]||(await get(`/financial_models?sort=displayOrder:asc&q=codeList:${c}~modelType:${m}&size=500&fields=itemCode,itemVnName,displayLevel,modelTypeName,companyForm`)); });
+  const run=async()=>{ while(jobs.length) await jobs.shift()(); }; await Promise.all([1,2,3,4,5,6].map(run));
+  console.log("mã",codes.length,"có chỉ số",Object.keys(L).length,"có BCTC",Object.keys(S).length); out("chiso",L); out("bctc",S); out("taichinh",{X,F});
+}
+(async()=>{ if(process.env.PHAN==="toan-kho") await toanKho(); else if((process.env.PHAN||"tham-do")==="tham-do") await thamDo(); console.log("Yêu cầu lỗi:",err); })().catch(e=>{ console.log("::error::"+e.stack); process.exit(1); });

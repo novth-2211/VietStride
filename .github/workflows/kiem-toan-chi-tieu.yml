@@ -18,4 +18,6 @@ jobs:
         with:
           node-version: 22
       - name: Lấy số gốc
+        env:
+          PHAN: toan-kho   # tham-do: vài mã, xem tên chỉ tiêu; toan-kho: mọi mã, số để tính lại
         run: node tools/kiem-toan-lay-mau.js
