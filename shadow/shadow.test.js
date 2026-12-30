@@ -217,3 +217,18 @@ test("số liệu: không lấy số không đăng ký mua, tỷ lệ phần tr�
   assert.deepEqual(g("Tổng nhu cầu tín dụng: 580.411.442.000 VNĐ"), [["giaTri", 580411442000]]);
   const x = D.soLieu("Giá trị phần vốn góp chuyển nhượng: 920.000.000 (Chín trăm hai mươi triệu đồng)", true)[0]; assert.deepEqual([x.v, x.tinCay], [920e6, "cao"]);
 });
+test("kế hoạch chỉ là mục đích vay vốn thì không thành tin kế hoạch; kế hoạch quý là P2; hồ sơ dự án là đầu tư", () => {
+  const f = s => P.phanLoai({ title: "Nghị quyết HĐQT số 124 ngày 05/11/2026" }, { trichYeu: [{ loai: "dieu-1", s, vb: true }] });
+  let r = f("Thông qua chủ trương huy động vốn trung - dài hạn nước ngoài để phục vụ kế hoạch sản xuất kinh doanh của Công ty"); assert.notEqual(r.nhom, "ke-hoach"); assert.notEqual(r.prio, "P1");
+  assert.equal(f("Phê duyệt chủ trương huy động khoản vay hợp vốn nước ngoài").nhom, "vay-von");
+  r = f("Thông qua kết quả thực hiện kế hoạch SXKD quý III năm 2026; Kế hoạch SXKD quý IV năm 2026"); assert.deepEqual([r.nhom, r.prio], ["ke-hoach", "P2"]);
+  assert.equal(f("Thông qua điều chỉnh kế hoạch sản xuất kinh doanh năm 2026").prio, "P1");
+  assert.equal(f("Thông qua Báo cáo nghiên cứu khả thi (FS) Dự án Đầu tư xây dựng Nhà máy làm cơ sở trình Đại hội đồng cổ đông bất thường").nhom, "dau-tu-von");
+  assert.equal(f("thông qua giao dịch mua bán ngoại tệ giao ngay giữa ngân hàng A và ngân hàng B").nhom, "lien-quan");
+});
+test("tờ trình kèm biên bản đại hội: lấy ra nhưng ghi là đề xuất; tài liệu họp gửi trước thì không nâng mức", () => {
+  const y = D.tachY([{ p: 1, s: "BIÊN BẢN HỌP" }, { p: 40, s: "Tp. Hồ Chí Minh, ngày 18 tháng 12 năm 2026\nTỜ TRÌNH\nVề việc thông qua điều chỉnh kế hoạch SXKD năm 2026\n- Căn cứ Luật doanh nghiệp" }]);
+  assert.equal(y.length, 1); assert.equal(y[0].loai, "to-trinh");
+  const r = P.phanLoai({ title: "Biên bản họp, Nghị quyết ĐHĐCĐ bất thường năm 2026" }, { trichYeu: y }); assert.equal(r.prio, "P1"); assert.equal(r.quyetDinh, "de-xuat");
+  assert.notEqual(P.phanLoai({ title: "Nghị quyết HĐQT thông qua tài liệu họp ĐHĐCĐ" }, { trichYeu: y }).prio, "P1");
+});

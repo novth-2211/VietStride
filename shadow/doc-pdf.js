@@ -110,6 +110,8 @@ function tachY(s) {
     if ((m = d.match(/^\W*(?:Không còn đảm nhận chức vụ|Miễn nhiệm chức vụ)\s*:\s*(.+)$/iu))) add("nhan-su", "Miễn nhiệm " + m[1]);
     if ((m = d.match(/^(?:\d{1,2}(?:\.\d)?[.)]|[-+•])\s*((?:Bổ nhiệm|Miễn nhiệm|Bãi nhiệm|Bầu(?!\s+(?:Đoàn|Ban|Chủ tọa|Tổ|Thư ký))|Thôi giữ).+)$/iu))) add("nhan-su", noi(i, m[1], 2));
     if ((m = d.match(/^[(“"]?\s*(?:V\/v|[VW][^\s:]{0,3}\s*(?=:)|(?<=^\()[VW][^\s:\p{L}]{1,3}(?=\s+\p{Lu})|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && VT[i][2] < 45 && (VB || (VT[i][0] || 1) <= 4)) add("trich-yeu", noi(i, m[1], 2));
+    /* tờ trình kèm biên bản đại hội (trang sau): giữ lại nhưng ghi rõ là tờ trình, không coi là đã thông qua */
+    else if (m && VT[i][2] < 12 && /^\W*TỜ TRÌNH/u.test([D[i - 1], D[i - 2]].find(z => /^\W*\p{Lu}{2}/u.test(z || "")) || "") && /kế hoạch|cổ tức|phát hành|chào bán|niêm yết|giải thể|sáp nhập/iu.test(m[1])) add("to-trinh", "Tờ trình về việc " + noi(i, m[1], 2));
     if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố(?:[^:]*:\s*(.*)| thông tin\s*)$/iu))) add("noi-dung", noi(i, m[1] || "", 3));
     /* nghị quyết đại hội đánh số "2.1. Thông qua…" thay cho "Điều" */
     if ((m = d.match(/^\W*\d{1,2}(?:\.\d{1,2})*[.):\s…]+((?:Đại hội (?:đã )?|HĐQT )?(?:Không thông qua|Không chấp thuận|Thông qua|Chấp thuận|Phê duyệt|Tạm dừng|Hủy|Thống nhất)(?!\p{L}).{8,})$/iu)) && !/chương trình (họp|đại hội)|quy chế (làm việc|tổ chức|bầu cử)|chủ tọa|ban kiểm phiếu|toàn văn|biên bản/iu.test(noi(i, m[1], 1))) add("muc", noi(i, m[1], 2));
