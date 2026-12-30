@@ -1,0 +1,21 @@
+# Kiểm toán chỉ tiêu tài chính (chỉ đọc): lấy số gốc của VNDirect rồi in ra log để đối chiếu. Không xuất bản, không ghi vào kho, không dùng khóa.
+# Chạy khi đẩy nhánh kiem-toan-chi-tieu, hoặc bấm tay.
+name: Kiểm toán chỉ tiêu tài chính
+on:
+  push:
+    branches: ["kiem-toan-chi-tieu"]
+    paths: ["tools/kiem-toan-lay-mau.js", ".github/workflows/kiem-toan-chi-tieu.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lay-mau:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lấy số gốc
+        run: node tools/kiem-toan-lay-mau.js

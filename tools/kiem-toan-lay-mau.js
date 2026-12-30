@@ -1,0 +1,18 @@
+/* Kiểm toán chỉ tiêu tài chính (chỉ đọc): lấy dữ liệu gốc của VNDirect để đối chiếu lại các chỉ tiêu trang đang dùng.
+   Chạy trên GitHub Actions; kết quả nén in ra log giữa hai dòng BEGIN và END. Không ghi vào kho, không dùng khóa, không xuất bản.
+   PHAN=tham-do: vài mã, đủ mọi trường, để biết tên chỉ tiêu và cấu trúc báo cáo tài chính. */
+"use strict";
+const zlib=require("zlib"), V="https://api-finfo.vndirect.com.vn/v4", UA={headers:{"User-Agent":"Mozilla/5.0","Accept":"application/json"}};
+const ITEMS="51003,51006,51007,51012,51023,51030,51033,51055,52001,52002,52005,52015,52016,52021,53006,53007,53023,53030,53031,53032,53034,53035,53038,53041,53043,53044,53047,53048,53049,53051,53053,53060,54018,55001,55002,56006,56007,57012,57016,57017,57031,57050,57052,57066";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let err=0; async function get(p){ for(let k=0;k<4;k++){ try{ const r=await fetch(V+p,Object.assign({signal:AbortSignal.timeout(60000)},UA)); if(r.ok) return (await r.json()).data||[]; console.log("HTTP",r.status,p.slice(0,160)); if(r.status===404||r.status===400) break; }catch(e){ console.log("lỗi",e.message,p.slice(0,120)); } await sleep(1500*(k+1)); } err++; return []; }
+const out=(n,o)=>{ const b=zlib.gzipSync(JSON.stringify(o),{level:9}).toString("base64"); console.log("BEGIN "+n+" "+b.length); for(let i=0;i<b.length;i+=8000) console.log("D|"+b.slice(i,i+8000)); console.log("END "+n); };
+const G8=["TCR","TYA","MSB","VBB","TPC","KKC","NAP","NAF"];
+async function thamDo(){
+  const R={}; for(const c of ["HPG","VCB","SSI","BVH","KBC"]){ R[c]={lat:await get(`/ratios/latest?filter=itemCode:${ITEMS}&where=code:${c}&order=reportDate&size=200`),hist:await get(`/ratios?q=code:${c}~itemCode:${ITEMS}~reportDate:gte:2026-06-30&size=3000&fields=code,itemCode,value,reportDate`),m:{},s:{}};
+    for(const t of [1,2,3]){ R[c].m[t]=await get(`/financial_models?sort=displayOrder:asc&q=codeList:${c}~modelType:${t}&size=500`); R[c].s[t]=await get(`/financial_statements?q=code:${c}~reportType:QUARTER~modelType:${t}~fiscalDate:gte:2026-06-30&size=2000`); } }
+  out("thamdo",R);
+  const g={}; for(const c of G8) g[c]={cap:await get(`/ratios?q=code:${c}~itemCode:51003~reportDate:gte:2025-06-01&size=600&fields=value,reportDate`),st:await get(`/stocks?q=code:${c}`),all:await get(`/ratios/latest?where=code:${c}&order=reportDate&size=500`),bs:await get(`/financial_statements?q=code:${c}~reportType:QUARTER~modelType:1~fiscalDate:gte:2024-12-31&size=5000&fields=itemCode,numericValue,fiscalDate,modifiedDate`)};
+  out("tammma",g);
+}
+(async()=>{ if((process.env.PHAN||"tham-do")==="tham-do") await thamDo(); console.log("Yêu cầu lỗi:",err); })().catch(e=>{ console.log("::error::"+e.stack); process.exit(1); });
