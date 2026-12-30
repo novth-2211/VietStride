@@ -29,6 +29,7 @@ function norm(s) {
   let t = String(s || "").normalize("NFC").toLowerCase().replace(/[“”"]/g, " ").replace(/sản xuất, kinh doanh/g, "sản xuất kinh doanh").replace(/huỷ/g, "hủy").replace(/toà/g, "tòa").replace(/uỷ/g, "ủy").replace(/thoả/g, "thỏa").replace(/cổ phấn/g, "cổ phần").replace(/\s+/g, " ").trim();
   for (const [a, b] of ABBR) t = t.replace(a, (m, i, all) => /[\p{L}\p{N}]/u.test(all[i - 1] || "") || /[\p{L}\p{N}]/u.test(all[i + m.length] || "") ? m : b);
   for (const [a, b] of ABBR2) t = t.replace(a, b);
+  t = t.replace(/(?<!\p{L})(công ty|tổng công ty|ngân hàng tmcp|ngân hàng) cổ phần(?!\p{L})/gu, "$1").replace(/(?<!\p{L})ctcp(?!\p{L})/gu, "công ty");   // "cổ phần" trong tên doanh nghiệp không phải là cổ phần được mua bán
   return t.replace(/\s+/g, " ").trim();
 }
 
@@ -69,7 +70,7 @@ const Q = [
   ["giai-trinh", t => /giải trình/.test(t) && /(lợi nhuận|kết quả (hoạt động )?(sản xuất )?kinh doanh|kqhđkd|báo cáo tài chính|doanh thu|chênh lệch|biến động|\blãi\b|\blỗ\b|lnst)/.test(t) && !/(công bố|link|đường dẫn).{0,20}báo cáo tài chính|về việc đính chính|đính chính.{0,20}(một số|chỉ tiêu)/.test(t)],
   ["bctc", t => /báo cáo tài chính|kết quả (hoạt động )?(sản xuất )?kinh doanh.{0,25}(quý|năm|tháng|bán niên)/.test(t) && !/sử dụng|nhà cung cấp/.test(t) && !/tài sản|giao dịch (cổ phiếu|quyền)/.test(t)],
   /* giao dịch nội bộ, cổ đông lớn đứng trước phát hành: "giao dịch quyền mua cổ phiếu của người nội bộ" không phải đợt phát hành */
-  ["co-dong-lon", t => /cổ đông lớn/.test(t)],
+  ["co-dong-lon", t => /cổ đông lớn/.test(t) && !/hợp đồng|giao dịch giữa/.test(t)],
   ["noi-bo", t => /(giao dịch|quyền mua|mua|bán|chuyển nhượng|tặng|thừa kế|đăng ký).{0,90}(người nội bộ|người có liên quan|tổ chức có liên quan|người (có )?liên quan|cổ đông nội bộ)/.test(t) && /cổ phiếu|quyền mua|chứng khoán|trái phiếu chuyển đổi/.test(t) && !/hợp đồng|nghị quyết hđqt|người lao động là|danh sách người|thẻ tín dụng/.test(t)],
   ["noi-bo", t => /(kết quả|thông báo|thực hiện) (giao dịch )?(chuyển nhượng )?quyền mua cổ phiếu( của| ?-)|(kết quả|thông báo|thực hiện) giao dịch cổ phiếu( của| ?-)/.test(t)],
   ["chuyen-san", t => /chuyển (sàn|niêm yết|đăng ký giao dịch).{0,120}(hnx|hose|hsx|upcom|hồ chí minh|hà nội)/.test(t)],
@@ -87,10 +88,10 @@ const Q = [
   ["dai-hoi", t => !/(bổ nhiệm|miễn nhiệm|thay đổi nhân sự)/.test(t) && /(đại hội đồng cổ đông|lấy ý kiến cổ đông|ý kiến cổ đông|kiểm phiếu|đề cử|ứng cử|danh sách cổ đông)/.test(t)],
   ["chi-nhanh", t => /thay đổi địa điểm|chi nhánh|phòng giao dịch|văn phòng đại diện|địa điểm kinh doanh|(trụ sở|địa chỉ)|địa điểm hoạt động/.test(t) && !/ngân hàng.{0,40}chi nhánh|(tín dụng|vay|cấp tín dụng|bảo lãnh|bảo đảm).{0,120}chi nhánh|bổ nhiệm|miễn nhiệm|nhân sự|giữ chức|công văn của nhnn.{0,20}chi nhánh(?!.*(địa điểm|phòng giao dịch))/.test(t)],
   /* cấp phó, chủ tịch của ủy ban hay công ty con không phải lãnh đạo chủ chốt */
-  ["lanh-dao", t => { const u = t.replace(/phó (tổng giám đốc|chủ tịch)( thường trực)?( hđqt)?|chủ tịch (ủy ban|công đoàn|hội đồng thành viên|công ty con|hđtv)|(giám đốc|chủ tịch).{0,12}(chi nhánh|công ty (con|tnhh|thành viên))|ban tổng giám đốc/g, " ");
-    return /(bổ nhiệm|miễn nhiệm|bãi nhiệm|từ nhiệm|từ chức|thôi giữ|bầu|thay đổi|nhân sự|kiêm nhiệm|điều hành).{0,70}(chủ tịch|tổng giám đốc)|(chủ tịch|tổng giám đốc).{0,50}(từ nhiệm|miễn nhiệm|từ chức|bổ nhiệm|nhiệm kỳ)/.test(u) && !/người đại diện.*công ty con/.test(u); }],
-  ["nhan-su", t => /bổ nhiệm|miễn nhiệm|bãi nhiệm|từ nhiệm|từ chức|nhân sự|bầu (bổ sung )?(thành viên|chủ tịch|phó)|kế toán trưởng|người phụ trách quản trị|người (được ủy quyền|đại diện)|giữ chức|thư ký|giấy ủy quyền.{0,20}công bố|người (thực hiện )?công bố thông tin|bản cung cấp thông tin/.test(t)],
-  ["lien-quan", t => /(giao dịch|hợp đồng|ký kết).{0,90}(người|bên|công ty|tổ chức|đơn vị|cá nhân) (có |có mối )?liên quan|giao dịch (với|giữa).{0,50}(công ty con|công ty mẹ|liên quan)|hợp đồng, giao dịch|người có liên quan|(chấp thuận|phê duyệt|thông qua|về việc|về) giao dịch (với|giữa)/.test(t)],
+  ["lanh-dao", t => { const u = t.replace(/phó (tổng giám đốc|chủ tịch)( thường trực)?( hđqt)?|chủ tịch (ủy ban|công đoàn|hội đồng thành viên|công ty con|hđtv)|phó giám đốc|(giám đốc|chủ tịch).{0,12}(chi nhánh|công ty (con|tnhh|thành viên))|ban tổng giám đốc/g, " ");
+    return /(bổ nhiệm|miễn nhiệm|bãi nhiệm|từ nhiệm|từ chức|thôi giữ|bầu|thay đổi|nhân sự|kiêm nhiệm|điều hành).{0,70}(chủ tịch|tổng giám đốc|giám đốc công ty)|(chủ tịch|tổng giám đốc|giám đốc công ty).{0,50}(từ nhiệm|miễn nhiệm|từ chức|bổ nhiệm|nhiệm kỳ)/.test(u) && !/người đại diện.*công ty con/.test(u); }],
+  ["nhan-su", (t, b, o) => (!o.vanBan || /(bổ nhiệm|miễn nhiệm|bãi nhiệm|từ nhiệm|từ chức|thôi giữ|bầu |thay đổi nhân sự)/.test(t)) && /bổ nhiệm|miễn nhiệm|bãi nhiệm|từ nhiệm|từ chức|nhân sự|bầu (bổ sung )?(thành viên|chủ tịch|phó)|kế toán trưởng|người phụ trách quản trị|người (được ủy quyền|đại diện)|giữ chức|thư ký|giấy ủy quyền.{0,20}công bố|người (thực hiện )?công bố thông tin|bản cung cấp thông tin/.test(t)],
+  ["lien-quan", (t, b, o) => (o.vanBan && /^(chấp\.? ?thuận|thông qua|phê duyệt)?.{0,20}giao dịch giữa/.test(t)) || /(giao dịch|hợp đồng|ký kết).{0,90}(người|bên|công ty|tổ chức|đơn vị|cá nhân) (có |có mối )?liên quan|giao dịch (với|giữa).{0,50}(công ty con|công ty mẹ|liên quan)|hợp đồng, giao dịch|người có liên quan|(chấp thuận|phê duyệt|thông qua|về việc|về) giao dịch (với|giữa)/.test(t)],
   ["vay-von", t => /vay vốn|khoản vay|\bvay\b|hạn mức|cấp tín dụng|tín dụng|bảo lãnh|thế chấp|tài sản (đảm|bảo) (bảo|đảm)|cầm cố/.test(t)],
   ["dau-tu-von", t => /(góp|thoái|chuyển nhượng|nhận chuyển nhượng|tăng|giảm|đầu tư|mua|bán).{0,30}(vốn góp|vốn|cổ phần|phần vốn|dự án|cổ phiếu tại)|thành lập.{0,30}công ty|công ty con|giải thể.{0,30}công ty|công ty liên kết|chuyển nhượng.{0,40}(dự án|cổ phần)|đầu tư dự án|chủ trương đầu tư|tái cấu trúc|tỷ lệ sở hữu tại|khoản đầu tư/.test(t) && !/đăng ký doanh nghiệp|đăng ký niêm yết/.test(t.replace(/thành lập.*$/, ""))],
   ["hop-dong", t => /trúng thầu|(ký|kết|gia hạn|thực hiện|thông qua).{0,40}(hợp đồng|thỏa thuận)|thỏa thuận hợp tác|hợp tác (liên doanh|chiến lược|đầu tư)|biên bản ghi nhớ|về (việc )?mua bán |hợp đồng (thi công|xây lắp|mua bán|cung cấp|tổng thầu|epc|kinh tế)/.test(t)],
@@ -160,7 +161,7 @@ function phanLoai(item, o = {}) {
   const r = { v: VER, nhom: k.nhom, buoc: k.buoc, taiSan: k.taiSan, prio: k.prio, dir: k.dir, phu: k.phu, canDoc: !!ly, lyDo: ly, tu: "tieu-de" };
   if (ly && o.trichYeu && o.trichYeu.length) {
     /* đọc từng dòng trích yếu, lấy việc có mức cao nhất; không hạ mức đã có từ tiêu đề */
-    const rank = { P1: 0, P2: 1, P3: 2 }, C = o.trichYeu.map(s => ({ s, ...mot(s, {}) })).filter(x => !["nghi-quyet", "khac"].includes(x.nhom)).sort((a, b) => rank[a.prio] - rank[b.prio]);
+    const rank = { P1: 0, P2: 1, P3: 2 }, C = o.trichYeu.map(s => ({ s, ...mot(s.slice(0, 260), { vanBan: true }) })).filter(x => !["nghi-quyet", "khac"].includes(x.nhom)).sort((a, b) => rank[a.prio] - rank[b.prio]);
     if (C.length && rank[C[0].prio] <= rank[r.prio]) Object.assign(r, { nhom: C[0].nhom, buoc: C[0].buoc, taiSan: C[0].taiSan, prio: C[0].prio, dir: C[0].dir, phu: C[0].phu, canDoc: false, tu: "van-ban", bangChung: C[0].s.slice(0, 200), nhomKhac: [...new Set(C.slice(1).map(x => x.nhom))].filter(x => x !== C[0].nhom) });
   }
   return r;
