@@ -1,6 +1,7 @@
 /* Kiểm toán chỉ tiêu tài chính (chỉ đọc): lấy dữ liệu gốc của VNDirect để đối chiếu lại các chỉ tiêu trang đang dùng.
    Chạy trên GitHub Actions; kết quả nén in ra log giữa hai dòng BEGIN và END. Không ghi vào kho, không dùng khóa, không xuất bản.
    PHAN=tham-do: vài mã, đủ mọi trường, để biết tên chỉ tiêu và cấu trúc báo cáo tài chính.
+   PHAN=nhom-tai-chinh: ngân hàng (mẫu 101–103), chứng khoán (89–91), bảo hiểm (411–413), các dòng chính 8 quý.
    PHAN=toan-kho: mọi mã, chỉ số mới nhất kèm ngày báo cáo của từng chỉ số; các dòng chính của BCTC 8 quý để tính lại; loại mẫu BCTC của nhóm tài chính. */
 "use strict";
 const zlib=require("zlib"), V="https://api-finfo.vndirect.com.vn/v4", UA={headers:{"User-Agent":"Mozilla/5.0 (compatible; VietStride)","Accept":"application/json"}};
@@ -16,6 +17,11 @@ async function thamDo(){
   const g={}; for(const c of G8) g[c]={cap:await get(`/ratios?q=code:${c}~itemCode:51003~reportDate:gte:2025-06-01&size=600&fields=value,reportDate`),st:await get(`/stocks?q=code:${c}`),all:await get(`/ratios/latest?where=code:${c}&order=reportDate&size=500`),bs:await get(`/financial_statements?q=code:${c}~reportType:QUARTER~modelType:1~fiscalDate:gte:2024-12-31&size=5000&fields=itemCode,numericValue,fiscalDate,modifiedDate`)};
   out("tammma",g);
 }
+async function nhomTaiChinh(){
+  const S={}, jobs=[], IT={101:"12700,14000,14240,412100,412200,412000,413300,411200,411400,411500,412300,411600",102:"421900,421701,422900,23000",89:"12700,14000,14240,11000,13100,11100,11200,13110,13340",90:"21001,23100,23000",91:"32000",103:"32000",411:"12700,14000,14240,11000,13100,11100,11200,13110,13340",412:"21001,23100,23000",413:"32000"};
+  for(const d of ["2024-12-31","2025-03-31","2025-06-30","2025-09-30","2025-12-31","2026-03-31","2026-06-30","2026-09-30"]) for(const t in IT) jobs.push(async()=>{ for(const r of await get(`/financial_statements?q=itemCode:${IT[t]}~reportType:QUARTER~modelType:${t}~fiscalDate:${d}&size=5000&fields=code,itemCode,numericValue`)) (((S[r.code]=S[r.code]||{t:+t})[r.itemCode]=S[r.code][r.itemCode]||{}))[d]=r.numericValue; });
+  const run=async()=>{ while(jobs.length) await jobs.shift()(); }; await Promise.all([1,2,3,4].map(run)); console.log("mã nhóm tài chính",Object.keys(S).length); out("nhomtc",S);
+}
 async function toanKho(){
   const codes=(await (await fetch("https://vietstride.pages.dev/data/universe.json",UA)).json()).stocks.map(s=>s.c), jobs=[], L={}, S={}, X={}, F={};
   for(let b=0;b<codes.length;b+=40) jobs.push(async()=>{ for(const r of await get(`/ratios/latest?filter=itemCode:${ITEMS}&where=code:${codes.slice(b,b+40).join(",")}&order=reportDate&fields=code,itemCode,value,reportDate&size=5000`)) if(r.value!=null) (L[r.code]=L[r.code]||{})[r.itemCode]=[r.value,r.reportDate]; });
@@ -26,4 +32,4 @@ async function toanKho(){
   const run=async()=>{ while(jobs.length) await jobs.shift()(); }; await Promise.all([1,2,3,4,5,6].map(run));
   console.log("mã",codes.length,"có chỉ số",Object.keys(L).length,"có BCTC",Object.keys(S).length); out("chiso",L); out("bctc",S); out("taichinh",{X,F});
 }
-(async()=>{ if(process.env.PHAN==="toan-kho") await toanKho(); else if((process.env.PHAN||"tham-do")==="tham-do") await thamDo(); console.log("Yêu cầu lỗi:",err); })().catch(e=>{ console.log("::error::"+e.stack); process.exit(1); });
+(async()=>{ if(process.env.PHAN==="toan-kho") await toanKho(); else if(process.env.PHAN==="nhom-tai-chinh") await nhomTaiChinh(); else if((process.env.PHAN||"tham-do")==="tham-do") await thamDo(); console.log("Yêu cầu lỗi:",err); })().catch(e=>{ console.log("::error::"+e.stack); process.exit(1); });

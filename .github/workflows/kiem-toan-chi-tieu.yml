@@ -12,6 +12,10 @@ jobs:
   lay-mau:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        phan: ["nhom-tai-chinh"]   # thêm "tham-do", "toan-kho" để lấy lại các phần đã kiểm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,5 +23,5 @@ jobs:
           node-version: 22
       - name: Lấy số gốc
         env:
-          PHAN: toan-kho   # tham-do: vài mã, xem tên chỉ tiêu; toan-kho: mọi mã, số để tính lại
+          PHAN: ${{ matrix.phan }}
         run: node tools/kiem-toan-lay-mau.js
