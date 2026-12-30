@@ -132,7 +132,7 @@ const TRUONG = [
   ["slPhatHanh", "(?:tổng )?số(?: lượng)? (?:cổ phiếu|cổ phần|CP|chứng khoán) (?:dự kiến |đã |được )?(?:chào bán|phát hành|phân phối)(?: thêm)?[^\\d\\n]{0,40}" + N], ["giaPhatHanh", "giá (?:chào bán|phát hành)[^\\d\\n]{0,40}" + N + "\\s*(?:đồng|VND|VNĐ|đ)"],
   ["coTucTienMat", "(?:cổ tức|tạm ứng)[^\\n]{0,80}?" + N + "\\s*%"], ["dongMoiCp", N + "\\s*(?:đồng|VND|VNĐ|đ)\\s*/\\s*(?:01 |1 |một )?(?:cổ phiếu|CP|cp|cổ phần)"],
   ["giaKhoiDiem", "giá khởi điểm[^\\n]{0,30}?" + N + "\\s*(?:đồng|VND|VNĐ)"],
-  ["giaTri", "(?:tổng giá trị|giá trị (?:hợp đồng|giao dịch|chuyển nhượng|góp vốn)|hạn mức|giới hạn (?:tín dụng|cấp tín dụng)|khoản vay|số tiền|vốn góp|tổng mức đầu tư|nhu cầu (?:tín dụng|vốn)|cấp tín dụng|dư nợ|giá trị theo mệnh giá|chi phí kiểm toán)(?:\\([^)\\n]{0,50}\\)|[^\\d\\n]){0,70}" + N + "\\s*(?:(tỷ|triệu|nghìn|ngàn)?\\s*(?:đồng|VND|VNĐ)|(?=\\s*\\([^)]{6,160}đồng))"],
+  ["giaTri", "(?:tổng giá trị|giá trị (?:hợp đồng|giao dịch|chuyển nhượng|góp vốn)|hạn mức|giới hạn (?:tín dụng|cấp tín dụng|vay tín dụng)|khoản vay|số tiền|vốn góp|tổng mức đầu tư|nhu cầu (?:tín dụng|vốn)|cấp tín dụng|dư nợ|giá trị theo mệnh giá|chi phí kiểm toán)(?:\\([^)\\n]{0,50}\\)|[^\\d\\n]){0,70}" + N + "\\s*(?:(tỷ|triệu|nghìn|ngàn)?\\s*(?:đồng|VND|VNĐ)|(?=\\s*\\([^)]{6,160}đồng))"],
 ];
 /* "(Bằng chữ: Hai trăm tỷ đồng…)" là bản ghi thứ hai của cùng con số trong văn bản: dùng để bắt lỗi OCR rơi hoặc thừa số 0 */
 const CHU_SO = { khong: 0, mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
@@ -145,6 +145,8 @@ function docSoChu(x) {
   }
   return co ? tong + nhom + (cs || 0) : null;
 }
+/* văn bản song ngữ "60 tỷ đồng/ 60 billion VND": phần tiếng Anh là bản ghi thứ hai. OCR hay rơi chữ số ở một trong hai chỗ; lệch nhau thì không dùng số nào */
+const soAnh = sau => { const m = sau.match(/^\s*[\/(]\s*(?:VND\s*)?([\d.,]+)\s*(b[il1]{2,4}[il1]?on|m[il1]{2,4}[il1]?on)/i); if (!m) return null; const v = so(m[1].replace(/[.,]$/, "")); return v == null ? null : v * (/^b/i.test(m[2]) ? 1e9 : 1e6); };
 const DV = { tỷ: 1e9, triệu: 1e6, nghìn: 1e3, ngàn: 1e3 };
 /* ngữ cảnh của con số: chỉ ghi khi câu chứa nó nói rõ, còn lại là "khong-ro" */
 const cauChua = (t, i, len) => { const a = Math.max(t.lastIndexOf(". ", i), t.lastIndexOf("; ", i), i - 260), e = t.slice(i + len).search(/[.;] (?=\p{Lu}|-|\d)/u); return t.slice(a < 0 ? 0 : a, i + len + (e < 0 ? 120 : Math.min(e, 200))); };
@@ -164,7 +166,8 @@ function nguCanh(cau, k, viTri) {
 function soLieu(vao, ocr, o = {}) {
   const TR = typeof vao === "string" ? [{ p: null, s: vao, cach: ocr ? "ocr" : "chu" }] : vao, out = [], pub = o.pub ? Date.parse(o.pub) : null;
   for (const tr of TR) {
-    const t = gon(tr.s), laOcr = tr.cach === "ocr", mo = new Set(tr.soMo || []);
+    /* văn bản đính chính chép lại câu sai cũ: bỏ đoạn "trước đính chính" để không lấy con số đã bị sửa */
+    const t = gon(tr.s).replace(/nội dung trước (?:khi )?đính chính.*?(?=nội dung sau (?:khi )?đính chính)/giu, " "), laOcr = tr.cach === "ocr", mo = new Set(tr.soMo || []);
     const put = (k, v, i, len, chu, them = {}) => { if (v == null) return null; const cu = out.find(x => x.k === k && x.v === v); if (cu) return cu; const cc = cauChua(t, i, len), a = Math.max(0, i - 40);
       const x = { k, v, cau: che(t.slice(a, i + len + 30)), trang: tr.p, nhan: laOcr ? "ocr-chua-xac-minh" : "chu-chua-xac-minh", tinCay: laOcr ? "thap" : "trung-binh", canhBao: [], ...them }; if (!/^ngay/.test(k)) Object.assign(x, nguCanh(cc, k, Math.max(0, cc.indexOf(t.slice(i, i + Math.min(len, 40))) + len))); if (chu && mo.has(chu)) x.canhBao.push("chu-so-mo"); out.push(x); return x; };
     for (const [k, re] of TRUONG) for (const m of t.matchAll(new RegExp(re, "giu"))) { let v = so(m[1]); if (k === "dongMoiCp" && /mệnh giá[^\d]{0,20}$/iu.test(t.slice(Math.max(0, m.index - 30), m.index))) continue; const dv = m[2] && m[2].toLowerCase(); if (v != null && k === "giaTri") v *= DV[dv] || 1; if (k === "coTucTienMat" && !(v > 0 && v <= 500)) continue;
@@ -182,6 +185,7 @@ function soLieu(vao, ocr, o = {}) {
       if (k === "giaTri" && dv && /^\d{1,3},\d{3}$/.test(m[1])) x.canhBao.push("dau-phan-cach-mo-ho");                    // "10,000 tỷ": mười tỷ hay mười nghìn tỷ
       if (k === "giaTri" && v > 1e15) x.canhBao.push("gia-tri-vo-ly");
       if (/[.,]\d{1,2}$|[.,]\d{4,}/.test(m[1]) && !dv && k !== "coTucTienMat" && k !== "dongMoiCp") x.canhBao.push("dau-phan-cach-mo-ho");   // tiền đồng, số cổ phiếu không có phần thập phân
+      const an = k === "giaTri" ? soAnh(sau) : null; if (an != null) { if (an === v) x.nhan = "khop-tieng-anh"; else { x.tiengAnh = an; x.canhBao.push("lech-tieng-anh"); } }
       if (bc) { x.nhan = bc === v ? "khop-bang-chu" : "lech-bang-chu"; if (bc !== v) { x.bangChu = bc; x.canhBao.push("lech-bang-chu"); } } }
     for (const [k, re] of [["ngayDKCC", "(?:ngày đăng ký cuối cùng|ĐKCC)[^\\d\\n]{0,60}" + NG], ["ngayThanhToan", "(?:ngày thanh toán|thời gian thanh toán)[^\\d\\n]{0,40}" + NG], ["ngayHieuLuc", "(?:hiệu lực(?: thi hành)?(?: kể)?(?: từ)?|(?:nhiệm|vụ|động)[^.\\n]{0,120}kể từ) ngày[^\\d\\n]{0,10}" + NG]])
       for (const m of t.matchAll(new RegExp(re, "giu"))) if (!(k === "ngayHieuLuc" && /^\s*(đến|-|–)/u.test(t.slice(m.index + m[0].length)))) {

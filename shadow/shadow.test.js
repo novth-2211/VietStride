@@ -232,3 +232,9 @@ test("tờ trình kèm biên bản đại hội: lấy ra nhưng ghi là đề x
   const r = P.phanLoai({ title: "Biên bản họp, Nghị quyết ĐHĐCĐ bất thường năm 2026" }, { trichYeu: y }); assert.equal(r.prio, "P1"); assert.equal(r.quyetDinh, "de-xuat");
   assert.notEqual(P.phanLoai({ title: "Nghị quyết HĐQT thông qua tài liệu họp ĐHĐCĐ" }, { trichYeu: y }).prio, "P1");
 });
+test("số liệu song ngữ: bản tiếng Anh khớp thì tin cậy cao, lệch thì không dùng; đính chính chỉ lấy câu đã sửa", () => {
+  let x = D.soLieu("Hạn mức bảo lãnh tối đa: 6 tỷ đồng/ 60 billion VND;", true)[0]; assert.equal(x.tinCay, "khong-dung"); assert.deepEqual(x.canhBao, ["lech-tieng-anh"]); assert.equal(x.tiengAnh, 60e9);
+  x = D.soLieu("Hạn mức vay vốn: 30 tỷ đồng/ 30 billion VND;", true)[0]; assert.deepEqual([x.v, x.tinCay, x.nhan], [30e9, "cao", "khop-tieng-anh"]);
+  const y = D.soLieu("- Nội dung trước đính chính: tổng số cổ phiếu đã phân phối là 150.846.890.000 cổ phiếu - Nội dung sau đính chính: tổng số cổ phiếu đã phân phối là 15.084.689 cổ phiếu", true).filter(z => z.k === "slPhatHanh"); assert.deepEqual(y.map(z => z.v), [15084689]);
+  assert.equal(D.soLieu("Giới hạn vay tín dụng tối đa: 4.263.000.000.000 VND (Bằng chữ: Bốn nghìn hai trăm sáu mươi ba tỷ đồng)", true)[0].tinCay, "cao");
+});
