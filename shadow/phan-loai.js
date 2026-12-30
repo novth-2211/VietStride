@@ -1,0 +1,143 @@
+/* VietStride – bộ phân loại sự kiện v2, CHẠY SONG SONG (shadow). Không tệp nào của trang hay của Worker gọi tới tệp này.
+   Khác bộ cũ (scheduler/events.js, một danh sách quy tắc theo thứ tự): v2 tách bốn câu hỏi rồi mới xếp mức.
+     1. Tài sản nào?   co-phieu | trai-phieu | chung-quyen | quy   (hủy niêm yết trái phiếu, chứng quyền không phải rủi ro của cổ phiếu)
+     2. Việc gì?       nhóm sự kiện (bảng NHOM)
+     3. Đến bước nào?  quyet-dinh | thu-tuc | ket-qua
+     4. Tiêu đề đủ nghĩa chưa? canDoc = phải đọc văn bản. Có chữ đọc từ PDF (body) thì phân loại lại theo trích yếu, Điều 1.
+   Thuần logic: không gọi mạng, không lưu trữ, không dùng AI. dir chỉ mô tả, không phải khuyến nghị. */
+"use strict";
+const VER = "2.0-shadow";
+const NHOM = {
+  "rui-ro": "Hủy niêm yết, kiểm soát, cảnh báo, đình chỉ, tố tụng nặng", "go-rui-ro": "Ra khỏi diện cảnh báo, kiểm soát", "khac-phuc": "Giải trình, lộ trình khắc phục cảnh báo",
+  "xu-phat": "Xử phạt, truy thu, nhắc nhở", bctc: "Công bố, đính chính báo cáo tài chính", "giai-trinh": "Giải trình kết quả kinh doanh", "giai-trinh-gia": "Giải trình giá cổ phiếu trần, sàn",
+  "ke-hoach": "Kế hoạch kinh doanh", "m-a": "Chào mua, sáp nhập, mua bán tài sản lớn", "dau-tu-von": "Góp vốn, lập công ty con, chuyển nhượng vốn, thoái vốn",
+  "phat-hanh-cp": "Chào bán thêm cổ phiếu, trái phiếu chuyển đổi", esop: "Cổ phiếu cho người lao động", "co-tuc": "Cổ tức, cổ phiếu thưởng", "noi-bo": "Giao dịch của người nội bộ và người liên quan",
+  "co-dong-lon": "Cổ đông lớn", "co-phieu-quy": "Cổ phiếu quỹ, mua lại cổ phiếu", "lanh-dao": "Chủ tịch HĐQT, Tổng giám đốc", "nhan-su": "Nhân sự khác", "hop-dong": "Hợp đồng, hợp tác kinh doanh",
+  "lien-quan": "Giao dịch với bên liên quan", "vay-von": "Vay vốn, hạn mức, bảo lãnh, thế chấp", "trai-phieu": "Trái phiếu thường", "chung-quyen": "Chứng quyền, quỹ", "room-ngoai": "Tỷ lệ sở hữu nước ngoài",
+  "chuyen-san": "Thủ tục chuyển sàn", "niem-yet": "Thay đổi đăng ký niêm yết, đăng ký doanh nghiệp, số cổ phiếu", "su-dung-von": "Sử dụng vốn từ đợt chào bán", "kiem-toan": "Chọn, ký hợp đồng kiểm toán",
+  "dai-hoi": "Đại hội, lấy ý kiến cổ đông, đề cử", "quan-tri": "Báo cáo quản trị, điều lệ, quy chế", "chi-nhanh": "Chi nhánh, phòng giao dịch, địa chỉ", "bao-cao-nam": "Báo cáo thường niên, bền vững", "nghi-quyet": "Nghị quyết, quyết định chỉ có số hiệu", khac: "Khác",
+};
+/* viết đầy đủ các chữ tắt hay gặp trong tiêu đề của ba sở */
+const ABBR = [[/\bphcp\b/g, "phát hành cổ phiếu"], [/\bcp\b/g, "cổ phiếu"], [/\bcq\b/g, "chứng quyền"], [/\blnst\b/g, "lợi nhuận sau thuế"], [/\bkqkd\b/g, "kết quả kinh doanh"], [/\bkqsxkd\b|\bkqsx\b|\bkết quả sxkd\b/g, "kết quả kinh doanh"], [/\bđtnn\b/g, "đầu tư nước ngoài"], [/\bnvcsh\b|\bvcsh\b|\bvốn csh\b/g, "vốn chủ sở hữu"],
+  [/\bbctc\b/g, "báo cáo tài chính"], [/\besop\b/g, "chương trình lựa chọn cho người lao động"], [/\bshnn\b/g, "sở hữu nước ngoài"], [/\bpgd\b|\bphòng gd\b/g, "phòng giao dịch"], [/\bcbtt\b/g, "công bố thông tin"], [/\bcbcnv\b/g, "người lao động"], [/\bvcp\b/g, "vốn cổ phần"]];
+/* chữ cái có dấu không nằm trong \b của JavaScript: dùng ranh giới riêng cho các chữ tắt có chữ Đ */
+const L0 = "(?<![\\p{L}\\p{N}])", L1 = "(?![\\p{L}\\p{N}])", w = (s, to) => [new RegExp(L0 + "(?:" + s + ")" + L1, "gu"), to];
+const ABBR2 = [w("đkcc|ngày chốt danh sách cổ đông", "ngày đăng ký cuối cùng"), w("đhđcđ ?bt", "đại hội đồng cổ đông bất thường"), w("đhđcđ ?tn", "đại hội đồng cổ đông thường niên"), w("đhđcđ|đhcđ", "đại hội đồng cổ đông"), w("nlđ", "người lao động"), w("vđl", "vốn điều lệ"), w("cđ", "cổ đông"), w("cđhh|cđ hiện hữu", "cổ đông hiện hữu"), w("cđ lớn|cđl", "cổ đông lớn"), w("ptgđ|phó tgđ|phó tổng gđ", "phó tổng giám đốc"),
+  w("tgđ|tổng gđ", "tổng giám đốc"), w("ct hđqt", "chủ tịch hđqt"), w("tv hđqt", "thành viên hđqt"), w("hội đồng quản trị", "hđqt"), w("đkdn", "đăng ký doanh nghiệp"), w("nđt", "nhà đầu tư"), w("tpdn", "trái phiếu doanh nghiệp")];
+/* bỏ phần dẫn "Thông báo nhận được…" không đổi nghĩa; giữ nguyên cơ quan ban hành vì dùng để biết bước thủ tục */
+function norm(s) {
+  let t = String(s || "").normalize("NFC").toLowerCase().replace(/[“”"]/g, " ").replace(/huỷ/g, "hủy").replace(/toà/g, "tòa").replace(/uỷ/g, "ủy").replace(/thoả/g, "thỏa").replace(/cổ phấn/g, "cổ phần").replace(/\s+/g, " ").trim();
+  for (const [a, b] of ABBR) t = t.replace(a, (m, i, all) => /[\p{L}\p{N}]/u.test(all[i - 1] || "") || /[\p{L}\p{N}]/u.test(all[i + m.length] || "") ? m : b);
+  for (const [a, b] of ABBR2) t = t.replace(a, b);
+  return t.replace(/\s+/g, " ").trim();
+}
+
+/* ---------- 1. tài sản ---------- */
+function taiSan(t) {
+  if (/chứng quyền/.test(t) && !/trái phiếu kèm chứng quyền/.test(t)) return "chung-quyen";
+  if (/chứng chỉ quỹ|quỹ etf|(giá trị tài sản ròng|nav).{0,20}quỹ/.test(t)) return "quy";
+  if (/trái phiếu|quyền (trả|thanh toán) (gốc|lãi)|trả lãi kỳ/.test(t) && !/trái phiếu chuyển đổi|chuyển đổi trái phiếu|trái phiếu kèm chứng quyền/.test(t) && !/cổ phiếu/.test(t)) return "trai-phieu";
+  return "co-phieu";
+}
+/* ---------- 3. bước ---------- */
+function buoc(t) {
+  if (/(tiến độ|tình hình|phương án|mục đích|thay đổi).{0,25}sử dụng (số tiền|vốn|tiền)|sử dụng (số tiền|vốn|tiền).{0,20}thu được/.test(t) && !/phương án phát hành|phương án chào bán|hồ sơ/.test(t)) return "su-dung-von";
+  if (/(báo cáo|thông qua|công bố|về|hiệu chỉnh|điều chỉnh)[^,;]{0,20} kết quả|kết quả (đợt |thực hiện )?(chào bán|phát hành|giao dịch|quyền mua|chào mua)|kết thúc đợt|hoàn tất/.test(t)) return "ket-qua";
+  if (/điều chỉnh (thời gian|ngày|lịch)|gia hạn/.test(t)) return "thu-tuc";
+  if (/(công văn|văn bản|thông báo).{0,40}(ubcknn|ủy ban chứng khoán|ssc)|(ubcknn|ủy ban chứng khoán).{0,30}(nhận được|có ý kiến|về)/.test(t)) return "thu-tuc";
+  return "quyet-dinh";
+}
+
+/* ---------- 2. nhóm sự kiện: [nhóm, điều kiện]. Dòng đầu tiên khớp được dùng; nhóm hẹp và chắc đứng trước ---------- */
+const CHAO_BAN = /(chào bán|phát hành)/, GIAM = /(diện |bị |tình trạng )(cảnh báo|kiểm soát|hạn chế giao dịch|đình chỉ)|kiểm soát đặc biệt/;
+const Q = [
+  ["khac-phuc", t => /(giải trình|báo cáo|biện pháp|lộ trình|phương án|tình hình).{0,80}khắc phục/.test(t)],
+  ["go-rui-ro", t => /(đưa .{0,30}ra khỏi|ra khỏi diện|dỡ bỏ|hủy bỏ|gỡ bỏ|thoát).{0,50}(cảnh báo|kiểm soát|hạn chế giao dịch|tạm ngừng|đình chỉ)|giao dịch trở lại/.test(t)],
+  ["go-rui-ro", t => /từ diện (kiểm soát|hạn chế giao dịch|kiểm soát đặc biệt) sang (diện )?(cảnh báo|kiểm soát)$/.test(t) && /sang (diện )?cảnh báo/.test(t)],
+  ["rui-ro", t => /hủy (bỏ )?(niêm yết|đăng ký giao dịch|tư cách)|đình chỉ giao dịch|tạm ngừng giao dịch|kiểm soát đặc biệt|khởi tố|bắt tạm giam|bị bắt|cưỡng chế|mở thủ tục phá sản|phá sản|mất khả năng thanh toán|chậm (thanh )?toán|không (có khả năng )?thanh toán|(ý kiến|kết luận) (kiểm toán |soát xét )?(ngoại trừ|trái ngược)|từ chối (đưa ra )?(ý kiến|kết luận)|không đưa ra (ý kiến|kết luận)|nghi ngờ.{0,30}hoạt động liên tục/.test(t) || GIAM.test(t) || /giải thể (công ty|doanh nghiệp)( \(.*\))?$/.test(t)],
+  ["xu-phat", t => /xử phạt|vi phạm hành chính|truy thu|nộp bổ sung.{0,20}thuế|xử lý (vi phạm )?(về )?thuế|vi phạm.{0,40}(công bố thông tin|thuế|chứng khoán)|nhắc nhở|khiển trách|bản án|tòa án|khởi kiện|kê biên|thanh tra|kiểm tra (việc chấp hành |chấp hành )?(pháp luật )?(về )?thuế|quyết định.{0,30}(cục|chi cục|cơ quan)? ?thuế/.test(t)],
+  ["giai-trinh-gia", t => /giá (cổ phiếu|chứng khoán|cp).{0,25}(tăng|giảm|trần|sàn|biến động)|(tăng trần|giảm sàn|kịch trần).{0,20}phiên/.test(t)],
+  ["quan-tri", t => /báo cáo.{0,12} ?(tình hình )?quản trị|quy chế|^điều lệ|điều lệ (công ty|đã sửa|sửa đổi|tổ chức)|thông báo điều lệ|ban hành điều lệ|sửa đổi.{0,20}điều lệ(?!.*vốn)/.test(t) && !/tăng vốn/.test(t)],
+  ["bao-cao-nam", t => /báo cáo (thường niên|phát triển bền vững|bền vững|esg)/.test(t)],
+  ["quan-tri", t => /(thay đổi|danh sách|cập nhật).{0,20}người (nội bộ|có liên quan)/.test(t) || /(mô hình (hoạt động )?công ty|mô hình).{0,30}loại (báo cáo tài chính|bc)|loại báo cáo tài chính/.test(t)],
+  ["kiem-toan", t => /(ký|lựa chọn|chọn|chấp thuận|thay đổi).{0,60}(đơn vị |công ty |dịch vụ )?(kiểm toán|soát xét)|hợp đồng.{0,40}(kiểm toán|soát xét)/.test(t) && !/giải trình|trưởng ban|ủy ban kiểm toán/.test(t)],
+  ["ke-hoach", t => /(điều chỉnh|thay đổi|sửa đổi|thông qua|phê duyệt|giao|chỉ tiêu).{0,30}kế hoạch (sản xuất |sx)?(kinh doanh|sxkd|lợi nhuận|doanh thu|kd|hoạt động)|kế hoạch (sản xuất kinh doanh|sxkd|kinh doanh|lợi nhuận|doanh thu)|chỉ tiêu (kế hoạch|lợi nhuận|doanh thu)|kế hoạch quý/.test(t)],
+  ["giai-trinh", t => /giải trình/.test(t) && /(lợi nhuận|kết quả (hoạt động )?(sản xuất )?kinh doanh|kqhđkd|báo cáo tài chính|doanh thu|chênh lệch|biến động|\blãi\b|\blỗ\b|lnst)/.test(t) && !/(công bố|link|đường dẫn).{0,20}báo cáo tài chính|về việc đính chính|đính chính.{0,20}(một số|chỉ tiêu)/.test(t)],
+  ["bctc", t => /báo cáo tài chính|kết quả (hoạt động )?(sản xuất )?kinh doanh.{0,25}(quý|năm|tháng|bán niên)/.test(t) && !/sử dụng|nhà cung cấp/.test(t) && !/tài sản|giao dịch (cổ phiếu|quyền)/.test(t)],
+  /* giao dịch nội bộ, cổ đông lớn đứng trước phát hành: "giao dịch quyền mua cổ phiếu của người nội bộ" không phải đợt phát hành */
+  ["co-dong-lon", t => /cổ đông lớn/.test(t)],
+  ["noi-bo", t => /(giao dịch|quyền mua|mua|bán|chuyển nhượng|tặng|thừa kế|đăng ký).{0,90}(người nội bộ|người có liên quan|tổ chức có liên quan|người (có )?liên quan|cổ đông nội bộ)/.test(t) && /cổ phiếu|quyền mua|chứng khoán|trái phiếu chuyển đổi/.test(t) && !/hợp đồng|nghị quyết hđqt|người lao động là|danh sách người|thẻ tín dụng/.test(t)],
+  ["m-a", t => /chào mua công khai|sáp nhập|thâu tóm|(phương án|hợp đồng|chủ trương|giao dịch|việc) hợp nhất(?! quý)|hoán đổi cổ phiếu|(mua|bán|nhận chuyển nhượng).{0,20}tài sản.{0,40}(1[05]|[2-9]\d) ?%/.test(t)],
+  ["co-phieu-quy", t => /cổ phiếu quỹ|mua lại (cổ phiếu|cổ phần) (của chính|đã phát hành|quỹ)|(giao dịch|phương án|việc|triển khai) mua lại cổ phiếu/.test(t)],
+  ["su-dung-von", (t, b) => b === "su-dung-von"],
+  ["esop", t => /người lao động/.test(t) && /(phát hành|chào bán|lựa chọn|thưởng|cổ phiếu)/.test(t) && !/thỏa ước|nội quy/.test(t)],
+  ["chuyen-san", (t, b, o) => !!o.chuyenSan],
+  /* chào bán thu tiền (pha loãng) xét trước cổ tức khi cả hai cùng có, vì ảnh hưởng lớn hơn */
+  ["phat-hanh-cp", t => /(chào bán|phát hành).{0,70}(riêng lẻ|ra công chúng|cổ đông hiện hữu|cổ đông chiến lược|nhà đầu tư chiến lược|chuyên nghiệp)|(quyền mua|mua) cổ phiếu (chào bán|phát hành thêm|của cổ đông hiện hữu)|quyền mua cổ phiếu|chào bán (thêm )?cổ phiếu|phát hành thêm|trái phiếu chuyển đổi|chuyển đổi trái phiếu|gia hạn.{0,30}phân phối cổ phiếu|phân phối cổ phiếu/.test(t)],
+  ["co-tuc", t => /cổ tức|cổ phiếu thưởng|chia thưởng|phân phối lợi nhuận|(phát hành|tăng vốn).{0,60}(từ )?(nguồn )?vốn chủ sở hữu|phát hành cổ phiếu để tăng vốn/.test(t)],
+  ["room-ngoai", t => /(tỷ lệ )?sở hữu nước ngoài|room ngoại/.test(t)],
+  ["phat-hanh-cp", t => /(phương án|thông qua|kế hoạch|chủ trương|triển khai|việc|đăng ký)[^,;]{0,25}tăng vốn( điều lệ| cổ phần)?(?! (cho|tại|của|vào|công ty))/.test(t) && !/góp|hoàn tất|công ty (con|tnhh)/.test(t)],
+  ["dai-hoi", t => /(đại hội đồng cổ đông|lấy ý kiến cổ đông|ý kiến cổ đông|kiểm phiếu|đề cử|ứng cử|danh sách cổ đông)/.test(t)],
+  ["chi-nhanh", t => /chi nhánh|phòng giao dịch|văn phòng đại diện|địa điểm kinh doanh|(trụ sở|địa chỉ)|địa điểm hoạt động/.test(t) && !/ngân hàng.{0,40}chi nhánh|(tín dụng|vay|cấp tín dụng|bảo lãnh|bảo đảm).{0,120}chi nhánh|bổ nhiệm|miễn nhiệm|nhân sự|giữ chức|công văn của nhnn.{0,20}chi nhánh(?!.*(địa điểm|phòng giao dịch))/.test(t)],
+  /* cấp phó, chủ tịch của ủy ban hay công ty con không phải lãnh đạo chủ chốt */
+  ["lanh-dao", t => { const u = t.replace(/phó (tổng giám đốc|chủ tịch)( thường trực)?( hđqt)?|chủ tịch (ủy ban|công đoàn|hội đồng thành viên|công ty con|hđtv)|(giám đốc|chủ tịch).{0,12}(chi nhánh|công ty (con|tnhh|thành viên))|ban tổng giám đốc/g, " ");
+    return /(bổ nhiệm|miễn nhiệm|bãi nhiệm|từ nhiệm|từ chức|thôi giữ|bầu|thay đổi|nhân sự|kiêm nhiệm|điều hành).{0,70}(chủ tịch|tổng giám đốc)|(chủ tịch|tổng giám đốc).{0,50}(từ nhiệm|miễn nhiệm|từ chức|bổ nhiệm|nhiệm kỳ)/.test(u) && !/người đại diện.*công ty con/.test(u); }],
+  ["nhan-su", t => /bổ nhiệm|miễn nhiệm|bãi nhiệm|từ nhiệm|từ chức|nhân sự|bầu (bổ sung )?(thành viên|chủ tịch|phó)|kế toán trưởng|người phụ trách quản trị|người (được ủy quyền|đại diện)|giữ chức|thư ký|giấy ủy quyền.{0,20}công bố/.test(t)],
+  ["lien-quan", t => /(giao dịch|hợp đồng|ký kết).{0,90}(người|bên|công ty|tổ chức|đơn vị|cá nhân) (có |có mối )?liên quan|giao dịch (với|giữa).{0,50}(công ty con|công ty mẹ|liên quan)|hợp đồng, giao dịch|người có liên quan|(chấp thuận|phê duyệt|thông qua|về việc|về) giao dịch (với|giữa)/.test(t)],
+  ["vay-von", t => /vay vốn|khoản vay|\bvay\b|hạn mức|cấp tín dụng|tín dụng|bảo lãnh|thế chấp|tài sản (đảm|bảo) (bảo|đảm)|cầm cố/.test(t)],
+  ["dau-tu-von", t => /(góp|thoái|chuyển nhượng|nhận chuyển nhượng|tăng|giảm|đầu tư|mua|bán).{0,30}(vốn góp|vốn|cổ phần|phần vốn|dự án|cổ phiếu tại)|thành lập.{0,30}công ty|công ty con|giải thể.{0,30}công ty|công ty liên kết|chuyển nhượng.{0,40}(dự án|cổ phần)|đầu tư dự án|chủ trương đầu tư|tái cấu trúc|tỷ lệ sở hữu tại|khoản đầu tư/.test(t) && !/đăng ký doanh nghiệp|đăng ký niêm yết/.test(t.replace(/thành lập.*$/, ""))],
+  ["hop-dong", t => /trúng thầu|(ký|kết|gia hạn|thực hiện|thông qua).{0,40}(hợp đồng|thỏa thuận)|thỏa thuận hợp tác|hợp tác (liên doanh|chiến lược|đầu tư)|biên bản ghi nhớ|hợp đồng (thi công|xây lắp|mua bán|cung cấp|tổng thầu|epc|kinh tế)/.test(t)],
+  ["niem-yet", t => /đăng ký niêm yết|niêm yết (bổ sung|và (ngày )?giao dịch|cổ phiếu|lần đầu)|chấp thuận niêm yết|bản cáo bạch|đăng ký doanh nghiệp|số lượng (cổ phiếu|cổ phần).{0,20}biểu quyết|số lượng (chứng khoán|ck) đăng ký|đăng ký dn|chủ sở hữu hưởng lợi|đăng ký chứng khoán|đăng ký đầu tư|ngành nghề|giấy phép (thành lập|hoạt động)|vốn điều lệ|đăng ký thuế|đăng ký giao dịch|giao dịch chứng khoán thay đổi|ngày giao dịch đầu tiên/.test(t)],
+];
+/* tiêu đề chỉ có loại văn bản và số hiệu: "Nghị quyết HĐQT số 13 ngày 24/08/2026 (kèm …)" */
+const TRONG = /^(đính chính |bổ sung |trích lục |trích yếu |công bố thông tin (về )?|thông báo (và |về )?|biên bản (họp )?(và )?)*(các )?(nghị quyết|quyết định|thông báo|tờ trình|công văn)( (của )?(hđqt|công ty|tổng giám đốc|đại hội đồng cổ đông))?( (định kỳ|phiên họp|họp))?( (quý|tháng) [\divx\/.]+)?[\s,]*((số|ngày|về việc họp( hđqt)? định kỳ|tại phiên họp|phiên họp)[\s\S]{0,160})?$/u;
+const chungChung = t => { const u = t.replace(/\((kèm|v\/v kèm)[^)]*\)/g, "").replace(/như sau:?$/, "").trim(); return TRONG.test(u) && !/về (việc )?(?!họp định kỳ)\p{L}{3}/u.test(u.replace(/^.*?(số|ngày)/, "")); };
+const NHAN_SU_CHUNG = /^(thông báo |công bố thông tin |cbtt )*(về )?(việc )?thay đổi nhân sự( \(.*\))?( nội bộ)?$/;
+
+/* ---------- mức và chiều ---------- */
+const MUC = { "rui-ro": "P1", bctc: "P1", "ke-hoach": "P1", "m-a": "P1", "phat-hanh-cp": "P1", "lanh-dao": "P1", "go-rui-ro": "P2", "khac-phuc": "P2", "xu-phat": "P2", "giai-trinh": "P2", "dau-tu-von": "P2", esop: "P2", "co-tuc": "P2", "noi-bo": "P2", "co-dong-lon": "P2",
+  "co-phieu-quy": "P2", "nhan-su": "P2", "hop-dong": "P2", "room-ngoai": "P2" };
+function xep(nhom, t, b, ts) {
+  if (ts !== "co-phieu") return "P3";
+  let p = MUC[nhom] || "P3";
+  if (nhom === "phat-hanh-cp") p = b === "ket-qua" ? "P3" : b === "thu-tuc" ? "P2" : "P1";
+  if ((nhom === "esop" || nhom === "co-tuc") && b !== "quyet-dinh") p = "P3";
+  if (nhom === "noi-bo" && /quyền mua|người lao động|trái phiếu chuyển đổi/.test(t)) p = "P3";                                     // thực hiện quyền, nhận ESOP: đi theo đợt phát hành, ít tin mới
+  if (nhom === "nhan-su" && /chi nhánh|kiểm toán nội bộ|ủy quyền|công bố thông tin$|thư ký|phụ trách quản trị/.test(t)) p = "P3";
+  if (nhom === "lanh-dao" && /tái bổ nhiệm|bổ nhiệm lại|tiếp tục/.test(t)) p = "P2";
+  if (nhom === "ke-hoach" && /kế hoạch (kinh doanh |sản xuất kinh doanh )?(quý|tháng)/.test(t)) p = "P2";                // kế hoạch từng quý: thông lệ, ít đổi kỳ vọng năm
+  if (nhom === "xu-phat" && /nhắc nhở/.test(t)) p = "P3";
+  return p;
+}
+function chieu(nhom, t, b) {
+  if (nhom === "rui-ro" || nhom === "xu-phat") return "tieu-cuc";
+  if (nhom === "go-rui-ro") return "tich-cuc";
+  if (nhom === "phat-hanh-cp") return b === "ket-qua" ? "trung-tinh" : "tieu-cuc";
+  if (nhom === "noi-bo" || nhom === "co-dong-lon") return /đăng ký bán|đã bán|(kết quả|giao dịch) bán|không còn là cổ đông lớn/.test(t) ? "tieu-cuc" : /đăng ký mua|đã mua|(kết quả|giao dịch) mua (?!lại)|trở thành cổ đông lớn/.test(t) ? "tich-cuc" : "chua-ro";
+  if (["niem-yet", "dai-hoi", "quan-tri", "chi-nhanh", "bao-cao-nam", "kiem-toan", "chuyen-san", "trai-phieu", "chung-quyen"].includes(nhom)) return "trung-tinh";
+  return "chua-ro";
+}
+function mot(title, o) {
+  const t = norm(title), ts = taiSan(t), b = buoc(t);
+  let nhom = null;
+  if (ts === "chung-quyen" || ts === "quy") nhom = "chung-quyen";
+  else if (ts === "trai-phieu" && !/giao dịch.{0,60}người nội bộ|cổ tức/.test(t)) nhom = /chậm (thanh )?toán|không thanh toán|mất khả năng/.test(t) ? "rui-ro" : "trai-phieu";
+  else if (chungChung(t)) nhom = "nghi-quyet";
+  else { const r = Q.find(([, f]) => f(t, b, o)); nhom = r ? r[0] : "khac"; }
+  const tsx = nhom === "rui-ro" ? "co-phieu" : ts;                                                                 // chậm trả trái phiếu là rủi ro của doanh nghiệp, giữ P1
+  return { nhom, buoc: b, taiSan: ts, prio: xep(nhom, t, b, tsx), dir: chieu(nhom, t, b), t };
+}
+/* item: {code, title, pub}; o: {chuyenSan: true nếu exchange.js nhận ra thủ tục chuyển sàn, trichYeu: [dòng] đọc từ PDF (doc-pdf.js)} */
+function phanLoai(item, o = {}) {
+  const k = mot(item.title, o);
+  /* tiêu đề không đủ nghĩa, hoặc biết việc nhưng thiếu chi tiết quyết định mức (ai, bao nhiêu) */
+  const ly = k.nhom === "nghi-quyet" ? "tieu-de-trong" : NHAN_SU_CHUNG.test(k.t) ? "thieu-chuc-vu" : k.nhom === "khac" ? "khong-khop" : /đại hội đồng cổ đông/.test(k.t) && /nghị quyết|biên bản/.test(k.t) ? "nhieu-noi-dung" : null;
+  const r = { v: VER, nhom: k.nhom, buoc: k.buoc, taiSan: k.taiSan, prio: k.prio, dir: k.dir, canDoc: !!ly, lyDo: ly, tu: "tieu-de" };
+  if (ly && o.trichYeu && o.trichYeu.length) {
+    /* đọc từng dòng trích yếu, lấy việc có mức cao nhất; không hạ mức đã có từ tiêu đề */
+    const rank = { P1: 0, P2: 1, P3: 2 }, C = o.trichYeu.map(s => ({ s, ...mot(s, {}) })).filter(x => !["nghi-quyet", "khac"].includes(x.nhom)).sort((a, b) => rank[a.prio] - rank[b.prio]);
+    if (C.length && rank[C[0].prio] <= rank[r.prio]) Object.assign(r, { nhom: C[0].nhom, buoc: C[0].buoc, taiSan: C[0].taiSan, prio: C[0].prio, dir: C[0].dir, canDoc: false, tu: "van-ban", bangChung: C[0].s.slice(0, 200), nhomKhac: [...new Set(C.slice(1).map(x => x.nhom))].filter(x => x !== C[0].nhom) });
+  }
+  return r;
+}
+module.exports = { VER, NHOM, norm, phanLoai, taiSan, buoc, chungChung };
