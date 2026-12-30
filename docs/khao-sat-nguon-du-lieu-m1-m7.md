@@ -1,12 +1,10 @@
 # Khảo sát nguồn dữ liệu cho M1 và M7
 
-Ngày lập: 29/12/2026, 14:45. **Kết quả tạm thời.**
+Ngày lập: 29/12/2026, cập nhật 10:15 ngày 30/12/2026. **Kết quả tạm thời.**
 
-**Cập nhật 30/12/2026: đủ 1/5 phiên thường.** Phiên 29/12 có 285 lần đọc, 0 lỗi; trễ P50 / P95 / P99 là 75 / 386 / 3.536 giây; nến khớp khối lượng ngày 48/48 mã (run tổng hợp `52663883015`). Còn thiếu 30, 31/12/2026, 04 và 05/01/2027. P95 vẫn trên mức yêu cầu 120 giây.
+**M1A, M1B, M3, M7: PENDING** (bạn quyết định ngày 30/12/2026). Đủ 1/5 phiên thường. Còn 30, 31/12/2026, 04 và 05/01/2027.
 
-**Kết luận ngày 29/12: PENDING.** Có 0/5 phiên thường đo đủ. Phiên thường đầu tiên là hôm nay; số trong báo cáo gồm buổi sáng 29/12 và phiên 28/12 (phiên đặc biệt, để riêng). Còn thiếu 29, 30, 31/12/2026, 04 và 05/01/2027.
-
-**Đã thấy rõ dù chưa đủ phiên:** bảng giá VNDirect dùng một mình không đạt mức trễ 120 giây đã đặt ra cho M1.
+**Phiên 29/12 không đạt mức P95 120 giây.** Số gốc là P50 75, P95 386, P99 3.536 giây. Nguyên nhân chính là VNDirect, không phải cách đo. Nếu luôn giữ bản mới nhất, P95 vẫn là 252 giây. Chi tiết ở mục 7.1b.
 
 Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Giả định]** chưa có bằng chứng.
 
@@ -47,7 +45,7 @@ Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Gi�
 - **Đối chiếu:** 48 mã, khoảng 5 phút một lần, so với bảng giá VPS.
 - **Nến:** 6 mã, khoảng 5 phút một lần. Sau phiên so tổng khối lượng nến với khối lượng ngày của 48 mã.
 - **Sau phiên:** đọc 15 phút một lần từ 14:50 đến 18:30, thêm lúc 21:00 và 08:30 sáng sau.
-- Chỉ tính khớp lệnh liên tục; bỏ 5 phút đầu buổi chiều vì giờ khớp mới nhất còn là buổi sáng.
+- Bảng 7.1 chỉ tính khớp lệnh liên tục và bỏ 5 phút đầu buổi chiều. Số gốc theo ngày (75 / 386 / 3.536) tính cả ATC và không bỏ lần nào; mục 7.1b dùng cách này.
 
 ## 7. Kết quả và số liệu thực tế
 
@@ -79,6 +77,36 @@ Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Gi�
 | Xử lý nội bộ | Chưa đo. Module chưa có |
 
 Gần như toàn bộ độ trễ nằm ở nhà cung cấp. Tăng tốc phía ta không giúp được.
+
+### 7.1b Điều tra độ trễ phiên 29/12 [Đo]
+
+240 lần đọc trong giờ khớp lệnh (khớp liên tục và ATC). Có **85 lần trễ trên 120 giây**. Danh sách đầy đủ kèm số gốc: [do-tre-bat-thuong-phien-29122026.csv](do-tre-bat-thuong-phien-29122026.csv).
+
+| Nguyên nhân | Số lần | Trễ lớn nhất | Giải thích |
+|---|---|---|---|
+| Nguồn trả bản cũ sau khi đã trả bản mới | 57 | 628 giây (không kể một lần 5.576 giây lúc 13:03) | Khối lượng lũy kế tụt lại, ví dụ TNG từ 45.500 về 42.100 lúc 09:25 |
+| Nguồn chưa cập nhật | 26 | 374 giây | Không có bản nào mới hơn để dùng |
+| Nghỉ trưa bị tính vào độ trễ | 2 | 5.456 giây | 13:00 và 13:01, giờ khớp cuối vẫn là 11:30 |
+
+| Cách tính, đủ 240 lần đọc | P50 | P95 | P99 | Lâu nhất | Số lần trên 120 giây |
+|---|---|---|---|---|---|
+| **Số gốc, dùng để nghiệm thu** | 75 | **386** | 3.536 | 5.576 | 85 |
+| Tính lại từ 13:00 cho các lần dính nghỉ trưa | 75 | 374 | 495 | 628 | 83 |
+| Luôn giữ bản mới nhất | 74 | 252 | 268 | 374 | 58 |
+
+Trả lời từng điểm bạn yêu cầu kiểm tra:
+
+| Điểm kiểm tra | Kết quả |
+|---|---|
+| Nghỉ trưa | Đẩy P99 lên 3.536 giây (3 lần đọc 13:00–13:03). Gần như không đổi P95 |
+| Khác biệt giữa sáng và chiều | Không đáng kể: P50 74 và 86 giây (khớp liên tục); cả hai buổi đều vượt 120 giây ở P95 |
+| Thời điểm khớp cuối | Nguồn ghi giờ khớp theo từng đợt, bước cập nhật P50 120 giây, dài nhất 420 giây |
+| Bản cũ xen bản mới | Nguyên nhân lớn nhất: 57/85 lần |
+| Mã ít thanh khoản | Không ảnh hưởng: phép đo lấy giờ khớp mới nhất của cả thị trường. Riêng nến của mã ít giao dịch thì có |
+| Độ trễ thật của nguồn | Có. Khi trễ trên 120 giây, khối lượng VNDirect chỉ bằng 96,5% của VPS; khi dưới 120 giây là 99,6% |
+| Múi giờ, cách đo | Không lệch múi giờ (trễ nhỏ nhất 12 giây). Cách đo có một điểm chưa tốt: tính cả nghỉ trưa |
+
+Không loại lần đọc nào. Công cụ đo giữ nguyên để năm phiên so được với nhau.
 
 ### 7.2 Độ chính xác so với nguồn khác [Đo]
 
@@ -158,7 +186,7 @@ Giới hạn số lần gọi của VNDirect không được công bố. Khảo 
 
 ## 8. Bằng chứng có thể kiểm tra lại
 
-- Khảo sát: run `52200804503`, `52233963028`, `52310218859` (28/12), `52423525968` (sáng 29/12). Ca chiều 29/12 là run `52458824759`, đang chạy đến 18:30.
+- Khảo sát: run `52200804503`, `52233963028`, `52310218859` (28/12), `52423525968` (sáng 29/12). Ca chiều 29/12 là run `52458824759`. Tổng hợp là run `52663883015`.
 - Mọi lần đọc được lưu trong artifact 90 ngày, tức đến cuối tháng 3/2027.
 
 ## 9. Hạn chế còn tồn tại
@@ -182,3 +210,11 @@ Giới hạn số lần gọi của VNDirect không được công bố. Khảo 
 2. **Bạn hỏi SSI và DNSE** về phí, giới hạn số lần gọi và quyền hiển thị lại trên trang công khai. Tôi không đăng ký thay. Đây là việc quyết định M1 có làm được hay không.
 3. **Kiến trúc nếu sau này được duyệt:** Cloudflare gọi đúng giờ → một job dài mỗi buổi đọc mỗi phút, luôn giữ bản mới nhất → lưu phần thay đổi → sau phiên thay bằng nến chính thức. Trang chỉ hiển thị số tổng hợp kèm giờ dữ liệu.
 4. Nếu lịch sử nến trượt thật, cân nhắc lưu nến của riêng những ngày có tin quan trọng. Việc này thuộc M1A nên cần bạn duyệt và cần rõ quyền khai thác trước.
+
+## Lịch sử thay đổi
+
+| Lúc | Thay đổi |
+|---|---|
+| 29/12, 14:45 | Bản đầu, 0/5 phiên thường, chỉ có số buổi sáng |
+| 30/12, 09:40 | Đủ 1/5 phiên, thêm số trọn phiên 29/12; nến khớp khối lượng ngày 48/48 mã |
+| 30/12, 10:15 | Ghi quyết định PENDING. Điều tra 85 lần đọc trễ, thêm mục 7.1b và tệp CSV |

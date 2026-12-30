@@ -2,9 +2,9 @@
 
 Ngày lập: 29/12/2026, 14:45. Số liệu giá đến hết phiên 28/12/2026.
 
-**Cập nhật 30/12/2026: điều kiện còn lại đã đạt, đề xuất nâng lên PASS, chờ nghiệm thu.** Lượt đối chiếu tối 29/12 (run `52507669692`): 13 đạt, 1 lưu ý, 0 sai lệch. Xem mục 7.3b.
+**Kết luận: PASS** cho chuyển sàn, danh mục và lịch sử giá 299 mã (bạn nghiệm thu ngày 30/12/2026).
 
-**Kết luận ngày 29/12: CONDITIONAL PASS.** 299/299 mã đã chuyển đúng, không mất dữ liệu, không sai sàn, lịch sử HNX còn nguyên. Điều kiện còn lại: lần đối chiếu tự động của phiên 29/12 (khoảng 18:00–18:15) phải đạt, vì đây là phiên đầu tiên có thỏa thuận và lô lẻ.
+Theo dõi riêng, không ảnh hưởng PASS: giao dịch lô lẻ (công cụ chưa đo), 8 mã lệch vốn hóa, và kiểm tra lại sau 20 phiên trên HOSE.
 
 Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Giả định]** chưa có bằng chứng.
 
@@ -181,3 +181,11 @@ Ngày 28/12 trang HOSE đăng 85 tin nhưng chỉ 13 tin của mã đã chuyển
 1. Đọc kết quả đối chiếu tối 29/12. Nếu đạt, chuyển mục này sang PASS.
 2. Giữ nguồn HNX tối thiểu 3 tháng, đo lại tỷ lệ tin đến qua từng nguồn rồi mới quyết định.
 3. Chạy lại công cụ kiểm toàn kho sau 20 phiên.
+
+## Lịch sử thay đổi
+
+| Lúc | Thay đổi |
+|---|---|
+| 29/12, 14:45 | CONDITIONAL PASS, chờ đối chiếu phiên 29/12 |
+| 30/12, 09:40 | Đối chiếu tối 29/12 (run `52507669692`): 13 đạt, 1 lưu ý, 0 sai lệch. Đề xuất PASS |
+| 30/12, 10:15 | Ghi quyết định PASS |

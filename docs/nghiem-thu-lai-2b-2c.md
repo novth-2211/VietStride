@@ -2,7 +2,7 @@
 
 Ngày lập: 29/12/2026, 14:45.
 
-**Kết luận: CONDITIONAL PASS cho cả hai.**
+**Kết luận: CONDITIONAL PASS cho cả hai** (bạn giữ nguyên quyết định này ngày 30/12/2026). Việc sửa tên hai tín hiệu ở mục 2.7 và 2.8: **PASS**. Số mới nhất của 2C nằm ở [giam-sat-2c-5-ngay.md](giam-sat-2c-5-ngay.md).
 
 | Phần | Trạng thái | Lý do chính |
 |---|---|---|

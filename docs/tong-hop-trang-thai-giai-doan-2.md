@@ -1,24 +1,38 @@
 # Tổng hợp trạng thái Giai đoạn 2
 
-Ngày lập: 29/12/2026, 14:50. Bốn báo cáo chi tiết: [chuyển sàn](nghiem-thu-chuyen-san-hnx-hose.md), [M9-2](nghiem-thu-m9-2.md), [nguồn M1, M7](khao-sat-nguon-du-lieu-m1-m7.md), [2B và 2C](nghiem-thu-lai-2b-2c.md).
+Ngày lập: 29/12/2026, cập nhật 10:15 ngày 30/12/2026. Báo cáo chi tiết: [giám sát 2C](giam-sat-2c-5-ngay.md), [chuyển sàn](nghiem-thu-chuyen-san-hnx-hose.md), [M9-2](nghiem-thu-m9-2.md), [nguồn M1, M7](khao-sat-nguon-du-lieu-m1-m7.md), [2B và 2C](nghiem-thu-lai-2b-2c.md).
 
 ## Kết luận nhanh
 
 | Hạng mục | Trạng thái | Còn thiếu |
 |---|---|---|
-| Dữ liệu sau chuyển sàn | CONDITIONAL PASS | Đối chiếu phiên 29/12, tối nay |
+| Chuyển sàn, danh mục, lịch sử giá 299 mã | **PASS** | Theo dõi riêng lô lẻ, vốn hóa, kiểm sau 20 phiên |
+| Tên tín hiệu lợi nhuận 4 quý và Cung cầu ngành | **PASS** | – |
 | M9-2, cửa sổ 1, 5, 20 phiên | CONDITIONAL PASS | Kiểm ngoài mẫu; làm sạch nhãn |
 | M9-2, cửa sổ 60 phiên | FAIL | Không dùng |
 | 2B, vĩ mô | CONDITIONAL PASS | Độ trễ NSO; lãi suất NHNN |
-| 2C, sự kiện | CONDITIONAL PASS | Nhãn P1; đọc file đính kèm |
-| M1A, M1B, M7 | PENDING | 5 phiên thường; quyền khai thác |
+| 2C, sự kiện | CONDITIONAL PASS | Tỷ lệ bỏ sót và dòng đọc trọn ngày; nhãn P1; đọc file đính kèm |
+| M1A, M1B, M7 | PENDING | Còn 4/5 phiên thường; P95 386 giây so với mức 120; quyền khai thác |
 | M3 | PENDING | Chưa bắt đầu, ngoài phạm vi lần này |
+
+Các quyết định trên là của bạn, ngày 30/12/2026.
+
+### Trạng thái công việc của phần 2C, M1 và M7
+
+| Trạng thái | Việc |
+|---|---|
+| Đã thực hiện | Bản sửa đối chiếu tin; tách bốn nhóm email; điều tra độ trễ phiên 29/12 |
+| Đã kiểm thử | 210/210 kiểm thử đạt, gồm 9 cỡ danh sách từ 0 đến 500 tin |
+| Đã triển khai | `7d5021b`, 09:38 ngày 30/12. Khôi phục về `1f7b2f6` khi cần |
+| Đã kiểm chứng trên dữ liệu thật | 29/12 khớp từng mã tin: HOSE 101/101, UPCoM 60/60 |
+| Đang chờ dữ liệu | Bỏ sót trọn ngày và dòng đọc trọn chu kỳ (31/12); 4 phiên khảo sát (đến 05/01/2027) |
+| Chưa thực hiện | Đổi chính sách gửi P1 mã nhỏ; đo giờ thư vào hộp thư; 4 lỗi nhỏ của 2C |
 
 ## Trả lời 8 câu hỏi
 
 ### 1. Dữ liệu sau chuyển sàn đã ổn định chưa?
 
-**Gần như ổn định.** 299/299 mã đúng sàn, 0 mã trùng, 0 mã thiếu dữ liệu, lịch sử HNX còn đủ. M2, M4, M5, M6 của 60 phiên trước không đổi. Mới có một phiên trên HOSE nên chưa ghi PASS; đối chiếu phiên 29/12 có kết quả khoảng 18:15 tối nay.
+**Đã ổn định.** 299/299 mã đúng sàn, 0 mã trùng, 0 mã thiếu dữ liệu, lịch sử HNX còn đủ. M2, M4, M5, M6 của 60 phiên trước không đổi. Đối chiếu phiên 29/12: 13 đạt, 1 lưu ý, 0 sai.
 
 ### 2. M9-2 đã đủ độ tin cậy để dùng vào nghiên cứu chưa?
 
@@ -33,11 +47,11 @@ Ngày lập: 29/12/2026, 14:50. Bốn báo cáo chi tiết: [chuyển sàn](nghi
 
 | Nguồn | Đề xuất | Lý do |
 |---|---|---|
-| HOSE | Giữ, nguồn chính | Trễ 21 giây, phủ 354/354 |
-| HNX | Giữ | UPCoM; và phần lớn tin của mã đã chuyển chưa có ở trang HOSE |
+| HOSE | Giữ, nguồn chính | Trễ khoảng 30 giây; 28–29/12 khớp 186/186 mã tin |
+| HNX | Giữ | Nguồn gốc của UPCoM; 28–29/12 khớp 178/178 mã tin |
 | VNDirect, tin | Giữ làm dự phòng | Trễ 30 phút |
 | VNDirect, cuối ngày | Giữ | Đủ mã, khớp nến |
-| VNDirect, trong phiên | Chưa dùng | P95 của độ trễ 373 giây, trả bản cũ xen bản mới |
+| VNDirect, trong phiên | Chưa dùng | Phiên 29/12: P95 386 giây; 57/85 lần trễ là do trả bản cũ |
 | VPS | Không dùng | Cần văn bản đồng ý |
 | FRED, `www.imf.org` | Bỏ đường gọi trực tiếp | 0/30; đã có nguồn thay |
 | Cổng dữ liệu NHNN | Tìm nguồn thay | 0/30; 5 chuỗi đang trống |
@@ -50,7 +64,7 @@ Ngày lập: 29/12/2026, 14:50. Bốn báo cáo chi tiết: [chuyển sàn](nghi
 - Một job dài do Cloudflare gọi đọc đều 60 giây một lần. Dung lượng nén khoảng 42 MB một năm **[Ước tính]**.
 - Lịch chạy của GitHub không dùng được: mốc 15:30 trễ 38–59 phút.
 - Độ trễ nằm ở nguồn (khoảng 70 giây ở trung vị, 190–310 giây ở P95). Thuê máy chủ không sửa được.
-- Hạn mức miễn phí có thể bị vượt: ngày 28/12 đã vượt và làm 2C ngừng gần 3 giờ. Sau khi sửa, mức dùng ước tính tối đa 62%.
+- Hạn mức miễn phí có thể bị vượt: ngày 28/12 đã vượt và làm 2C ngừng gần 3 giờ. Sau khi sửa, mức dùng ước tính khoảng 67%, xác nhận sau 07:00 ngày 31/12.
 
 ### 5. VietStride nhận thông tin chậm bao lâu so với nguồn gốc?
 
@@ -58,6 +72,7 @@ Ngày lập: 29/12/2026, 14:50. Bốn báo cáo chi tiết: [chuyển sàn](nghi
 |---|---|---|
 | Từ HOSE | 21 giây | 93 giây |
 | UPCoM, đọc thẳng HNX | 8 phút | 10 phút (1 tin) |
+| P1 của mã dưới 1.000 tỷ, từ HOSE | Như dòng HOSE | 14 giờ, vì chờ bản tin |
 | Qua VNDirect | 30 phút | 47 phút |
 | Tất cả | 23 phút | 43 phút |
 
@@ -71,8 +86,8 @@ Giờ email đến hộp thư chưa đo. Số liệu vĩ mô chưa có lần đo
 
 **Chưa.**
 
-- **M1A:** chưa đủ 5 phiên, độ trễ chưa đạt 120 giây, chưa rõ quyền khai thác.
-- **M7:** chưa đủ 5 phiên. Tự doanh chỉ phủ khoảng 67 mã và về sau 18:18; không có số mua bán chủ động toàn thị trường.
+- **M1A:** mới có 1/5 phiên, độ trễ chưa đạt 120 giây, chưa rõ quyền khai thác.
+- **M7:** mới có 1/5 phiên. Tự doanh chỉ phủ khoảng 67 mã và về sau 18:18; không có số mua bán chủ động toàn thị trường.
 - **M3:** chưa có kết quả nào để xét. Nên chờ M1A và M7.
 
 ### 8. Rủi ro nào có thể khiến người dùng quyết định sai?
@@ -116,6 +131,7 @@ Sáng 29/12: 2D được nghiệm thu có điều kiện, chuyển sàn mới c�
 | `3a7338e` | `scheduler/events.js`, `tests/events.test.js` | `git revert` |
 | `2732993`, `ac5c13c` | `signals.js`, `run-signals.js`, `README.md`, `tests/signals.test.js` | `git revert` |
 | `0b39577` | `signals.js`, `README.md`, `tests/signals.test.js` | `git revert` |
+| `7d5021b` | `scheduler/store.js`, `tests/events.test.js` | Lấy lại hai tệp từ `1f7b2f6` |
 
 Không đổi công thức chấm điểm, trọng số, ngưỡng, xếp hạng. Không xóa dữ liệu lịch sử. Không phát sinh chi phí.
 
@@ -135,22 +151,29 @@ Không đổi công thức chấm điểm, trọng số, ngưỡng, xếp hạng
 
 - Giá, vốn hóa và phần lớn tin cùng từ VNDirect. Lỗi của chính VNDirect có thể không bị phát hiện.
 - Việc đọc nhãn chỉ do một người thực hiện.
-- Một phiên sau chuyển sàn, một buổi sáng phiên thường.
+- Mới có một phiên thường đo đủ.
 
 ### Nhiệm vụ chưa hoàn thành
 
 | Việc | Khi nào | Ai |
 |---|---|---|
-| Đối chiếu chuyển sàn phiên 29/12 | 18:15 tối 29/12 | Tự chạy |
-| Dòng đọc trọn ngày của 2C | Sau 07:00 ngày 30/12 | Claude đọc |
+| Tỷ lệ bỏ sót trọn ngày 30/12 | Sau 00:05 ngày 31/12 | Claude đọc |
+| Dòng đọc trọn chu kỳ của 2C | Sau 07:00 ngày 31/12 | Claude đọc |
+| Kiểm chuyển sàn sau 20 phiên | Cuối tháng 01/2027 | Claude |
 | Khảo sát đủ 5 phiên thường | 05/01/2027 | Tự chạy |
 | Độ trễ NSO | Đầu tháng 01/2027 | Tự đo |
 | Kiểm M9-2 ngoài mẫu | Từ tháng 02/2027 **[Ước tính]** | Tự tích lũy |
 
 ### Đề xuất bước tiếp theo
 
-Theo thứ tự ưu tiên, đều chờ bạn quyết định:
+1. Bạn chọn chính sách gửi cho P1 của mã nhỏ: giữ nguyên, thêm bản tin 20:30, hoặc gửi ngay. Số liệu ở mục 2.5 báo cáo giám sát 2C.
+2. Xét M7 và M1A sau ngày 05/01/2027.
 
-1. **M9-3:** làm sạch nhãn, thêm đà giá vào cách ghép, dùng vốn hóa thật. Phương pháp khóa trước khi chạy.
-2. **Bạn hỏi SSI và DNSE** về phí, giới hạn và quyền hiển thị lại. Không có câu trả lời thì M1 không có nguồn hợp lệ.
-3. Xét M7 và M1A sau ngày 05/01/2027.
+M9-3, đọc PDF, phân loại sự kiện, chỉ tiêu tài chính, NHNN, SSI và DNSE có báo cáo riêng, không lặp lại ở đây.
+
+## Lịch sử thay đổi
+
+| Lúc | Thay đổi |
+|---|---|
+| 29/12, 14:50 | Bản đầu. Chuyển sàn CONDITIONAL PASS, 0/5 phiên khảo sát |
+| 30/12, 10:15 | Ghi quyết định nghiệm thu; chuyển sàn và tên tín hiệu lên PASS; cập nhật bản sửa `7d5021b`, 1/5 phiên, số mới của 2C |
