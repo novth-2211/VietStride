@@ -2,7 +2,7 @@
 
 Ngày lập: 29/12/2026. Mẫu kiểm định cắt tại 25/12/2026, ngày chốt phương pháp.
 
-**Kết luận: CONDITIONAL PASS** (bạn giữ nguyên quyết định này ngày 30/12/2026, cửa sổ 60 phiên vẫn FAIL). Dùng được cho nghiên cứu mô tả ở cửa sổ 1, 5 và 20 phiên. **Chưa đủ để dùng làm tín hiệu giao dịch:** toàn bộ kết quả là trong mẫu, và nhãn của vài nhóm tin còn lẫn. Cửa sổ 60 phiên: **FAIL**.
+**Kết luận: CONDITIONAL PASS.** Dùng được cho nghiên cứu mô tả ở cửa sổ 1, 5 và 20 phiên. **Chưa đủ để dùng làm tín hiệu giao dịch:** toàn bộ kết quả là trong mẫu, và nhãn của vài nhóm tin còn lẫn. Cửa sổ 60 phiên: **FAIL**.
 
 | Phần | Trạng thái | Lý do chính |
 |---|---|---|
