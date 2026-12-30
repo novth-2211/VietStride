@@ -42,6 +42,16 @@ test("trang chụp chỉ có khung chữ ký số thì phải OCR", () => {
   const ky = "Digitally signed by CÔNG TY CỔ PHẦN THỬ NGHIỆM ĐÔ THỊ\nDN: C=VN, S=HÀ NỘI, CN=CÔNG TY CỔ PHẦN THỬ NGHIỆM\nReason: I am the author of this document\nDate: 2026.12.23 15:37:46+07'00'\nFoxit PDF Reader Version: 2024.4.0\nCÔNG TY CỔ PHẦN THỬ NGHIỆM ĐÔ THỊ ".repeat(3);
   assert.equal(D.trangCoChu(ky), false); assert.equal(D.trangCoChu(ky + "Điều 1. Thông qua việc chi trả cổ tức bằng tiền cho các cổ đông hiện hữu của công ty theo danh sách chốt tại ngày đăng ký cuối cùng. ".repeat(4)), true);
 });
+test("bằng chữ: khớp thì xác nhận, lệch thì báo", () => {
+  assert.equal(D.docSoChu("Mười sáu tỷ hai trăm năm mươi lăm triệu tám trăm nghìn đồng"), 16255800000); assert.equal(D.docSoChu("Ba nghìn năm trăm tỷ đồng"), 3500e9);
+  const g = s => D.soLieu(s, true).find(x => x.k === "giaTri");
+  assert.equal(g("Tổng số tiền vay: 200.000.000.000 đồng (Bằng chữ: Hai trăm tỷ đồng chẵn)").nhan, "khop-bang-chu"); const l = g("Tổng số tiền vay: 10.000.000.000 đồng (Bằng chữ: Một trăm tỷ đồng chẵn)"); assert.deepEqual([l.nhan, l.bangChu], ["lech-bang-chu", 100e9]);
+});
+test("trích yếu là kết quả chào bán thì câu tăng vốn ở Điều sau không nâng lên P1; việc khác nhóm vẫn nâng", () => {
+  const y = (...a) => k("Nghị quyết Hội đồng quản trị", { trichYeu: a.map(([loai, s]) => ({ loai, s })) });
+  assert.equal(y(["trich-yeu", "thông qua kết quả đợt chào bán thêm cổ phiếu ra công chúng"], ["dieu-3", "Thông qua việc đăng ký tăng Vốn điều lệ"]).prio, "P3");
+  assert.equal(y(["trich-yeu", "chấm dứt hoạt động chi nhánh"], ["dieu-2", "Miễn nhiệm chức vụ Tổng Giám đốc đối với ông A"]).prio, "P1");
+});
 test("che số giấy tờ, điện thoại, email", () => {
   const s = D.che("CCCD số 001099012345, điện thoại 0912 345 678, a.b@c.vn; giá trị 1.250.000.000 đồng"); assert.ok(!/001099|0912|@/.test(s)); assert.ok(s.includes("1.250.000.000"));
 });
