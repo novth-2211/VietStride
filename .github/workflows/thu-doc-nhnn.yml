@@ -1,0 +1,20 @@
+# Tạm thời, nhánh thu-doc-nhnn: thử đọc trang Lãi suất của NHNN TRƯỚC các trang khác, qua /api/sbv đang chạy. Chỉ đọc, không xuất bản.
+name: Thử đọc trang lãi suất NHNN
+on:
+  push:
+    branches: [thu-doc-nhnn]
+permissions:
+  contents: read
+jobs:
+  thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      max-parallel: 1
+      matrix:
+        lan: [1, 2, 3]
+    steps:
+      - env:
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
+        run: |
+          curl -s -m 40 -H "Authorization: Bearer $ALERT_TOKEN" "https://vietstride.pages.dev/api/sbv?parts=policy" | jq -c '{colo, policy, status: .status.policy}'
