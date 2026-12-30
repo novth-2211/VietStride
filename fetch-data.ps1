@@ -265,6 +265,7 @@ $map = [ordered]@{
   "54018"="de"; "55001"="cr"; "55002"="car"; "56006"="ncash"; "56007"="eqa";
   "57012"="ldr"; "57016"="npl"; "57017"="cov"; "57031"="cc"; "57050"="nim"; "57052"="fown"; "57066"="ff"
 }
+$DK = @("mcap","eps","npg","npg3","npgq","payout","rg","rg3","cfor","roe","de","ncash","nm","gm")
 $items = ($map.Keys) -join ','
 $urls = @(); for ($b = 0; $b -lt $codes.Count; $b += 40) { $urls += "$VN/ratios/latest?filter=itemCode:$items&where=code:$((($codes[$b..([Math]::Min($b + 39, $codes.Count - 1))]) -join ','))&order=reportDate&fields=code,itemCode,value,reportDate&size=5000" }
 $res = Get-Many $urls 6
@@ -275,6 +276,7 @@ foreach ($u in $urls) {
     if (-not $fund[$row.code]) { $fund[$row.code] = [ordered]@{} }
     $k = $map[[string]$row.itemCode]; if ($k) { $fund[$row.code][$k] = [double]("{0:G5}" -f [double]$row.value) }
     if ([string]$row.itemCode -eq "52002") { $fund[$row.code]["fsDate"] = $row.reportDate }
+    if ($k -in $DK) { if (-not $fund[$row.code]["d"]) { $fund[$row.code]["d"] = [ordered]@{} }; $fund[$row.code]["d"][$k] = [string]$row.reportDate }   # kỳ của chỉ tiêu: fund-fix.js dùng để bỏ số cũ
   }
 }
 
