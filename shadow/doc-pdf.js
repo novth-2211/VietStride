@@ -129,7 +129,7 @@ function docTin(bufs, item, o = {}) {
 }
 /* một văn bản → bản ghi shadow. item: {code, title, pub} */
 function docVanBan(buf, item, o = {}) {
-  const d = docChu(buf, o), Tv = d.trang.filter(x => !tiengAnh(x.s)), s = Tv.map(x => x.s).join("\n"), ocr = d.trang.some(x => x.cach === "ocr"), Y = tachY(s);
+  const d = docChu(buf, o), Tv = d.trang.filter(x => !tiengAnh(x.s)), s = Tv.map(x => x.s).join("\n"), ocr = d.trang.some(x => x.cach === "ocr"), Y = tachY(s).map(y => ocr ? { ...y, s: suaDau(y.s) } : y);   // sửa dấu lần nữa sau khi nối dòng: "cỗ⏎tức"
   const truoc = phanLoai(item || {}), sau = phanLoai(item || {}, { trichYeu: Y });
   const tc = d.trang.filter(x => x.cach === "ocr").map(x => x.tinCay);
   return { v: VER, loi: d.loi || (d.trang.length > Tv.length && !chuTot(s) ? "tieng-anh" : chuTot(s) ? null : "khong-doc-duoc-chu"), soTrang: d.soTrang || 0, daDoc: d.daDoc || 0, cat: !!d.cat, cach: d.trang.map(x => x.cach), trangAnh: d.trang.length - Tv.length, tinCayOcr: tc.length ? Math.min(...tc) : null, ms: d.ms || 0,
