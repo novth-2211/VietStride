@@ -80,3 +80,6 @@ test("cửa sổ 24 giờ kết thúc lúc 21:30 giờ Việt Nam, không đổi
 test("kết quả công khai: bỏ tên người, giữ chức vụ", async () => {
   const { cheTen } = await import("./hang-ngay.mjs"); assert.equal(cheTen("Bổ nhiệm ông Nguyễn Văn A giữ chức vụ Tổng Giám đốc"), "Bổ nhiệm ông [tên] giữ chức vụ Tổng Giám đốc"); assert.equal(cheTen("Công bố thông tin"), "Công bố thông tin");
 });
+test("bầu Đoàn chủ tịch, Ban kiểm phiếu của đại hội không phải đổi lãnh đạo; bầu Chủ tịch HĐQT thì vẫn là", () => {
+  assert.equal(D.tachY("2. Bầu Đoàn chủ tịch Đại hội tiến hành bầu Đoàn chủ tịch\n3. Bầu Ban Thư ký, Ban Kiểm phiếu").length, 0); assert.equal(D.tachY("2. Bầu ông Nguyễn Văn A giữ chức Chủ tịch HĐQT").length, 1);
+});

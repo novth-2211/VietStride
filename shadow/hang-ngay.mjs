@@ -55,6 +55,8 @@ async function chay(ra) {
     `- Tổng ${tt.tong} tin, khác mức ${tt.lechMuc}.`, `- P1: bộ cũ ${tt.p1Cu}, bộ mới ${tt.p1Moi}, trùng nhau ${tt.p1Chung}.`, `- PDF: cần đọc ${tt.pdfCan}, lấy được nội dung ${tt.pdfDoc}. HOSE có ${HOSE} tin cần đọc nhưng chưa có nguồn PDF.`, "", `## Khác nhau ở P1 (${L1.length})`, "", "| Mã | Tiêu đề | Cũ | Mới | Căn cứ | Link |", "|---|---|---|---|---|---|", ...L1.map(hang), ""].join("\n");
   fs.writeFileSync(path.join(ra, "bao-cao.md"), md); if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   console.log(JSON.stringify(tt)); for (const r of lech) console.log("LECH", r.s, r.id, r.code, r.cu.prio, "->", r.moi.prio, r.moi.nhom, r.moi.tu); for (const r of co) console.log("PDF", r.id, r.code, r.pdf.loi || "ok", (r.pdf.ms || 0) + "ms");
+  /* đủ để đọc lại và chấm tay từ log, không phải tải artifact */
+  for (const r of R) if (r.pdf || r.cu.prio === "P1" || r.moi.prio === "P1") console.log("CHAM", JSON.stringify([r.s, r.id, r.code, r.title, r.cu.prio, r.moi.prio, r.moi.nhom, r.moi.tu, ((r.pdf && r.pdf.y) || []).slice(0, 5).map(y => y.loai + ": " + y.s.slice(0, 220))]));
   if (tt.nguon.some(n => n.loi)) { console.error("Có nguồn lỗi, kết quả hôm nay thiếu"); process.exitCode = 1; }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await chay(process.argv[2] || "ra");

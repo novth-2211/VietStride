@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), { execFileSync } = require("child_process");
 const { phanLoai, norm } = require("./phan-loai.js");
-const VER = "1.0-shadow", MAX_PAGE = 6, DPI = 200;
+const VER = "1.1-shadow", MAX_PAGE = 6, DPI = 200;
 
 const run = (cmd, args, ms) => execFileSync(cmd, args, { timeout: ms, maxBuffer: 64e6, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, OMP_THREAD_LIMIT: "1" } }).toString("utf8");
 /* lớp chữ dùng được: đủ dài và có chữ tiếng Việt có dấu (nhiều bản chụp có lớp chữ hỏng, không dấu hoặc toàn ký tự lạ) */
@@ -74,7 +74,7 @@ function tachY(s) {
     if (qc >= 0 && i >= qc) return;
     if ((m = d.match(/^\W*Đảm nhận chức vụ\s*:\s*(.+)$/iu))) add("nhan-su", "Bổ nhiệm " + m[1]);
     if ((m = d.match(/^\W*(?:Không còn đảm nhận chức vụ|Miễn nhiệm chức vụ)\s*:\s*(.+)$/iu))) add("nhan-su", "Miễn nhiệm " + m[1]);
-    if ((m = d.match(/^(?:\d{1,2}(?:\.\d)?[.)]|[-+•])\s*((?:Bổ nhiệm|Miễn nhiệm|Bãi nhiệm|Bầu|Thôi giữ).+)$/iu))) add("nhan-su", noi(i, m[1], 2));
+    if ((m = d.match(/^(?:\d{1,2}(?:\.\d)?[.)]|[-+•])\s*((?:Bổ nhiệm|Miễn nhiệm|Bãi nhiệm|Bầu(?!\s+(?:Đoàn|Ban|Chủ tọa|Tổ|Thư ký))|Thôi giữ).+)$/iu))) add("nhan-su", noi(i, m[1], 2));
     if ((m = d.match(/^[(“"]?\s*(?:V\/v|[VW]\s?[\/.]?\s?[v4]\s*(?=:)|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && i < 60) add("trich-yeu", noi(i, m[1], 2));
     if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố(?:[^:]*:\s*(.*)| thông tin\s*)$/iu))) add("noi-dung", noi(i, m[1] || "", 3));
     if ((m = d.match(/^Điều\s*(\d+)\s*[.:\-–]?\s*(.*)$/iu)) && !THI_HANH.test(D.slice(i, i + 5).join(" ").split(/Điều \d+/u).slice(0, 2).join(" ").slice(0, 420))) { const x = noi(i, m[2], 3); if (!UY_QUYEN.test(x)) add("dieu-" + m[1], x); }
