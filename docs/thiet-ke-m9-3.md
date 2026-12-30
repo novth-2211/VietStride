@@ -1,6 +1,6 @@
-# Thiết kế M9-3 (bản nháp 5)
+# Thiết kế M9-3 (bản nháp 6)
 
-Cập nhật: 30/12/2026, sau khi đo lại trên bộ nhãn 2.2. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
+Cập nhật: 30/12/2026, sau khi có kết quả chấm tập kiểm định mù. **Chưa khóa phương pháp, chưa chạy kết quả tin nào, chưa đưa vào website.** m9-2 giữ nguyên.
 
 ## 1. Tóm tắt
 
@@ -16,7 +16,9 @@ Cập nhật: 30/12/2026, sau khi đo lại trên bộ nhãn 2.2. **Chưa khóa 
 | 8. Tiêu chuẩn công nhận ngoài mẫu | Đã viết | 6 |
 | 9. Giải thích 5/20 và 0/20 | [Tài liệu riêng](giai-thich-m9-2-5-20-va-0-20.md) | |
 
-**Điều cần biết nhất:** đề xuất kiểm định ngoài mẫu một lần duy nhất, **36 tháng sau ngày khóa**. Lúc đó cổ tức tiền mặt có đủ dữ liệu để kết luận. Rủi ro mới, cổ phiếu thưởng và phát hành thu tiền **có thể vẫn chưa kết luận được**, vì mỗi tháng có quá ít tin ở mã đủ thanh khoản.
+**Chưa thể khóa:** tập kiểm định mù cho thấy nhãn của nhóm rủi ro mới và phát hành thu tiền chưa đạt (mục 2.5).
+
+**Điều cần biết khi khóa:** đề xuất kiểm định ngoài mẫu một lần duy nhất, **36 tháng sau ngày khóa**. Lúc đó cổ tức tiền mặt có đủ dữ liệu để kết luận. Rủi ro mới, cổ phiếu thưởng và phát hành thu tiền **có thể vẫn chưa kết luận được**, vì mỗi tháng có quá ít tin ở mã đủ thanh khoản.
 
 ## 2. Nhãn sự kiện
 
@@ -83,10 +85,24 @@ Mức mất mẫu nhỏ: R1 4/147, C1 33/584, C2 25/343, D1 9/166. Trường h�
 
 ### 2.5 Điều kiện nhận bộ nhãn
 
-- Dùng **tập kiểm định mù** đã tạo ở luồng riêng, đang chờ kết quả chấm, 100 tin mỗi nhóm chính và 100 tin bị loại.
+- Dùng **tập kiểm định mù** tạo ở luồng riêng, 100 tin mỗi nhóm chính và 100 tin bị loại.
 - Ít nhất **95/100 đúng** ở từng nhóm chính. Lỗi đảo ngược ý nghĩa ở nhóm chính phải bằng 0.
 - **11 trong 560 tin của tập này phải bỏ ra khi chấm nhãn M9-3**, vì tôi đã đọc tiêu đề của chúng lúc sửa bảng chuyển. Tôi phát hiện sau khi sửa, chưa xem đáp án nào.
 - Không dùng tin trong tập này để chỉnh quy tắc. Nhãn chưa đạt thì sửa, rồi đo trên tập mới.
+
+**Kết quả lần 1** (nhãn 2.2, bảng chuyển nhap-3, đã bỏ 11 tin, chỉ tính tin một nội dung):
+
+| Nhóm | Đúng loại | Tỷ lệ | Khoảng tin cậy 95% | Đảo nghĩa | Tin thật bị sót trong mẫu | Kết luận |
+|---|---|---|---|---|---|---|
+| R1 | 94/98 | 95,9% | 90–99% | **1** | 1/95 | **Không đạt** |
+| C1 | 96/96 | 100% | 96–100% | 0 | 9/104 | Đạt |
+| C2 | 95/96 | 99,0% | 94–100% | 0 | 6/97 | Đạt về loại, **chưa đạt về bước** |
+| D1 | 47/52 | 90,4% | 79–97% | 0 | 13/63 | **Không đạt**, và mới có 52 tin thay vì 100 |
+
+- **C2:** nếu đòi đúng cả bước (kế hoạch hay kết quả) thì còn 91/96, tức 94,8%. Tiêu chí ban đầu không nói rõ có tính bước hay không. Từ lần chấm sau, **sai bước tính là sai**, vì tin kết quả không phải tin mới. Quy định này thêm sau khi thấy kết quả và chỉ làm tiêu chí chặt hơn.
+- **Tin bị sót** không làm sai nhãn nhưng làm mất mẫu, nên từ lần sau báo kèm. Số trên lấy từ mẫu phân tầng, không suy ra tỷ lệ toàn kho.
+- **Việc phải làm:** sửa nhãn R1, C2, D1, đo trên tin mới chưa ai đọc, rồi đo lại mục 2, 3 và 5.
+- Chi tiết: mục 5 của `doi-chieu-kiem-dinh-mu.md`.
 
 ## 3. Ghép đối chứng
 
@@ -250,9 +266,9 @@ Thử trước phép dời lịch với nhãn 2.2 và vốn hóa 51003, hệ s�
 
 | Bước | Việc | Trạng thái |
 |---|---|---|
-| 1 | Bộ phân loại 2.2; chấm tập kiểm định mù | Bộ 2.2 đã có. Kết quả chấm đang chờ |
+| 1 | Bộ phân loại 2.2; chấm tập kiểm định mù | **Chưa đạt** ở R1 và D1 (mục 2.5). Cần sửa nhãn và chấm mẫu mới |
 | 2 | Xác minh 51003 và 8 mã lệch vốn hóa | Xong, đã đưa vào mục 3.4 |
-| 3 | Đo lại mục 2, 3 và 5 với nhãn cuối | Đã đo với 2.2. Đo lại nếu tập mù buộc phải sửa nhãn |
+| 3 | Đo lại mục 2, 3 và 5 với nhãn cuối | Đã đo với 2.2. Phải đo lại sau khi sửa nhãn |
 | 4 | Lập trình M9-3 thành tệp riêng, chạy đủ giả dược | Chưa |
 | 5 | **Bạn duyệt**, khóa bằng một commit ghi ngày | Chưa |
 | 6 | Chạy kết quả lần đầu | Chưa. **Không chạy trước bước 5** |
@@ -261,7 +277,8 @@ Thử trước phép dời lịch với nhãn 2.2 và vốn hóa 51003, hệ s�
 
 ## 9. Giới hạn
 
-- Bộ phân loại 2.2 chưa được kiểm độc lập trên các nhóm M9-3. Số đếm có thể đổi.
+- Nhãn R1 và D1 chưa đạt ở lần kiểm độc lập đầu tiên. Số đếm và số cân bằng của hai nhóm này sẽ đổi.
+- Danh sách 11 tin bị bỏ chỉ đối chiếu với tiêu đề tôi đọc khi sửa bảng nhap-3. Tiêu đề đọc ở các bản trước chưa được đối chiếu, nên có thể còn sót vài tin.
 - Thang ghép được chọn trên chính mẫu 2024–2026, nên cân bằng ngoài mẫu có thể kém hơn. Điều kiện 7 kiểm tra điều này. R1 dễ trượt điều kiện này nhất vì ít tin.
 - Kết quả m9-2 và hai biến thể ghép (đà giá thang 0,12; không xét ngành) đã được xem ngày 29/12. Các lựa chọn ở đây dựa trên nhãn và giá trước tin, nhưng trong mẫu không thể coi là hoàn toàn chưa biết gì.
 - Phần lớn tin rủi ro (81%) thuộc mã kém thanh khoản, nằm ngoài phép đo.
@@ -274,7 +291,7 @@ Thử trước phép dời lịch với nhãn 2.2 và vốn hóa 51003, hệ s�
 | Đã thực hiện | Bản thiết kế này; `tools/m9-3-nhan.js`; `tools/m9-3-do.js` |
 | Đã kiểm thử | 6 kiểm thử nhãn M9-3 đạt; toàn bộ 256 kiểm thử của kho mã đạt |
 | Đã kiểm chứng trên dữ liệu thật | Số đếm, cân bằng, độ nhạy hệ số phạt, phép dời lịch, vốn hóa 51003 |
-| Đang chờ dữ liệu | Kết quả chấm tập kiểm định mù |
+| Đang chờ dữ liệu | Bộ nhãn đã sửa, mẫu kiểm định mới |
 | Chưa thực hiện | Lập trình, khóa, chạy M9-3 |
 | Đã triển khai | Không có gì |
 
@@ -289,3 +306,4 @@ Không công cụ nào ở trên tính lợi nhuận sau tin của sự kiện t
 | Nháp 3, 30/12/2026 chiều | Vốn hóa chuyển sang 51003 kèm danh sách ngoại lệ. Đo lại cân bằng và dời lịch. Rút kết luận "phạt 0,5 đạt cả bốn nhóm": với 51003, R1 là 0,112. Đề xuất phạt 0,25, chờ duyệt |
 | Nháp 4, 30/12/2026 chiều | Bạn chọn hệ số phạt 0,25 thay 0,5. Mục 5 và 6.4 ghi theo mức 0,25 |
 | Nháp 5, 30/12/2026 chiều | Dùng nhãn 2.2-shadow (d8cd1f1) và bảng chuyển nhap-3: thêm trạng thái hủy, rút, tạm ngừng; tách tin đính chính. Đo lại mục 2, 3, 5. Sửa số tin hủy từ 25 thành 37 |
+| Nháp 6, 30/12/2026 chiều | Ghi kết quả chấm mù lần 1: C1 đạt, C2 đạt về loại, R1 và D1 không đạt. Từ lần sau tính cả lỗi sai bước |
