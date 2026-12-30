@@ -59,3 +59,11 @@ test("tệp hỏng không làm dừng", () => assert.equal(D.docVanBan(Buffer.fr
 test("shadow: không tệp nào của trang, của Worker, của workflow gọi tới shadow/", () => {
   for (const d of [".", "scheduler", "functions/api", ".github/workflows"]) for (const f of fs.readdirSync(path.join(R, d))) if (/\.(js|html|yml|ps1)$/.test(f)) assert.ok(!/shadow\/|phan-loai\.js|doc-pdf\.js/.test(fs.readFileSync(path.join(R, d, f), "utf8")), d + "/" + f);
 });
+
+test("lỗi lộ ra ở lô 2: Điều thông qua BCTC không phải công bố số liệu, ngày luật không phải ngày hiệu lực", () => {
+  const P = require("../shadow/phan-loai.js"), D = require("../shadow/doc-pdf.js"), nq = { title: "Nghị quyết Hội đồng quản trị" };
+  assert.equal(P.phanLoai(nq, { trichYeu: [{ loai: "dieu-1", s: "Thông qua báo cáo tài chính năm 2025" }] }).prio, "P3");
+  assert.equal(D.soLieu("Căn cứ Luật Doanh nghiệp số 59/2020/QH14, có hiệu lực ngày 01/01/2021", false).length, 0);
+  assert.equal(D.soLieu("Ngày đăng ký cuối cùng để thực hiện quyền lấy ý kiến cổ đông bằng văn bản: ngày 21/12/2026", false)[0].k, "ngayDKCCHop");
+  assert.equal(D.soLieu("Quyết định này có hiệu lực kể từ ngày 29/4/2026.", false)[0].k, "ngayHieuLuc");
+});

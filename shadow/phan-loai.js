@@ -6,7 +6,7 @@
      4. Tiêu đề đủ nghĩa chưa? canDoc = phải đọc văn bản. Có chữ đọc từ PDF (body) thì phân loại lại theo trích yếu, Điều 1.
    Thuần logic: không gọi mạng, không lưu trữ, không dùng AI. dir chỉ mô tả, không phải khuyến nghị. */
 "use strict";
-const VER = "2.0-shadow";
+const VER = "2.1-shadow";
 const NHOM = {
   "rui-ro": "Hủy niêm yết, kiểm soát, cảnh báo, đình chỉ, tố tụng nặng", "go-rui-ro": "Ra khỏi diện cảnh báo, kiểm soát", "khac-phuc": "Giải trình, lộ trình khắc phục cảnh báo",
   "xu-phat": "Xử phạt, truy thu, nhắc nhở", bctc: "Công bố, đính chính báo cáo tài chính", "giai-trinh": "Giải trình kết quả kinh doanh", "giai-trinh-gia": "Giải trình giá cổ phiếu trần, sàn",
@@ -165,7 +165,9 @@ function phanLoai(item, o = {}) {
   if (ly && o.trichYeu && o.trichYeu.length) {
     /* trích yếu (hoặc mục "nội dung công bố") là tóm tắt do chính công ty viết: cùng nhóm thì theo trích yếu, không để một câu ở Điều sau nâng mức.
        Việc khác nhóm có mức cao hơn (ví dụ miễn nhiệm Tổng Giám đốc nằm ở Điều 3) vẫn được lấy. */
-    const rank = { P1: 0, P2: 1, P3: 2 }, A = o.trichYeu.map(x => typeof x === "string" ? { loai: "", s: x } : x).map(y => ({ loai: y.loai, s: y.s, ...mot(y.s.slice(0, 260), { vanBan: true }) })).filter(x => !["nghi-quyet", "khac"].includes(x.nhom));
+    const rank = { P1: 0, P2: 1, P3: 2 }, A = o.trichYeu.map(x => typeof x === "string" ? { loai: "", s: x } : x).map(y => ({ loai: y.loai, s: y.s, ...mot(y.s.slice(0, 260), { vanBan: true }) }))
+      .map(x => x.nhom === "bctc" && /^dieu-/.test(x.loai) ? { ...x, prio: "P3" } : x)                                   // "Điều 1. Thông qua báo cáo tài chính" là thủ tục, không phải công bố số liệu
+      .filter(x => !["nghi-quyet", "khac"].includes(x.nhom));
     const Y = A.find(x => x.loai === "trich-yeu" || x.loai === "noi-dung"), C = A.filter(x => !Y || x === Y || x.nhom !== Y.nhom).sort((a, b) => rank[a.prio] - rank[b.prio]);
     if (C.length && rank[C[0].prio] <= rank[r.prio]) Object.assign(r, { nhom: C[0].nhom, buoc: C[0].buoc, taiSan: C[0].taiSan, prio: C[0].prio, dir: C[0].dir, phu: C[0].phu, canDoc: false, tu: "van-ban", bangChung: C[0].s.slice(0, 200), nhomKhac: [...new Set(C.slice(1).map(x => x.nhom))].filter(x => x !== C[0].nhom) });
   }

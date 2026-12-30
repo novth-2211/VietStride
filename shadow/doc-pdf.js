@@ -75,8 +75,8 @@ function tachY(s) {
     if ((m = d.match(/^\W*Đảm nhận chức vụ\s*:\s*(.+)$/iu))) add("nhan-su", "Bổ nhiệm " + m[1]);
     if ((m = d.match(/^\W*(?:Không còn đảm nhận chức vụ|Miễn nhiệm chức vụ)\s*:\s*(.+)$/iu))) add("nhan-su", "Miễn nhiệm " + m[1]);
     if ((m = d.match(/^(?:\d{1,2}(?:\.\d)?[.)]|[-+•])\s*((?:Bổ nhiệm|Miễn nhiệm|Bãi nhiệm|Bầu|Thôi giữ).+)$/iu))) add("nhan-su", noi(i, m[1], 2));
-    if ((m = d.match(/^[(“"]?\s*(?:V\/v|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && i < 60) add("trich-yeu", noi(i, m[1], 2));
-    if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố[^:]*:\s*(.*)$/iu))) add("noi-dung", noi(i, m[1], 3));
+    if ((m = d.match(/^[(“"]?\s*(?:V\/v|[VW]\s?[\/.]?\s?[v4]\s*(?=:)|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && i < 60) add("trich-yeu", noi(i, m[1], 2));
+    if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố(?:[^:]*:\s*(.*)| thông tin\s*)$/iu))) add("noi-dung", noi(i, m[1] || "", 3));
     if ((m = d.match(/^Điều\s*(\d+)\s*[.:\-–]?\s*(.*)$/iu)) && !THI_HANH.test(D.slice(i, i + 5).join(" ").split(/Điều \d+/u).slice(0, 2).join(" ").slice(0, 420))) { const x = noi(i, m[2], 3); if (!UY_QUYEN.test(x)) add("dieu-" + m[1], x); }
   });
   return out.slice(0, 14);
@@ -115,7 +115,10 @@ function soLieu(s, ocr) {
     const c = sau.match(/^[^(]{0,12}\(\s*(?:bằng chữ|viết bằng chữ|b[ằăâ]ng ch[ữưu])?\s*[:;]?\s*([^()]{6,160})\)?/iu), bc = c && k === "giaTri" ? docSoChu(c[1]) : null;
     put(k, v, m.index, m[0].length); if (bc) { const o = out.find(x => x.k === k && x.v === v); if (o) { o.nhan = bc === v ? "khop-bang-chu" : "lech-bang-chu"; if (bc !== v) o.bangChu = bc; } } }
   for (const [k, re] of [["ngayDKCC", "(?:ngày đăng ký cuối cùng|ĐKCC)[^\\d\\n]{0,60}" + NG], ["ngayThanhToan", "(?:ngày thanh toán|thời gian thanh toán)[^\\d\\n]{0,40}" + NG], ["ngayHieuLuc", "(?:hiệu lực(?: thi hành)?(?: kể)?(?: từ)?|(?:nhiệm|vụ|động)[^.\\n]{0,120}kể từ) ngày[^\\d\\n]{0,10}" + NG]])
-    for (const m of t.matchAll(new RegExp(re, "giu"))) if (!(k === "ngayHieuLuc" && /^\s*(đến|-|–)/u.test(t.slice(m.index + m[0].length)))) put(k, ngay(m[1], m[2], m[3]), m.index, m[0].length);
+    for (const m of t.matchAll(new RegExp(re, "giu"))) if (!(k === "ngayHieuLuc" && /^\s*(đến|-|–)/u.test(t.slice(m.index + m[0].length)))) {
+      const sau = t.slice(m.index + m[0].length, m.index + m[0].length + 90), truoc = t.slice(Math.max(0, m.index - 110), m.index);
+      if (k === "ngayHieuLuc" && /(Luật|Nghị định|Thông tư|Pháp lệnh)[^.;]*$/u.test(truoc)) continue;                 // ngày hiệu lực của luật được viện dẫn
+      put(k === "ngayDKCC" && /lấy ý kiến|tham dự|họp/iu.test(m[0] + sau.split(/[.;]/)[0]) ? "ngayDKCCHop" : k, ngay(m[1], m[2], m[3]), m.index, m[0].length); }
   return (out.some(x => x.k === "giaPhatHanh") ? out.filter(x => x.k !== "dongMoiCp") : out).slice(0, 20);
 }
 
