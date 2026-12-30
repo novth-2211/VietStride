@@ -719,7 +719,9 @@ try {   # chỉ số sản xuất công nghiệp theo ngành: tải riêng, lỗ
 #   Không coi chỉ tiêu khác định nghĩa là tương đương: tỷ giá trung tâm (NHNN) khác tỷ giá thương mại (Vietcombank), liên ngân hàng
 #   khác thị trường mở, tín phiếu (chào bán) khác kết quả trúng thầu.
 $hostGap["sbv.gov.vn"] = 5000; $hostGap["dttktt.sbv.gov.vn"] = 3000
-$SBVP = [ordered]@{ credit = "sbvCredit"; rate = "sbvRate"; central = "sbvCentral"; omo = "sbvOmo"; bills = "sbvBills"; policy = "sbvPolicy"; m2 = "sbvM2" }
+# ib: lãi suất liên ngân hàng trên trang Lãi suất, hỏi đầu tiên. Lưu riêng ở macro.sbv.ib (hiển thị, chất lượng dữ liệu);
+#   KHÔNG ghi vào macro.interbank vì khóa đó đi vào điểm vĩ mô và biến dẫn dắt ngành (app.js).
+$SBVP = [ordered]@{ ib = "sbvIb"; credit = "sbvCredit"; rate = "sbvRate"; central = "sbvCentral"; omo = "sbvOmo"; bills = "sbvBills"; policy = "sbvPolicy"; m2 = "sbvM2" }
 $sbv = [ordered]@{}
 $site = if ($env:SITE_URL) { $env:SITE_URL.TrimEnd('/') } else { "https://vietstride.pages.dev" }
 if ($env:ALERT_TOKEN -and $site -match '^https://([a-z0-9-]+\.)*vietstride\.pages\.dev$') {
@@ -791,7 +793,7 @@ if ($sbv.central -and $sbv.central.d) { $hist.central = Hist-Put $hist.central @
 if ($sbv.omo -and $sbv.omo.d) { $r7 = @($sbv.omo.rows | ? { $_.tenor -eq 7 -and $_.type -eq "Mua kỳ hạn" } | Select-Object -First 1)
   $hist.omo = Hist-Put $hist.omo @($sbv.omo.d, $(if ($null -ne $sbv.omo.total) { [double]$sbv.omo.total } else { 0.0 }), $(if ($r7.Count) { [double]$r7[0].rate } else { $null })) }
 $macro.sbvHist = $hist
-$sb = [ordered]@{}; foreach ($k in @("central", "omo", "bills", "policy", "m2")) { if ($sbv[$k]) { $sb[$k] = $sbv[$k] } elseif ($prev -and $prev.sbv -and $prev.sbv.$k) { $sb[$k] = $prev.sbv.$k; $sstale["sbv.$k"] = if ($prev.sstale -and $prev.sstale."sbv.$k") { [string]$prev.sstale."sbv.$k" } else { $prevDay } } }
+$sb = [ordered]@{}; foreach ($k in @("ib", "central", "omo", "bills", "policy", "m2")) { if ($sbv[$k]) { $sb[$k] = $sbv[$k] } elseif ($prev -and $prev.sbv -and $prev.sbv.$k) { $sb[$k] = $prev.sbv.$k; $sstale["sbv.$k"] = if ($prev.sstale -and $prev.sstale."sbv.$k") { [string]$prev.sstale."sbv.$k" } else { $prevDay } } }
 # kỳ đến hạn của nghiệp vụ thị trường mở chỉ tính được khi lịch sử đủ kỳ hạn dài nhất đang dùng (91 ngày); chưa đủ thì ghi rõ, không ước
 if ($sb.omo) { $span = if ($hist.omo.Count) { ([datetime]$hist.omo[-1][0] - [datetime]$hist.omo[0][0]).TotalDays } else { 0 }
   $sb.omoNote = if ($span -ge 91) { "đủ lịch sử nhưng chưa tính bơm/hút ròng (chờ đối chiếu số đáo hạn)" } else { "chưa đủ lịch sử để tính lượng đến hạn (có $([int]$span) ngày, cần 91)" } }

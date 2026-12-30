@@ -268,6 +268,7 @@ function buildMacro(){
   const B=M.sbv||{};
   if(B.central&&num(B.central.v)) inf("Tỷ giá trung tâm USD/VND",f0.format(B.central.v),B.central.doc?"văn bản "+B.central.doc:"","Ngân hàng Nhà nước",B.central.d,"https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1");
   if(M.vcb&&num(M.vcb.sell)) inf("Tỷ giá USD/VND thương mại (bán ra)",f0.format(M.vcb.sell),"mua chuyển khoản "+f0.format(M.vcb.transfer),"Vietcombank",M.vcb.d);
+  if(B.ib&&B.ib.d&&B.ib.r&&num(B.ib.r["Qua đêm"])) inf("Liên ngân hàng qua đêm (bình quân, chỉ hiển thị)",P(B.ib.r["Qua đêm"],2),["1 Tuần","1 Tháng","3 Tháng"].filter(k=>num(B.ib.r[k])).map(k=>k.toLowerCase()+" "+P(B.ib.r[k],2)).join(", "),"Ngân hàng Nhà nước",B.ib.d,"https://sbv.gov.vn/l%C3%A3i-su%E1%BA%A5t1");
   if(B.omo&&B.omo.d) inf("Thị trường mở (ngày gần nhất)",num(B.omo.total)?f0.format(B.omo.total)+" tỷ đồng":"không có giao dịch",(B.omo.rows||[]).map(r=>r.tenor+" ngày "+nf(2).format(r.rate)+"%").slice(0,3).join(", ")+(B.omoNote?" · "+B.omoNote:""),"Ngân hàng Nhà nước",B.omo.d);
   if(B.bills&&B.bills.auction) inf("Tín phiếu NHNN (đợt gần nhất)",num(B.bills.vol)?f0.format(B.bills.vol)+" tỷ đồng":"—",(B.bills.tenor?"kỳ hạn "+B.bills.tenor+" ngày":"")+(B.bills.maturity?", đến hạn "+dmy(B.bills.maturity):""),"Ngân hàng Nhà nước",B.bills.auction);
   return {items:it,info,score,n:it.length};
