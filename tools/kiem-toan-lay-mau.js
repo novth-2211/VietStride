@@ -3,6 +3,7 @@
    PHAN=tham-do: vài mã, đủ mọi trường, để biết tên chỉ tiêu và cấu trúc báo cáo tài chính.
    PHAN=nhom-tai-chinh: ngân hàng (mẫu 101–103), chứng khoán (89–91), bảo hiểm (411–413), các dòng chính 8 quý.
    PHAN=toan-kho: mọi mã, chỉ số mới nhất kèm ngày báo cáo của từng chỉ số; các dòng chính của BCTC 8 quý để tính lại; loại mẫu BCTC của nhóm tài chính. */
+/* PHAN=von-lich-su: vốn hóa 51003 mọi mã, mọi phiên trong khoảng TU..DEN (kiểm số cổ phiếu có đúng thời điểm không); 8 mã lệch lấy từ 2015. */
 "use strict";
 const zlib=require("zlib"), V="https://api-finfo.vndirect.com.vn/v4", UA={headers:{"User-Agent":"Mozilla/5.0 (compatible; VietStride)","Accept":"application/json"}};
 const ITEMS="51003,51006,51007,51012,51023,51030,51033,51055,52001,52002,52005,52015,52016,52021,53006,53007,53023,53030,53031,53032,53034,53035,53038,53041,53043,53044,53047,53048,53049,53051,53053,53060,54018,55001,55002,56006,56007,57012,57016,57017,57031,57050,57052,57066";
@@ -32,4 +33,9 @@ async function toanKho(){
   const run=async()=>{ while(jobs.length) await jobs.shift()(); }; await Promise.all([1,2,3,4,5,6].map(run));
   console.log("mã",codes.length,"có chỉ số",Object.keys(L).length,"có BCTC",Object.keys(S).length); out("chiso",L); out("bctc",S); out("taichinh",{X,F});
 }
-(async()=>{ if(process.env.PHAN==="toan-kho") await toanKho(); else if(process.env.PHAN==="nhom-tai-chinh") await nhomTaiChinh(); else if((process.env.PHAN||"tham-do")==="tham-do") await thamDo(); console.log("Yêu cầu lỗi:",err); })().catch(e=>{ console.log("::error::"+e.stack); process.exit(1); });
+async function vonLichSu(){
+  const T=process.env.TU, E=process.env.DEN, days=[...new Set((await get(`/vnmarket_prices?q=code:VNINDEX~date:gte:${T}~date:lte:${E}&size=1000&fields=date`)).map(x=>x.date))].sort(), M={}, jobs=days.map((d,i)=>async()=>{ const R=await get(`/ratios?q=itemCode:51003~reportDate:${d}&size=3000&fields=code,value`); if(R.length>=3000) console.log("CẮT BỚT",d); for(const r of R) if(r.value>0&&/^[A-Z0-9]{3}$/.test(r.code)) (M[r.code]=M[r.code]||{})[i]=+r.value.toPrecision(7); });
+  const run=async()=>{ while(jobs.length) await jobs.shift()(); }; await Promise.all([1,2,3,4].map(run)); console.log("phiên",days.length,"mã",Object.keys(M).length); out("von-"+T,{days,M});
+  if(E>="2026-12"){ const g={}; for(const c of G8) g[c]={cap:await get(`/ratios?q=code:${c}~itemCode:51003&size=5000&sort=reportDate:desc&fields=value,reportDate`),px:await get(`/stock_prices?q=code:${c}~date:gte:2014-01-01&size=5000&sort=date:desc&fields=date,close,average,basicPrice`),eps:await get(`/ratios?q=code:${c}~itemCode:53007,52015,51023&size=1000&fields=itemCode,value,reportDate`),ev:await get(`/events?q=code:${c}~locale:VN&size=1000`),st:await get(`/stocks?q=code:${c}`)}; out("tammma2",{g,mau:await get(`/ratios?q=code:HPG~itemCode:51003~reportDate:2025-06-02`)}); }
+}
+(async()=>{ if(process.env.PHAN==="von-lich-su") await vonLichSu(); else if(process.env.PHAN==="toan-kho") await toanKho(); else if(process.env.PHAN==="nhom-tai-chinh") await nhomTaiChinh(); else if((process.env.PHAN||"tham-do")==="tham-do") await thamDo(); console.log("Yêu cầu lỗi:",err); })().catch(e=>{ console.log("::error::"+e.stack); process.exit(1); });
