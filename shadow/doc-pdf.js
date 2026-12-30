@@ -87,20 +87,29 @@ const HET = /^(căn cứ|kính gửi|nơi nhận|hội đồng quản trị$|quy
 const TIEU_DE_VB = /^\W*(NGHỊ QUYẾT|QUYẾT ĐỊNH)(?!\s*:)/u, MO_DAU = /^[(“"\W\d]{0,6}(Về |Thông qua|Phê duyệt|Tạm dừng|Tạm hoãn|Hủy|Không thông qua|Gia hạn|Thay thế|Điều chỉnh|Triển khai|Chấp thuận|Bổ nhiệm|Miễn nhiệm|Chấm dứt|Dừng )/u;
 /* vào: chuỗi, hoặc [{p, s, dongTinCay}] để mỗi dòng trích ra biết số trang và độ rõ của OCR */
 function tachY(s) {
-  const TR = typeof s === "string" ? [{ p: null, s }] : s, D = [], VT = []; for (const t of TR) { let q = 0; t.s.split(/\n/).forEach((d, i) => { const g = gon(d); if (g) { D.push(g); VT.push([t.p, t.dongTinCay ? t.dongTinCay[i] ?? null : null, q++]); } }); }
+  const TR = typeof s === "string" ? [{ p: null, s }] : s, D = [], VT = []; for (const t of TR) { let q = 0; t.s.split(/\n/).forEach((d, i) => { const g = gon(d); if (g && !/\.{6,}|…{2,}|(\. ){5,}/.test(g)) { D.push(g); VT.push([t.p, t.dongTinCay ? t.dongTinCay[i] ?? null : null, q++]); } }); }
   let I = 0, VB = false; const out = [], add = (loai, x) => { if (loai === "trich-yeu" || loai === "noi-dung") { const c = x.search(/[\s\-–_.:;"”]+(Căn cứ\s*[:\p{Lu}]|H[ỘO]I\s?[ĐD][ỒÔO]NG\s?QU[ẢÁA]+N|Re\s*:)/u); if (c > 12) x = x.slice(0, c); } x = gon(x).replace(/^[\s:.\-–"“(]+|[\s"”)]+$/g, ""); if (x.length > 12 && !/^(information|content|contents|re|ref)\b/i.test(x) && !out.some(y => y.s === x)) out.push({ loai, s: x.slice(0, 400), ...(VB && loai !== "noi-dung" ? { vb: true } : {}), ...(VT[I] && VT[I][0] ? { trang: VT[I][0] } : {}), ...(VT[I] && VT[I][1] != null ? { tinCay: VT[I][1] } : {}) }); };
   const noi = (i, first, k = 3) => { let x = first; for (let j = i + 1; j < Math.min(D.length, i + 1 + k); j++) { if (HET.test(D[j]) || /[.;:]$/.test(x)) break; x += " " + D[j]; } return x; };
   /* quy chế, quy định đính kèm cũng đánh số "Điều": chỉ lấy tới trước phần đó */
   const qc = D.findIndex(d => /^Điều\s*\d+\W+(quy định chung|phạm vi điều chỉnh|giải thích (thuật ngữ|từ ngữ)|đối tượng áp dụng)/iu.test(d));
+  let NGHI = false; const NGAN = Math.max(...TR.map(t => t.p || 1)) <= 6;
   D.forEach((d, i) => {
-    let m; I = i; if (TIEU_DE_VB.test(d)) VB = true; else if (/^\W*(TỜ TRÌNH|BIÊN BẢN|DỰ THẢO|GIẤY ĐỀ NGHỊ|ĐƠN |CÔNG BỐ THÔNG TIN|PHƯƠNG ÁN|QUY CHẾ|THÔNG BÁO)/u.test(d)) VB = false;   // dòng nằm dưới tiêu đề NGHỊ QUYẾT, QUYẾT ĐỊNH của chính văn bản
+    let m; I = i; if (/^\W*QUY[ẾÉÈE]T NGHỊ|^\W*QUY[ẾÉÈE]T ĐỊNH\W*:/u.test(d)) NGHI = true;
+    /* thông báo tình trạng chứng khoán của Sở: từng diện là một dòng */
+    if ((m = d.match(/^\W*(?:\d\W+)?(Cổ phiếu \p{Lu}{3}\p{Lu}?\d? (?:được |bị |tiếp tục )*(?:đưa|giữ nguyên|duy trì|chuyển|ra khỏi).{5,})$/u))) add("muc", noi(i, m[1], 1));
+    if ((m = d.match(/^\W*(Diện (?:hạn chế|cảnh báo|kiểm soát|đình chỉ|tạm ngừng).{5,})$/iu)) && /(đồng thời|tiếp tục|vẫn)[^.]{0,40}(theo dõi|thuộc|ở) /iu.test(D.slice(Math.max(0, i - 14), i).join(" "))) add("muc", "Tiếp tục thuộc " + noi(i, m[1], 1));
+    /* thông báo, công văn ngắn (không phải nghị quyết) nêu thẳng một rủi ro nặng ở thân bài */
+    if (NGAN && !VB && (m = d.match(/khởi tố|bắt tạm giam|không còn đáp ứng (?:đủ )?điều kiện (?:là|về)|trường hợp bị hủy tư cách|mở thủ tục phá sản|mất khả năng thanh toán/iu)) && !/^\W*Căn cứ|Luật|Thông tư|Nghị định/u.test(d)) add("canh-bao", [D[i - 1], d, D[i + 1] || ""].join(" "));
+    if ((m = d.match(/^\W*Chức vụ được (bổ nhiệm|bầu)[^:]{0,60}:\s*(.{4,})$/iu))) add("nhan-su", "Bổ nhiệm chức vụ " + m[2]);
+    /* lớp chữ PDF xếp sai thứ tự làm rời "Điều 2:" khỏi nội dung: dòng mở đầu bằng "Thông qua…" sau phần Quyết nghị vẫn là một nội dung */
+    if (NGHI && VB && /^(Thông qua|Phê duyệt|Chấp thuận) (?!các nội dung|toàn văn|biên bản|dự thảo|quy chế)\p{Ll}.{12,}$/u.test(d)) add("muc", noi(i, d, 2)); if (TIEU_DE_VB.test(d)) VB = true; else if (/^\W*(TỜ TRÌNH|BIÊN BẢN|DỰ THẢO|GIẤY ĐỀ NGHỊ|ĐƠN |CÔNG BỐ THÔNG TIN|PHƯƠNG ÁN|QUY CHẾ|THÔNG BÁO)/u.test(d)) VB = false;   // dòng nằm dưới tiêu đề NGHỊ QUYẾT, QUYẾT ĐỊNH của chính văn bản
     /* tên nghị quyết viết ngay dưới chữ "NGHỊ QUYẾT", không có "V/v": lấy dòng đầu tiên mở bằng động từ quyết định, trước phần "Căn cứ" */
     if (TIEU_DE_VB.test(d)) for (let j = i + 1; j < Math.min(D.length, i + 6) && !/^\W*Căn cứ/iu.test(D[j]); j++) if (MO_DAU.test(D[j]) && !/^\W*V\/v/iu.test(D[j])) { I = j; add("trich-yeu", noi(j, D[j].replace(/^[(“"\W\d]{0,6}(?=\p{L})/u, "").replace(/^Về việc\s*/iu, ""), 2)); I = i; break; }
     if (qc >= 0 && i >= qc) return;
     if ((m = d.match(/^\W*Đảm nhận chức vụ\s*:\s*(.+)$/iu))) add("nhan-su", "Bổ nhiệm " + m[1]);
     if ((m = d.match(/^\W*(?:Không còn đảm nhận chức vụ|Miễn nhiệm chức vụ)\s*:\s*(.+)$/iu))) add("nhan-su", "Miễn nhiệm " + m[1]);
     if ((m = d.match(/^(?:\d{1,2}(?:\.\d)?[.)]|[-+•])\s*((?:Bổ nhiệm|Miễn nhiệm|Bãi nhiệm|Bầu(?!\s+(?:Đoàn|Ban|Chủ tọa|Tổ|Thư ký))|Thôi giữ).+)$/iu))) add("nhan-su", noi(i, m[1], 2));
-    if ((m = d.match(/^[(“"]?\s*(?:V\/v|[VW][^\s:]{0,3}\s*(?=:)|(?<=^\()[VW][^\s:\p{L}]{1,3}(?=\s+\p{Lu})|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && VT[i][2] < 45) add("trich-yeu", noi(i, m[1], 2));
+    if ((m = d.match(/^[(“"]?\s*(?:V\/v|[VW][^\s:]{0,3}\s*(?=:)|(?<=^\()[VW][^\s:\p{L}]{1,3}(?=\s+\p{Lu})|Về việc|Trích yếu)\s*[:.]?\s*(.+)$/iu)) && VT[i][2] < 45 && (VB || (VT[i][0] || 1) <= 4)) add("trich-yeu", noi(i, m[1], 2));
     if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố(?:[^:]*:\s*(.*)| thông tin\s*)$/iu))) add("noi-dung", noi(i, m[1] || "", 3));
     /* nghị quyết đại hội đánh số "2.1. Thông qua…" thay cho "Điều" */
     if ((m = d.match(/^\W*\d{1,2}(?:\.\d{1,2})*[.):\s…]+((?:Đại hội (?:đã )?|HĐQT )?(?:Không thông qua|Không chấp thuận|Thông qua|Chấp thuận|Phê duyệt|Tạm dừng|Hủy|Thống nhất)(?!\p{L}).{8,})$/iu)) && !/chương trình (họp|đại hội)|quy chế (làm việc|tổ chức|bầu cử)|chủ tọa|ban kiểm phiếu|toàn văn|biên bản/iu.test(noi(i, m[1], 1))) add("muc", noi(i, m[1], 2));
@@ -121,7 +130,7 @@ const TRUONG = [
   ["slPhatHanh", "(?:tổng )?số(?: lượng)? (?:cổ phiếu|cổ phần|CP|chứng khoán) (?:dự kiến |đã |được )?(?:chào bán|phát hành|phân phối)(?: thêm)?[^\\d\\n]{0,40}" + N], ["giaPhatHanh", "giá (?:chào bán|phát hành)[^\\d\\n]{0,40}" + N + "\\s*(?:đồng|VND|VNĐ|đ)"],
   ["coTucTienMat", "(?:cổ tức|tạm ứng)[^\\n]{0,80}?" + N + "\\s*%"], ["dongMoiCp", N + "\\s*(?:đồng|VND|VNĐ|đ)\\s*/\\s*(?:01 |1 |một )?(?:cổ phiếu|CP|cp|cổ phần)"],
   ["giaKhoiDiem", "giá khởi điểm[^\\n]{0,30}?" + N + "\\s*(?:đồng|VND|VNĐ)"],
-  ["giaTri", "(?:tổng giá trị|giá trị (?:hợp đồng|giao dịch|chuyển nhượng|góp vốn)|hạn mức|giới hạn (?:tín dụng|cấp tín dụng)|khoản vay|số tiền|vốn góp|tổng mức đầu tư)[^\\d\\n]{0,60}" + N + "\\s*(tỷ|triệu|nghìn|ngàn)?\\s*(?:đồng|VND|VNĐ)"],
+  ["giaTri", "(?:tổng giá trị|giá trị (?:hợp đồng|giao dịch|chuyển nhượng|góp vốn)|hạn mức|giới hạn (?:tín dụng|cấp tín dụng)|khoản vay|số tiền|vốn góp|tổng mức đầu tư|nhu cầu (?:tín dụng|vốn)|cấp tín dụng|dư nợ|giá trị theo mệnh giá|chi phí kiểm toán)(?:\\([^)\\n]{0,50}\\)|[^\\d\\n]){0,70}" + N + "\\s*(?:(tỷ|triệu|nghìn|ngàn)?\\s*(?:đồng|VND|VNĐ)|(?=\\s*\\([^)]{6,160}đồng))"],
 ];
 /* "(Bằng chữ: Hai trăm tỷ đồng…)" là bản ghi thứ hai của cùng con số trong văn bản: dùng để bắt lỗi OCR rơi hoặc thừa số 0 */
 const CHU_SO = { khong: 0, mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
@@ -159,6 +168,9 @@ function soLieu(vao, ocr, o = {}) {
     for (const [k, re] of TRUONG) for (const m of t.matchAll(new RegExp(re, "giu"))) { let v = so(m[1]); if (k === "dongMoiCp" && /mệnh giá[^\d]{0,20}$/iu.test(t.slice(Math.max(0, m.index - 30), m.index))) continue; const dv = m[2] && m[2].toLowerCase(); if (v != null && k === "giaTri") v *= DV[dv] || 1; if (k === "coTucTienMat" && !(v > 0 && v <= 500)) continue;
       const sau = t.slice(m.index + m[0].length), truoc = t.slice(Math.max(0, m.index - 60), m.index + m[0].length);
       if (k === "slPhatHanh" && /đã phát hành|đang lưu hành/iu.test(m[0]) && /(trước|sau) (thời điểm|khi|đợt) phát hành|đang lưu hành/iu.test(t.slice(Math.max(0, m.index - 90), m.index))) continue;   // tổng số cổ phiếu của công ty, không phải số phát hành trong đợt
+      if (/^slPhatHanh|^slDangKy/.test(k) && (/^\s*%/.test(sau) || /không (đăng ký|nộp)/iu.test(truoc))) continue;       // "đã phát hành: 100%"; "không đăng ký mua": không phải số đăng ký
+      if (k === "giaTri" && /(đang lưu|lưu hành|vốn điều lệ|tổng tài sản)[^\d]{0,60}$/iu.test(truoc.slice(0, truoc.length - m[1].length - (m[0].length - m[0].lastIndexOf(m[1]) - m[1].length)))) continue;   // quy mô công ty, không phải giá trị giao dịch
+      if (k === "coTucTienMat" && (/\*\s*$/.test(truoc.slice(0, truoc.lastIndexOf(m[1]))) || /ví dụ|tạm tính|cổ phiếu (để )?trả cổ tức/iu.test(t.slice(Math.max(0, m.index - 140), m.index + m[0].length)))) continue;
       if (/^slPhatHanh|^slDangKy/.test(k) && v < 100) continue;                                                      // "6. [99.698": OCR cắt mất phần sau
       if (/^gia(PhatHanh|KhoiDiem)$/.test(k) && !(v >= 1000 && v <= 2e6)) continue;
       if (k === "giaTri" && (/^\s*trở (lên|xuống)/u.test(sau) || /(nếu|từ) [^.;]{0,40}$/iu.test(truoc.slice(0, -m[0].length)) || v < 1e6)) continue;       // ngưỡng trong quy định, không phải giá trị giao dịch

@@ -192,3 +192,28 @@ test("'thông qua đề xuất' là đã thông qua; 'thông qua đề xuất đ
   assert.equal(k("Nghị quyết HĐQT thông qua đề xuất kế hoạch kinh doanh và phương án vay vốn tại Ngân hàng").quyetDinh, "thong-qua");
   assert.equal(k("Nghị quyết HĐQT thông qua việc đề xuất đại hội đồng cổ đông chia cổ tức").quyetDinh, "de-xuat");
 });
+test("lỗi gặp ở lần đo 30/12: theo đề xuất, để thông qua, chuyển sàn, giao xây dựng kế hoạch, kiểm toán", () => {
+  const f = (t, s) => P.phanLoai({ title: t }, { trichYeu: D.tachY(s) }), NQ = "Nghị quyết Hội đồng quản trị";
+  assert.equal(k("Nghị quyết HĐQT về việc chấp thuận ký kết hợp đồng theo đề xuất của Giám đốc tại Tờ trình số 527").quyetDinh, "thong-qua");
+  assert.equal(k("Thông báo ngày ĐKCC lấy ý kiến cổ đông bằng văn bản để thông qua Nghị quyết ĐHĐCĐ").quyetDinh, "de-xuat");
+  let x = f(NQ, "NGHỊ QUYẾT\nĐiều 1. Thông qua việc triển khai đăng ký niêm yết cổ phiếu tại HOSE.\nĐiều 2. Thông qua việc hủy đăng ký giao dịch cổ phiếu trên sàn UPCoM."); assert.notEqual(x.prio, "P1"); assert.notEqual(x.quyetDinh, "huy-bo");
+  assert.equal(f(NQ, "NGHỊ QUYẾT\nĐiều 1. Hủy đăng ký giao dịch cổ phiếu do công ty không còn là công ty đại chúng.").prio, "P1");
+  assert.notEqual(f(NQ, "NGHỊ QUYẾT\nĐiều 2: Thông qua giao Ban Điều hành triển khai thực hiện đảm bảo chỉ tiêu tài chính Đại hội đồng cổ đông thường niên đã thông qua và Xây dựng kế hoạch kinh doanh năm 2027.").nhom, "ke-hoach");
+  assert.equal(f(NQ, "NGHỊ QUYẾT\nV/v: Phê duyệt đơn vị kiểm toán Báo cáo tài chính năm 2026").nhom, "kiem-toan");
+  assert.equal(k("Đính chính Báo cáo tình hình QTCT bán niên năm 2026").nhom, "quan-tri"); assert.equal(k("Báo cáo thay đổi sở hữu của cổ đông Nguyễn Văn A").nhom, "co-dong-lon");
+});
+test("thông báo tình trạng chứng khoán: ra khỏi một diện nhưng vẫn ở diện khác thì không được hiện là đã ra khỏi", () => {
+  const x = P.phanLoai({ title: "Thông báo về tình trạng chứng khoán của cổ phiếu" }, { trichYeu: D.tachY("1. Cổ phiếu ABC được đưa ra khỏi diện cảnh báo kể từ ngày 21/8/2026\n2. Cổ phiếu ABC giữ nguyên diện cảnh báo như sau:") }); assert.deepEqual([x.nhom, x.prio, x.phu.tinhTrang], ["rui-ro", "P2", "duy-tri"]);
+});
+test("rủi ro nặng nêu trong thân công văn ngắn được lấy ra; mục lục và điều luật viện dẫn thì không", () => {
+  const f = s => P.phanLoai({ title: "Công bố thông tin bất thường" }, { trichYeu: D.tachY([{ p: 1, s }]) });
+  assert.equal(f("Công ty được biết Cơ quan Cảnh sát Điều tra đã\ntiến hành khởi tố bị can đối với ông Nguyễn Văn A.").prio, "P1"); assert.notEqual(f("Căn cứ Luật Chứng khoán quy định trường hợp bị hủy tư cách công ty đại chúng").prio, "P1");
+  assert.equal(D.tachY("ĐIỀU LỆ\nĐiều 5. Việc bầu, bổ nhiệm thành viên................ 23").length, 0);
+});
+test("số liệu: không lấy số không đăng ký mua, tỷ lệ phần trăm, vốn đang lưu hành, phép tính ví dụ; lấy nhu cầu tín dụng và số chỉ có phần bằng chữ", () => {
+  const g = s => D.soLieu(s, true).map(x => [x.k, x.v]);
+  assert.deepEqual(g("Số lượng cổ phiếu cổ đông hiện hữu không đăng ký mua, không nộp tiền mua: 174.915 cổ phiếu."), []); assert.deepEqual(g("tổng số cổ phiếu đã phát hành: 100%."), []);
+  assert.deepEqual(g("Tổng giá trị cổ phiếu đang lưu hành: 181.558.680.000 đồng"), []); assert.deepEqual(g("Ví dụ: số cổ phiếu trả cổ tức được nhận tạm tính là 555*9% = 49,95"), []);
+  assert.deepEqual(g("Tổng nhu cầu tín dụng: 580.411.442.000 VNĐ"), [["giaTri", 580411442000]]);
+  const x = D.soLieu("Giá trị phần vốn góp chuyển nhượng: 920.000.000 (Chín trăm hai mươi triệu đồng)", true)[0]; assert.deepEqual([x.v, x.tinCay], [920e6, "cao"]);
+});

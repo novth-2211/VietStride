@@ -13,7 +13,8 @@ const DOI = "tạm dừng|tạm hoãn|hoãn|dừng|ngừng|hủy|hủy bỏ|bãi
 /* cụm có chữ "hủy", "không", "chưa", "ngừng" nhưng chính là tên sự kiện hoặc mô tả, không phải trạng thái quyết định */
 const CHE = [[G("hủy(?: bỏ)? (?:niêm yết|đăng ký (?:giao dịch|chứng khoán|cổ phiếu|trái phiếu|lưu ký)|tư cách|số lượng|cổ phiếu quỹ|(?:diện |tình trạng )?(?:bị )?(?:cảnh báo|kiểm soát|hạn chế))"), "⟨sk⟩"], [G("(?:tạm )?(?:ngừng|dừng) giao dịch|đình chỉ giao dịch"), "⟨sk⟩"],
   [G("(?:không|chưa) (?:được )?(?:phân phối|chào bán|bán|mua|thực hiện|phát hành) hết|(?:lợi nhuận|cổ phiếu|cổ phần)[^,;]{0,25} (?:chưa|không) phân phối|chưa phân phối|không (?:còn|đáp ứng|điều hành|chuyên trách|chuyển đổi|kèm|có tài sản|thực hiện quyền|hưởng quyền|quá|thấp hơn|vượt quá|bao gồm|giới hạn)|(?:chưa|không) (?:họp|tổ chức (?:đại hội|họp))"), "⟨mt⟩"],
-  [G("(?:cổ đông|người lao động|nhà đầu tư|cán bộ)[^,;]{0,25} (?:không|chưa|từ chối)(?: thực hiện| đăng ký| nộp tiền)?(?: quyền)? mua"), "⟨mt⟩"]];   // "xử lý cổ phiếu người lao động không mua": không phải công ty không làm
+  [G("(?:cổ đông|người lao động|nhà đầu tư|cán bộ)[^,;]{0,25} (?:không|chưa|từ chối)(?: thực hiện| đăng ký| nộp tiền)?(?: quyền)? mua"), "⟨mt⟩"],
+  [G("(?:theo|xét|căn cứ|trên cơ sở)(?: nội dung| báo cáo,?| các)*(?: và)? (?:đề xuất|đề nghị|kiến nghị|tờ trình)"), "⟨mt⟩"]];   // "chấp thuận hợp đồng theo đề xuất của Giám đốc": đã chấp thuận. Dòng trên: "xử lý cổ phiếu người lao động không mua": không phải công ty không làm
 const soDau = t => { const m = t.match(/từ (?:mức )?([\d.,]+)\s*(%|tỷ|triệu|nghìn|đồng)?[^\d]{0,30}?(?:lên|xuống|thành|sang|còn)(?: mức| còn)? ([\d.,]+)\s*(%|tỷ|triệu|nghìn|đồng)?/u); if (!m || (m[2] && m[4] && m[2] !== m[4])) return 0; const f = x => +x.replace(/[.,]$/, "").replace(/\.(?=\d{3})/g, "").replace(",", "."), a = f(m[1]), b = f(m[3]); return a && b ? Math.sign(b - a) : 0; };
 
 function xet(t0, nhom, b) {
@@ -44,6 +45,7 @@ function xet(t0, nhom, b) {
   if ((m = t.match(W(`(?:${QD}) (?:các |nội dung )?(?:đề xuất|đề nghị|kiến nghị)(?! (?:đại hội|đhđcđ|cổ đông|cơ quan|ubcknn|ủy ban))`)))) return ra("thong-qua", m);   // "thông qua đề xuất phương án vay vốn": đề xuất đã được chấp thuận
   if (!/đại hội|đề cử|ứng cử/.test(t) && (m = t.match(W(`(?:${QD})(?=[^;]{5,}danh sách[^;]*dự kiến)`)))) return ra("thong-qua", m);
   if ((m = t.match(W("(?:để |việc |nội dung |tài liệu |phương án )?trình (?:đại hội|đhđcđ|cổ đông|cơ quan|cấp có)|đề xuất|đề nghị|kiến nghị|xin (?:ý kiến|chủ trương|phê duyệt)|lấy ý kiến cổ đông[^,;]{0,20} về|nhân sự dự kiến|danh sách[^,;]{0,20} dự kiến|dự kiến (?:bầu|phát hành|chào bán|chia|trả|chi trả|thực hiện|mua|bán|thành lập|đầu tư|triển khai)|đăng ký (?:mua|bán|giao dịch)(?! cuối| nước)")))) return ra("de-xuat", m);
+  if ((m = t.match(W(`(?:để|nhằm) (?:${QD})`))) && !W(QD).test(t.slice(0, m.index))) return ra("de-xuat", m);   // "lấy ý kiến cổ đông để thông qua nghị quyết": chưa thông qua
   if ((m = t.match(W(QD)))) return ra("thong-qua", m);
   if ((m = t.match(W("tờ trình|dự thảo")))) return ra("de-xuat", m);
   if ((m = t.match(W("nghị quyết|quyết định|bổ nhiệm|miễn nhiệm|bãi nhiệm|bầu|triển khai|ký(?: kết)? (?:hợp đồng|thỏa thuận)|đưa[^,;]{0,40} (?:vào|ra khỏi)|trúng thầu")))) return { ...ra("thong-qua", m), ro: false };
