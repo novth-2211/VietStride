@@ -38,6 +38,10 @@ test("số liệu: đọc đúng dấu chấm nghìn, có câu gốc, ngày sai 
   const s = D.soLieu("Số lượng cổ phiếu chào bán: 25.000.000 cổ phiếu. Giá chào bán: 12.500 đồng/cổ phiếu. Ngày đăng ký cuối cùng: 31/02/2026.", false);
   assert.deepEqual(s.map(x => [x.k, x.v]), [["slPhatHanh", 25000000], ["giaPhatHanh", 12500]]); assert.ok(s.every(x => x.cau && x.nhan === "chu-chua-xac-minh"));
 });
+test("trang chụp chỉ có khung chữ ký số thì phải OCR", () => {
+  const ky = "Digitally signed by CÔNG TY CỔ PHẦN THỬ NGHIỆM ĐÔ THỊ\nDN: C=VN, S=HÀ NỘI, CN=CÔNG TY CỔ PHẦN THỬ NGHIỆM\nReason: I am the author of this document\nDate: 2026.12.23 15:37:46+07'00'\nFoxit PDF Reader Version: 2024.4.0\nCÔNG TY CỔ PHẦN THỬ NGHIỆM ĐÔ THỊ ".repeat(3);
+  assert.equal(D.trangCoChu(ky), false); assert.equal(D.trangCoChu(ky + "Điều 1. Thông qua việc chi trả cổ tức bằng tiền cho các cổ đông hiện hữu của công ty theo danh sách chốt tại ngày đăng ký cuối cùng. ".repeat(4)), true);
+});
 test("che số giấy tờ, điện thoại, email", () => {
   const s = D.che("CCCD số 001099012345, điện thoại 0912 345 678, a.b@c.vn; giá trị 1.250.000.000 đồng"); assert.ok(!/001099|0912|@/.test(s)); assert.ok(s.includes("1.250.000.000"));
 });
