@@ -25,7 +25,7 @@ Cập nhật: 30/12/2026, sau khi đo lại trên bộ nhãn 2.2. **Chưa khóa 
 - Bộ phân loại: `shadow/phan-loai.js`, phiên bản **2.2-shadow**, commit `d8cd1f1`.
 - Bảng chuyển sang nhóm M9-3: `tools/m9-3-nhan.js`, phiên bản **nhap-3**.
 - M9-3 chỉ dùng nhãn từ **tiêu đề**. Nhãn đọc từ PDF chưa dùng, vì ở lần đo mới nhất mức P1 từ PDF còn báo nhầm 8 lần so với 12 lần đúng.
-- **Đổi so với bản trước rất ít:** 134 trong 184.898 tin đổi nhóm. Đáng kể nhất là 5 tin phát hành bị bản trước hiểu ngược, ví dụ VTZ và HCD *rút* hồ sơ chào bán, C47 *tạm ngừng* chào bán. Nay cả 5 nằm ở nhóm hủy, dừng.
+- **Đổi so với bản trước rất ít:** 134 trong 184.898 tin đổi nhóm. Đáng kể nhất là 6 tin phát hành bị bản trước hiểu ngược, ví dụ VTZ và HCD *rút* hồ sơ chào bán, C47 *tạm ngừng* chào bán. Nay cả 6 nằm ở nhóm hủy, dừng.
 - Có phiên bản nhãn mới thì phải đo lại mục 2, 3 và 5 trước khi khóa.
 
 ### 2.2 Nhóm và số đếm
@@ -107,6 +107,8 @@ Tiêu chí đặt trước: chênh chuẩn hóa của cả bốn đại lượng
 | C1 | 0,078 | 0,075 | 0,068 | 98% |
 | C2 | 0,029 | 0,031 | 0,026 | 97% |
 | D1 | 0,060 | 0,048 | 0,033 | 96% |
+
+*Bảng đo với nhãn 2.1 để chỉ thay một yếu tố mỗi lần. Đo lại với nhãn 2.2 ở mức phạt 0,25: R1, C1, C2 giữ nguyên, D1 là 0,032. Cả bốn nhóm vẫn đạt.*
 
 **Vì sao R1 đổi từ đạt sang không đạt?** Không phải vì 51003 kém. Vốn hóa của chính các mã có tin gần như không đổi: hai cách tính chênh trung vị 0,01–0,03%, chỉ 17 trong 1.169 tin chênh trên 20%. Nhưng một số mã đối chứng đổi vốn hóa, nên 34% tin R1 đổi ít nhất một đối chứng. R1 chỉ có 143 tin và vốn nằm sát ngưỡng, thay đổi nhỏ là đủ vượt.
 
