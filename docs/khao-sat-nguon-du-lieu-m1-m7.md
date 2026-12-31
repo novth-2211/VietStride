@@ -1,10 +1,10 @@
 # Khảo sát nguồn dữ liệu cho M1 và M7
 
-Ngày lập: 29/12/2026, cập nhật 10:00 ngày 30/12/2026. **Kết quả tạm thời.**
+Ngày lập: 29/12/2026, cập nhật 07:30 ngày 31/12/2026. **Kết quả tạm thời.**
 
-**M1A, M1B, M3, M7: PENDING** (bạn quyết định ngày 30/12/2026). Đủ 1/5 phiên thường. Còn 30, 31/12/2026, 04 và 05/01/2027.
+**M1A, M1B, M3, M7: PENDING** (bạn quyết định ngày 30/12/2026). Đủ 2/5 phiên thường. Còn 31/12/2026, 04 và 05/01/2027.
 
-**Phiên 29/12 không đạt mức P95 120 giây.** Số gốc là P50 75, P95 386, P99 3.536 giây. Nguyên nhân chính là VNDirect, không phải cách đo. Nếu luôn giữ bản mới nhất, P95 vẫn là 252 giây. Chi tiết ở mục 7.1b.
+**Cả hai phiên đều không đạt mức P95 120 giây:** 29/12 là 386 giây, 30/12 là 384 giây. Nguyên nhân chính là VNDirect, không phải cách đo. Nếu luôn giữ bản mới nhất, P95 của cả hai phiên vẫn là 252 giây. Chi tiết ở mục 7.1b và 7.1c.
 
 Ký hiệu: **[Đo]** số đo được; **[Ước tính]** số suy ra; **[Giả định]** chưa có bằng chứng.
 
@@ -107,6 +107,22 @@ Trả lời từng điểm bạn yêu cầu kiểm tra:
 | Múi giờ, cách đo | Không lệch múi giờ (trễ nhỏ nhất 12 giây). Cách đo có một điểm chưa tốt: tính cả nghỉ trưa |
 
 Không loại lần đọc nào. Công cụ đo giữ nguyên để năm phiên so được với nhau.
+
+### 7.1c Phiên 30/12 so với 29/12 [Đo]
+
+| Chỉ tiêu | 29/12 | 30/12 |
+|---|---|---|
+| Lần đọc trong giờ khớp lệnh | 240 | 239 (1 lần lỗi) |
+| **Số gốc, P50 / P95 / P99 (giây)** | 75 / **386** / 3.536 | 84 / **384** / 5.530 |
+| Tính lại từ 13:00, P95 / P99 | 374 / 495 | 383 / 492 |
+| Luôn giữ bản mới nhất, P95 / P99 | 252 / 268 | 252 / 324 |
+| Số lần trễ trên 120 giây | 85 | 105 |
+| Do nguồn trả bản cũ | 57 | 64 |
+| Do nguồn chưa cập nhật | 26 | 39 |
+| Do nghỉ trưa bị tính vào | 2 | 2 |
+| Nến khớp khối lượng ngày | 48/48 mã | 48/48 mã |
+
+Hai phiên cho kết quả gần như nhau, nên độ trễ là đặc điểm lặp lại của nguồn. P99 ngày 30/12 cao hơn vì có 5 lần đọc từ 13:00 đến 13:05 dính mốc 11:30, trong đó 3 lần là bản cũ. Danh sách 105 lần: [do-tre-bat-thuong-phien-30122026.csv](do-tre-bat-thuong-phien-30122026.csv).
 
 ### 7.2 Độ chính xác so với nguồn khác [Đo]
 
@@ -218,3 +234,4 @@ Giới hạn số lần gọi của VNDirect không được công bố. Khảo 
 | 29/12, 14:45 | Bản đầu, 0/5 phiên thường, chỉ có số buổi sáng |
 | 30/12, 09:40 | Đủ 1/5 phiên, thêm số trọn phiên 29/12; nến khớp khối lượng ngày 48/48 mã |
 | 30/12, 10:00 | Ghi quyết định PENDING. Điều tra 85 lần đọc trễ, thêm mục 7.1b và tệp CSV |
+| 31/12, 07:30 | Đủ 2/5 phiên. Thêm phiên 30/12 (mục 7.1c, tệp CSV), tổng hợp ở run `52869743893` |

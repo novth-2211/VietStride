@@ -1,22 +1,25 @@
 # Báo cáo giám sát 2C, 5 ngày giao dịch (22–28/12) và ngày 29/12
 
-Ngày lập: 30/12/2026, cập nhật lúc 10:00 cùng ngày. Nguồn số: `/daily`, `/stats` và `/health` của bộ thu thập, danh sách tin của HOSE và HNX, sổ sự kiện (một lượt đọc, bạn đã cho phép). Báo cáo này trả phần còn nợ ở mục 1.5 của `giam-sat-2c.md`.
+Ngày lập: 30/12/2026, cập nhật lúc 07:30 ngày 31/12/2026. Nguồn số: `/daily`, `/stats` và `/health` của bộ thu thập, danh sách tin của HOSE và HNX, sổ sự kiện (một lượt đọc, bạn đã cho phép). Báo cáo này trả phần còn nợ ở mục 1.5 của `giam-sat-2c.md`.
 
 ## Kết luận
 
-**2C: CONDITIONAL PASS** (bạn quyết định ngày 30/12/2026). Bản sửa đối chiếu tin đã chạy thật, không phát hiện lỗi mới do bản sửa.
+**2C: CONDITIONAL PASS** (bạn quyết định ngày 30/12/2026).
+
+**Hai số còn thiếu đã có và đều đạt.** Ngày 30/12 là ngày trọn vẹn đầu tiên theo bộ đếm mới: 223/223 tin của sở được nhận trực tiếp, bỏ sót 0%. Chu kỳ hạn mức đầy đủ đầu tiên dùng 76% dòng đọc.
 
 | Tiêu chí | Kết quả | Đánh giá |
 |---|---|---|
 | Tốc độ nhận tin HOSE | Trung vị 13–30 giây, P95 dưới 1 phút ở cả 6 ngày | Đạt |
 | Tốc độ nhận tin qua VNDirect | Trung vị 24–33 phút, P95 53–74 phút | Chậm do nguồn |
-| Độ phủ HOSE, khớp từng mã tin | 28/12: 85/85. 29/12: 101/101 | Đạt. Tỷ lệ bỏ sót trọn ngày theo bộ đếm mới: chờ sau 00:05 ngày 31/12 |
+| Độ phủ HOSE, khớp từng mã tin | 28/12: 85/85. 29/12: 101/101 | Đạt |
+| Tỷ lệ bỏ sót trọn ngày 30/12, bộ đếm mới | HOSE 0/138, UPCoM 0/85 | Đạt, 1 ngày |
 | Độ phủ UPCoM, khớp từng mã tin | 28/12: 71/71. 29/12: 60/60 | Đạt, 2 ngày |
-| Độ phủ khung 16–18h | 29/12: HOSE 62/62, UPCoM 25/25 | Đạt, 2 ngày |
+| Độ phủ khung 16–18h | 29/12: HOSE 62/62, UPCoM 25/25. 30/12: 42/42 và 26/26 | Đạt, 3 ngày |
 | Cảnh báo nghi trùng | 12/149 trong 7 ngày; cả 10 cảnh báo P1 là văn bản khác nhau | Bộ đếm báo nhầm, xem mục 3.2 |
 | Email P1 của mã vốn hóa nhỏ | Trung vị 14 giờ, lâu nhất 61,4 giờ | Đúng thiết kế cũ; đã thêm bản tin 20:30, mục 2.5 |
-| Thu thập liên tục | 5 ngày đầu đủ 1.440 phút; 29/12 thiếu 157 phút | Chưa đạt trọn vẹn |
-| Hạn mức đọc Cloudflare | 28/12 dùng 102% hạn mức | Đã sửa 29/12. Chờ trọn chu kỳ, 07:00 ngày 31/12 |
+| Thu thập liên tục | 30/12 đủ 1.440 phút, 13 phút có lỗi; 29/12 thiếu 157 phút | 6/7 ngày đủ |
+| Hạn mức đọc Cloudflare | 28/12 dùng 102%; 30/12 dùng 76% | Đạt, 1 chu kỳ. Cần theo dõi vì bảng còn lớn dần |
 
 **Thay đổi đáng kể nhất:** từ 29/12, tin của nhóm 299 mã đến thẳng từ HOSE sau khoảng 31 giây, thay vì khoảng 32–35 phút qua VNDirect trước ngày chuyển sàn.
 
@@ -104,7 +107,7 @@ Ba mã có vốn hóa dưới 1.000 tỷ nên thuộc nhóm B. Tổng kết ngà
 
 ### 2.5 Tác động của việc đổi chính sách
 
-**Bạn đã chọn thêm bản tin 20:30** (30/12/2026). Đã triển khai ở commit `fc1e294`; lần gửi thật đầu tiên là 20:30 ngày 30/12.
+**Bạn đã chọn thêm bản tin 20:30** (30/12/2026). Đã triển khai ở commit `fc1e294`. Lần gửi thật đầu tiên lúc 20:30:11 ngày 30/12, gồm 3 tin. Ngày 30/12, cả 17 cảnh báo P1 đều được gửi trong ngày; HOSE P1 từ cảnh báo đến lúc gửi: P50 21 giây, P95 2,3 giờ.
 
 Tính trên 15 tin P1 nhóm B của HOSE, 22–29/12:
 
@@ -144,6 +147,8 @@ So tập mã tin của sở với tập mã tin trong sổ, không so số lư�
 - UPCoM có 60 mã tin, còn báo cáo trước ghi 59. Số 59 đếm sự kiện nhận từ UPCoM đầu tiên, còn 60 đếm mã tin, nên hai số khác nhau.
 - UPCoM ngày 28/12: đọc trực tiếp chỉ bắt đầu lúc 17:42, nên phần lớn tin trước đó được bổ sung mã tin sau.
 - Các ngày 22–25/12 không kiểm được theo từng mã, vì sổ trên trang chỉ giữ 3 ngày.
+
+- **30/12:** bộ đếm khớp theo mã tin 138/138 tin HOSE và 85/85 tin UPCoM, không có tin nạp bù. Đây cũng là ngày trên 100 tin đầu tiên chạy bằng bản sửa. HNX niêm yết có 0 tin. Số của 16–18h là 42 và 26 tin theo danh sách của sở; cả ngày không sót nên khung này cũng không sót.
 
 ### 3.2 Bộ đếm và nguyên nhân
 
@@ -191,6 +196,7 @@ Bộ đếm coi hai tin là trùng khi cùng mã, cách dưới 36 giờ và ti�
 | 25/12 | 1.440/1.440 | 58 | 4.117.094 | 82% | 10.276 |
 | 28/12 | 1.440/1.440 | 47 | 5.079.048 | 102% | 13.382 |
 | 29/12 | 1.283/1.440 | 18 | 4.303.974 | 86% | 9.103 |
+| 30/12 | 1.440/1.440 | 13 | 3.613.640 | 72% | 10.933 |
 
 - **29/12 thiếu 157 phút** do sự cố rạng sáng (khoảng 05:06–07:44), khi hạn mức đọc bị vượt.
 - **Sau bản sửa:** từ 07:00 đến 09:57 ngày 30/12 dùng 409.967 dòng, khoảng 2.300 dòng mỗi phút, tương đương 3,3 triệu dòng mỗi ngày (67% hạn mức) **[Ước tính]**.
@@ -199,16 +205,16 @@ Bộ đếm coi hai tin là trùng khi cùng mã, cách dưới 36 giờ và ti�
 
 ### 5.1 Số của Cloudflare (ngày tính theo UTC, từ 07:00 đến 07:00)
 
-| Chỉ số | 28/12 | 29/12, đến 01:03 ngày 30/12 | Hạn mức mỗi ngày |
-|---|---|---|---|
-| CPU Worker, P50 / P99 | 0,6 / 1,6 ms | – / 2,4 ms | 10 ms mỗi lượt |
-| CPU Durable Object, P50 / P99 | 16,7 / 95,7 ms | 25,6 / 101,6 ms | – |
-| GB-giây | 226 | 382 | 13.000 |
-| Dòng đọc | 5.108.556 (102%) | 3.239.106 (65%) | 5.000.000 |
-| Dòng ghi | 13.042 | 11.684 | 100.000 |
-| Lượt ghi KV | 305 | 223 | 1.000 |
+| Chỉ số | 28/12 | 29/12 | **30/12, chu kỳ đầy đủ sau khi sửa** | Hạn mức mỗi ngày |
+|---|---|---|---|---|
+| CPU Worker, P50 / P99 | 0,6 / 1,6 ms | 0,6 / 2,2 ms | 0,6 / 2,0 ms | 10 ms mỗi lượt |
+| CPU Durable Object, P50 / P99 | 16,7 / 95,7 ms | 23,9 / 96,2 ms | 26,2 / 98,0 ms | – |
+| GB-giây | 226 | 441 | 500 (4%) | 13.000 |
+| Dòng đọc | 5.108.556 (102%) | 3.909.977 (78%) | **3.816.400 (76%)** | 5.000.000 |
+| Dòng ghi | 13.042 | 13.202 | 12.390 (12%) | 100.000 |
+| Lượt ghi KV | 305 | 287 | 383 (38%) | 1.000 |
 
-Chỉ dòng đọc từng vượt hạn mức. Ngày 29/12 vừa là ngày sửa vừa có đoạn ngừng, nên chưa dùng để kết luận.
+Số lấy từ lượt `52869569598`, 07:21 ngày 31/12. Mức 76% cao hơn ước tính 67% của tôi hôm qua, vì buổi chiều và tối có nhiều tin hơn buổi sáng. Còn dư 24%. Dữ liệu trong kho vẫn tăng mỗi ngày nên cần xem lại số này hằng tuần.
 
 ## 6. Bản sửa đối chiếu tin
 
@@ -218,7 +224,7 @@ Chỉ dòng đọc từng vượt hạn mức. Ngày 29/12 vừa là ngày sửa
 | Đã kiểm thử | 210/210 kiểm thử đạt. Đủ 9 cỡ 0, 1, 90, 91, 100, 101, 200, 201, 500 tin; tin ở nhiều trang; trùng nguồn; đính chính, thay thế; lỗi giữa các nhóm; nguồn rỗng hoặc thiếu |
 | Đã triển khai | Commit `7d5021b`, 09:38 ngày 30/12, run `52664445550` và `52664445600` thành công |
 | Đã kiểm chứng trên dữ liệu thật | Bộ thu thập chạy đủ từng phút, không nguồn nào báo lỗi; 29/12 khớp 101/101 tin HOSE và 60/60 tin UPCoM; đối chiếu UPCoM 30/12 chạy lần đầu |
-| Đang chờ dữ liệu | Ngày trên 100 tin đầu tiên chạy bằng bản mới; tỷ lệ bỏ sót trọn ngày; dòng đọc trọn chu kỳ |
+| Đã kiểm chứng thêm, 30/12 | Ngày trên 100 tin đầu tiên: đối chiếu đủ 138/138; bỏ sót 0%; dòng đọc 76% |
 | Chưa thực hiện | Các lỗi nhỏ ở mục 7 |
 
 - Phần lớn các trường hợp kiểm thử bổ sung được chạy **sau** khi triển khai, vì yêu cầu đến sau lúc bản sửa đã lên. Không trường hợp nào cho thấy lỗi nên không cần khôi phục.
@@ -237,10 +243,7 @@ Chỉ dòng đọc từng vượt hạn mức. Ngày 29/12 vừa là ngày sửa
 
 | Việc | Khi nào |
 |---|---|
-| Tỷ lệ bỏ sót trọn ngày 30/12 | Sau 00:05 ngày 31/12 |
-| Dòng đọc, CPU, KV, GB-giây trọn chu kỳ | Sau 07:00 ngày 31/12 |
 | T3_receive | Cần cách đọc giờ nhận thư, chưa có |
-| Kiểm chứng bản tin tối 20:30 | Tối 30/12 |
 | 4 lỗi ở mục 7 | Chờ bạn quyết định |
 
 Giữ cả ba nguồn HOSE, HNX và VNDirect.
@@ -253,3 +256,4 @@ Giữ cả ba nguồn HOSE, HNX và VNDirect.
 | 30/12, 09:38 | Triển khai `7d5021b` |
 | 30/12, 10:00 | Ghi quyết định của bạn. Khớp từng mã tin 28–29/12; tách bốn nhóm email; xác định ba tin gây ra 60,9 giờ; giải thích cảnh báo nghi trùng; thêm số của Cloudflare |
 | 30/12, 10:10 | Bạn chọn thêm bản tin tối 20:30; triển khai `fc1e294` |
+| 31/12, 07:30 | Thêm số trọn ngày 30/12: bỏ sót 0/223, dòng đọc 76%, bản tin tối gửi lần đầu. Ước tính 67% hôm qua là thấp |
