@@ -1,9 +1,9 @@
 /* Nhãn M9-3 lấy từ bộ phân loại mới (shadow/phan-loai.js). Thuần logic, CHỈ dùng cho công cụ chuẩn bị M9-3; không tệp nào của trang gọi tới.
    Một tin → {k: nhóm M9-3 hoặc null, doi: thay đổi sau công bố hoặc null, phu: các nhóm trọng yếu khác nằm trong cùng tiêu đề}. Bản nháp, chưa khóa. */
 "use strict";
-const {phanLoai,norm,VER}=require("../shadow/phan-loai.js"), XF=require("../exchange.js"), MAP="nhap-3";
+const {phanLoai,norm,VER}=require("../shadow/phan-loai.js"), XF=require("../exchange.js"), MAP="nhap-4";
 const NAME={"R1":"Rủi ro mới hoặc nâng mức","C1":"Cổ tức tiền mặt","C2":"Cổ tức cổ phiếu, cổ phiếu thưởng","D1":"Phát hành thu tiền, kế hoạch",
-  "tt-duy-tri":"Rủi ro: duy trì","tt-khac-phuc":"Rủi ro: giải trình, khắc phục","tt-go":"Gỡ hoặc hạ mức xử lý","tt-esop":"ESOP","tt-ket-qua":"Kết quả phát hành, chia cổ phiếu","tt-ct-khong-ro":"Cổ tức không rõ loại","tt-lanh-dao":"Chủ tịch, tổng giám đốc",
+  "tt-duy-tri":"Rủi ro: duy trì","tt-khac-phuc":"Rủi ro: giải trình, khắc phục","tt-go":"Gỡ hoặc hạ mức xử lý","tt-esop":"ESOP","tt-ket-qua":"Kết quả phát hành, chia cổ phiếu","tt-thu-tuc":"Thủ tục của đợt đã công bố","tt-ct-khong-ro":"Cổ tức không rõ loại","tt-lanh-dao":"Chủ tịch, tổng giám đốc",
   "tt-bctc":"Báo cáo tài chính","tt-ke-hoach":"Kế hoạch kinh doanh","tt-m-a":"Chào mua, sáp nhập","tt-doi":"Hủy, dừng hoặc đổi phương án sau công bố"};
 /* thứ tự nhóm trọng yếu khi một tin có nhiều nội dung */
 const NANG=["R1","D1","C2","C1","tt-m-a","tt-bctc","tt-ke-hoach","tt-lanh-dao","tt-go"];
@@ -19,6 +19,8 @@ function nhan(code,title,day){ const o={chuyenSan:!!XF.notice(code,title,day)}, 
   /* trạng thái quyết định của bộ phân loại 2.2 bổ sung cho cách dò chữ ở trên: "rút hồ sơ", "tạm ngừng", "hủy các nghị quyết". "dừng xem xét hồ sơ" bộ 2.2 chưa nhận nên dò riêng */
   if(CO&&k!=="R1"){ if(["huy-bo","tam-dung","khong-thong-qua"].includes(q0)&&doi!=="doi-lich"||(q0==="thong-qua"&&p.khongThucHien)||/dừng xem xét hồ sơ/.test(t)) doi="huy-dung"; else if(!doi&&(/đính chính|cải chính/.test(t)||/(điều chỉnh|thay đổi nội dung|thay thế).{0,20}(thông báo|báo cáo|tb )/.test(t))) doi="dinh-chinh"; else if(!doi&&q0==="thay-the") doi="doi-phuong-an"; }
   if((k==="C2"||k==="D1")&&!doi&&(q0==="hoan-thanh"||/sau (khi )?(hoàn thành |hoàn tất )?phát hành/.test(t))) k="tt-ket-qua";
+  /* công văn, giấy phép của cơ quan quản lý cho đợt đã công bố: bước thủ tục, không phải tin mới */
+  if((k==="C1"||k==="C2"||k==="D1")&&!doi&&p.buoc==="thu-tuc") k="tt-thu-tuc";
   const phu=new Set(); if(p.phu&&p.nhom==="co-tuc"&&p.phu.loai==="ca-hai") phu.add("C1"); for(const s of raw.split(/;|,| và | \+ /)){ if(s.trim().length<12) continue; const q=nhom(phanLoai({code,title:s.trim(),pub:day},o)); if(q&&q!==k&&NANG.includes(q)) phu.add(q); }
   if(k==="tt-duy-tri"&&phu.has("R1")){ k="R1"; phu.delete("R1"); }                                   // vừa duy trì diện cũ vừa bị thêm diện mới: là tin mới
   if(doi&&(k!=="R1"||doi==="doi-lich")) k="tt-doi"; return {k,doi,phu:[...phu],v:p.v,nhom:p.nhom,bac:(p.phu||{}).bac||null}; }
