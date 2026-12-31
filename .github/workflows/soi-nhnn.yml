@@ -1,0 +1,24 @@
+# Tạm thời, nhánh soi-trang-nhnn: xem nội dung 1 trang NHNN đang trả về để tìm nguyên nhân thiếu bảng. Chỉ đọc, không dùng secret.
+name: Soi trang NHNN
+on:
+  push:
+    branches: [soi-trang-nhnn]
+permissions:
+  contents: read
+jobs:
+  soi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl -sL -m 40 -D h.txt -o p.html -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36" "https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1" || true
+          grep -iE '^(HTTP|server|content-type|location|cache|x-)' h.txt | cut -c1-200; wc -c p.html
+          python3 -I - <<'P'
+          import re
+          h=open('p.html',encoding='utf-8',errors='replace').read()
+          print('TITLE',re.findall(r'<title[^>]*>(.*?)</title>',h,re.S)[:2])
+          t=re.sub(r'\s+',' ',re.sub(r'<[^>]+>',' ',re.sub(r'<(script|style).*?</\1>',' ',h,flags=re.S)))
+          print('TEXT',len(t),t[:3500])
+          print('SCRIPTS',re.findall(r'<script[^>]*src="([^"]{0,160})',h)[:15])
+          for k in ('trung tâm','portlet','Tỷ giá','noscript','captcha','challenge','không khả dụng','unavailable'): print(k,h.count(k))
+          P
