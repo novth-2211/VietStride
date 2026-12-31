@@ -97,7 +97,7 @@ test("đủ các trạng thái", () => {
     ["Nghị quyết HĐQT tạm hoãn chào bán cổ phiếu ra công chúng", "tam-dung"], ["Nghị quyết HĐQT hủy bỏ phương án chào bán cổ phiếu ra công chúng", "huy-bo"], ["Nghị quyết HĐQT gia hạn thời gian phân phối cổ phiếu cho cổ đông hiện hữu", "gia-han"],
     ["Nghị quyết HĐQT thay thế Nghị quyết số 12 về phương án chào bán cổ phiếu ra công chúng", "thay-the"], ["Nghị quyết HĐQT hủy Nghị quyết số 09 và thông qua việc chuyển nhượng cổ phần tại CTCP B", "thay-the"],
     ["Nghị quyết HĐQT điều chỉnh tăng kế hoạch lợi nhuận năm 2026", "dieu-chinh-tang"], ["Nghị quyết HĐQT điều chỉnh giảm kế hoạch lợi nhuận năm 2026", "dieu-chinh-giam"], ["Nghị quyết HĐQT điều chỉnh kế hoạch lợi nhuận từ 500 tỷ xuống 320 tỷ", "dieu-chinh-giam"],
-    ["Nghị quyết HĐQT điều chỉnh kế hoạch kinh doanh năm 2026", "dieu-chinh"], ["Báo cáo kết quả chào bán cổ phiếu ra công chúng", "hoan-thanh"], ["Thông báo chào bán cổ phiếu ra công chúng", "chua-xac-dinh"]]) assert.equal(k(t).quyetDinh, x, t);
+    ["Nghị quyết HĐQT điều chỉnh kế hoạch kinh doanh năm 2026", "dieu-chinh"], ["Báo cáo kết quả chào bán cổ phiếu ra công chúng", "hoan-thanh"], ["Phương án chào bán cổ phiếu ra công chúng", "chua-xac-dinh"], ["Giải trình chênh lệch lợi nhuận quý 3", "khong-ap-dung"]]) assert.equal(k(t).quyetDinh, x, t);
 });
 test("phủ định khó: phủ định của việc hủy, việc không làm, phủ định chỉ thuộc một vế", () => {
   const a = k("Nghị quyết HĐQT không thông qua việc hủy phương án phát hành cổ phiếu riêng lẻ"); assert.deepEqual([a.quyetDinh, a.ve], ["khong-thong-qua", "huy-bo"]); assert.match(a.hienThi, /^Không thông qua việc hủy bỏ/);
@@ -237,4 +237,60 @@ test("số liệu song ngữ: bản tiếng Anh khớp thì tin cậy cao, lệc
   x = D.soLieu("Hạn mức vay vốn: 30 tỷ đồng/ 30 billion VND;", true)[0]; assert.deepEqual([x.v, x.tinCay, x.nhan], [30e9, "cao", "khop-tieng-anh"]);
   const y = D.soLieu("- Nội dung trước đính chính: tổng số cổ phiếu đã phân phối là 150.846.890.000 cổ phiếu - Nội dung sau đính chính: tổng số cổ phiếu đã phân phối là 15.084.689 cổ phiếu", true).filter(z => z.k === "slPhatHanh"); assert.deepEqual(y.map(z => z.v), [15084689]);
   assert.equal(D.soLieu("Giới hạn vay tín dụng tối đa: 4.263.000.000.000 VND (Bằng chữ: Bốn nghìn hai trăm sáu mươi ba tỷ đồng)", true)[0].tinCay, "cao");
+});
+
+/* ---------- 2.3: lỗi đảo nghĩa của kiểm định mù lần 1 và các câu cùng kiểu ---------- */
+const dn = t => { const r = P.phanLoai({ title: t, code: "XYZ" }); return [r.nhom, r.phu.tinhTrang || "-", r.quyetDinh]; }, moi = (B, f = dn) => { for (const [t, ...x] of B) assert.deepEqual(f(t), x, t); };
+test("cưỡng chế: áp dụng là rủi ro mới; chấm dứt, thu hồi, không còn là gỡ rủi ro; tiếp tục là duy trì (lỗi PXM)", () => moi([
+  ["Quyết định áp dụng biện pháp cưỡng chế thi hành quyết định hành chính thuế", "rui-ro", "moi", "thong-qua"], ["Quyết định cưỡng chế bằng biện pháp ngừng sử dụng hóa đơn", "rui-ro", "moi", "thong-qua"],
+  ["Quyết định về việc chấm dứt hiệu lực Quyết định cưỡng chế thi hành quyết định hành chính về quản lý thuế", "go-rui-ro", "ra-khoi", "thong-qua"], ["Quyết định chấm dứt việc cưỡng chế bằng biện pháp ngừng sử dụng hóa đơn", "go-rui-ro", "ra-khoi", "thong-qua"],
+  ["Quyết định thu hồi quyết định cưỡng chế số 123", "go-rui-ro", "ra-khoi", "thong-qua"], ["Thông báo về việc không còn bị cưỡng chế thuế", "go-rui-ro", "ra-khoi", "thong-qua"], ["Quyết định gỡ bỏ phong tỏa tài khoản", "go-rui-ro", "ra-khoi", "thong-qua"],
+  ["Quyết định tiếp tục áp dụng cưỡng chế thuế", "rui-ro", "duy-tri", "thong-qua"]]));
+test("diện cảnh báo, kiểm soát: vào, ra, hủy quyết định, bị bác, giữ nguyên, nặng hơn, nhẹ hơn", () => moi([
+  ["Quyết định đưa cổ phiếu ABC vào diện cảnh báo", "rui-ro", "moi", "thong-qua"], ["Quyết định đưa cổ phiếu ABC ra khỏi diện cảnh báo", "go-rui-ro", "ra-khoi", "thong-qua"], ["Quyết định hủy bỏ quyết định đưa cổ phiếu ABC vào diện cảnh báo", "go-rui-ro", "ra-khoi", "thong-qua"],
+  ["Thông báo chưa đủ điều kiện đưa cổ phiếu ABC ra khỏi diện cảnh báo", "rui-ro", "duy-tri", "thong-qua"], ["Quyết định không chấp thuận đưa cổ phiếu ra khỏi diện kiểm soát", "rui-ro", "duy-tri", "khong-thong-qua"], ["Quyết định giữ nguyên diện cảnh báo đối với cổ phiếu ABC", "rui-ro", "duy-tri", "thong-qua"],
+  ["Quyết định chuyển cổ phiếu ABC từ diện cảnh báo sang diện kiểm soát", "rui-ro", "nang-muc", "thong-qua"], ["Quyết định chuyển cổ phiếu ABC từ diện hạn chế giao dịch xuống diện kiểm soát", "go-rui-ro", "ha-muc", "thong-qua"], ["Quyết định chuyển cổ phiếu ABC từ diện đình chỉ giao dịch sang diện hạn chế giao dịch", "go-rui-ro", "ha-muc", "thong-qua"]]));
+const dt = t => { const r = P.phanLoai({ title: t, code: "XYZ" }); return [r.quyetDinh, r.doiTuong || "-", r.prio]; };
+test("chữ 'thông qua' đứng trước không che mất hủy, dừng, rút, chấm dứt (lỗi VTD, SCI)", () => moi([
+  ["Nghị quyết HĐQT thông qua việc phát hành cổ phiếu riêng lẻ", "thong-qua", "-", "P1"], ["Nghị quyết HĐQT thông qua việc hủy phát hành cổ phiếu riêng lẻ", "huy-bo", "phuong-an", "P1"], ["Nghị quyết HĐQT thông qua việc tạm dừng chào bán cổ phiếu ra công chúng", "tam-dung", "phuong-an", "P1"],
+  ["Nghị quyết HĐQT thông qua việc xin dừng xem xét hồ sơ đăng ký chào bán thêm cổ phiếu ra công chúng", "tam-dung", "ho-so", "P1"], ["Công văn đề nghị dừng xem xét Hồ sơ đăng ký chào bán cổ phiếu ra công chúng", "tam-dung", "ho-so", "P1"], ["Thông qua việc đề nghị UBCKNN tạm ngừng thẩm định hồ sơ chào bán cổ phiếu riêng lẻ", "tam-dung", "ho-so", "P1"],
+  ["Nghị quyết HĐQT thông qua việc rút hồ sơ đăng ký chào bán cổ phiếu ra công chúng", "huy-bo", "ho-so", "P1"], ["Nghị quyết HĐQT thông qua việc chấm dứt triển khai phương án chào bán cổ phiếu riêng lẻ", "huy-bo", "phuong-an", "P1"], ["Nghị quyết HĐQT thông qua việc không tiếp tục thực hiện phương án chào bán cổ phiếu riêng lẻ", "huy-bo", "phuong-an", "P1"],
+  ["Nghị quyết HĐQT không thông qua phương án chào bán cổ phiếu riêng lẻ", "khong-thong-qua", "phuong-an", "P1"]], dt));
+test("hủy ngày chốt khác hủy cả phương án; điều chỉnh tăng khác điều chỉnh giảm", () => moi([
+  ["Thông báo hủy ngày đăng ký cuối cùng thực hiện quyền mua cổ phiếu chào bán thêm", "huy-bo", "ngay-chot", "P2"], ["Nghị quyết HĐQT hủy toàn bộ phương án chào bán thêm cổ phiếu cho cổ đông hiện hữu", "huy-bo", "phuong-an", "P1"], ["Thông báo hủy ngày đăng ký cuối cùng trả cổ tức bằng tiền", "huy-bo", "ngay-chot", "P3"], ["Nghị quyết HĐQT hủy chi trả cổ tức năm 2025 bằng tiền", "huy-bo", "phuong-an", "P2"],
+  ["Nghị quyết HĐQT điều chỉnh tỷ lệ cổ tức bằng tiền từ 10% lên 15%", "dieu-chinh-tang", "phuong-an", "P2"], ["Nghị quyết HĐQT điều chỉnh tỷ lệ cổ tức bằng tiền từ 15% xuống 10%", "dieu-chinh-giam", "phuong-an", "P2"], ["Nghị quyết HĐQT điều chỉnh giảm số lượng cổ phiếu chào bán riêng lẻ", "dieu-chinh-giam", "phuong-an", "P1"]], dt));
+test("VTD trong văn bản: trích yếu nói 'triển khai hồ sơ' nhưng mục I là xin dừng xem xét hồ sơ", () => {
+  const s = "NGHỊ QUYẾT\n(V/v: Kế hoạch triển khai hồ sơ đăng ký chào bán thêm cổ phiếu ra công chúng\ncho cổ đông hiện hữu)\nNGHỊ QUYẾT\nI. Thông qua việc xin dừng xem xét hồ sơ đăng ký chào bán thêm cổ phiếu ra công\nchúng của Công ty theo Giấy đăng ký chào bán\n2. Thông qua việc triển khai nộp bộ hồ sơ đăng ký chào bán thêm cổ phiếu ra công\nchúng ngay sau khi cập nhật hồ sơ.";
+  const x = P.phanLoai({ title: "Nghị quyết Hội đồng quản trị" }, { trichYeu: D.tachY(s) }); assert.deepEqual([x.nhom, x.quyetDinh, x.prio, x.dir], ["phat-hanh-cp", "tam-dung", "P1", "chua-ro"]);
+});
+/* ---------- 2.3: phát hành có thu tiền hay không ---------- */
+test("mười ba hình thức tăng vốn, góp vốn được tách riêng (gồm lỗi PHP, BT1, CCL)", () => moi([
+  ["Nghị quyết HĐQT chào bán cổ phiếu riêng lẻ cho nhà đầu tư chuyên nghiệp", "phat-hanh-cp", "co", "quyet-dinh"], ["Nghị quyết HĐQT triển khai chào bán cổ phiếu ra công chúng", "phat-hanh-cp", "co", "quyet-dinh"], ["Nghị quyết HĐQT chào bán cổ phiếu cho cổ đông hiện hữu", "phat-hanh-cp", "co", "quyet-dinh"],
+  ["Thông báo thực hiện quyền mua cổ phiếu phát hành thêm", "phat-hanh-cp", "co", "quyet-dinh"], ["Nghị quyết HĐQT phát hành trái phiếu chuyển đổi", "phat-hanh-cp", "co", "quyet-dinh"], ["Thông báo phát hành cổ phiếu trả cổ tức năm 2025", "co-tuc", "co-phieu", "quyet-dinh"],
+  ["Thông báo phát hành cổ phiếu tăng vốn từ nguồn vốn chủ sở hữu", "co-tuc", "co-phieu-thuong", "quyet-dinh"], ["Nghị quyết HĐQT phát hành cổ phiếu theo chương trình ESOP", "esop", "-", "quyet-dinh"], ["Nghị quyết HĐQT phát hành cổ phiếu hoán đổi nợ", "phat-hanh-cp", "khong", "quyet-dinh"],
+  ["Nghị quyết HĐQT về việc góp vốn vào Công ty TNHH X", "dau-tu-von", "-", "quyet-dinh"], ["Nghị quyết HĐQT đăng ký mua cổ phần phát hành thêm của công ty con", "dau-tu-von", "-", "quyet-dinh"], ["Thông báo chào bán cổ phiếu của Công ty X do Tổng công ty sở hữu", "dau-tu-von", "-", "quyet-dinh"],
+  ["Người nội bộ đăng ký mua tiếp cổ phiếu chưa phân phối hết trong đợt chào bán", "noi-bo", "-", "quyet-dinh"], ["Báo cáo kết quả chào bán cổ phiếu riêng lẻ", "phat-hanh-cp", "co", "ket-qua"], ["Báo cáo tiến độ sử dụng vốn thu được từ đợt chào bán", "su-dung-von", "-", "su-dung-von"],
+  ["Nghị quyết HĐQT tăng vốn điều lệ, sửa đổi điều lệ công ty sau phát hành cổ phiếu trả cổ tức", "co-tuc", "co-phieu", "ket-qua"]], t => { const r = P.phanLoai({ title: t, code: "XYZ" }); return [r.nhom, r.phu.thuTien || r.phu.loai || "-", r.buoc]; }));
+test("tiêu đề chỉ ghi 'tăng vốn': giữ khong-ro và báo cần đọc; văn bản có bằng chứng thì kết luận, bằng chứng trái nhau thì không ép", () => {
+  const it = { title: "Nghị quyết HĐQT về việc tăng vốn điều lệ" }, f = v => P.phanLoai(it, { trichYeu: [], vanBanDu: v }), a = P.phanLoai(it); assert.deepEqual([a.phu.thuTien, a.canDoc, a.lyDo], ["khong-ro", true, "thieu-hinh-thuc"]);
+  let x = f("Giá chào bán: 12.000 đồng/cổ phiếu. Phương án sử dụng số tiền thu được từ đợt chào bán. Tỷ lệ thực hiện quyền mua 2:1."); assert.deepEqual([x.nhom, x.phu.thuTien, x.prio, x.chungCu.dau.length >= 3], ["phat-hanh-cp", "co", "P1", true]);
+  x = f("Phát hành cổ phiếu tăng vốn cổ phần từ nguồn vốn chủ sở hữu. Mệnh giá phát hành: 10.000 đồng/cổ phần."); assert.deepEqual([x.nhom, x.phu.loai], ["co-tuc", "co-phieu-thuong"]);
+  x = f("Giới hạn vay không vượt 10% vốn chủ sở hữu."); assert.equal(x.phu.thuTien, "khong-ro");
+  x = f("Tăng vốn từ nguồn vốn chủ sở hữu. Giá phát hành: 12.000 đồng."); assert.deepEqual([x.phu.thuTien, x.phu.mauThuan], ["khong-ro", true]);
+  assert.equal(f("Công ty kính báo.").canDoc, true);
+});
+/* ---------- 2.3: không áp dụng khác chưa xác định ---------- */
+test("văn bản không có tiến trình ghi 'khong-ap-dung'; thiếu thông tin vẫn là 'chua-xac-dinh'; suy từ loại văn bản thì ghi rõ", () => {
+  for (const t of ["Giải trình chênh lệch lợi nhuận quý 3", "Báo cáo tài chính quý 3 năm 2025", "Báo cáo tình hình quản trị công ty năm 2025", "Công văn của UBCKNN về tài liệu báo cáo phát hành cổ phiếu trả cổ tức"]) assert.equal(k(t).quyetDinh, "khong-ap-dung", t);
+  const a = k("Thông báo ngày ĐKCC trả cổ tức bằng tiền"); assert.equal(a.quyetDinh, "thong-qua"); assert.ok(a.suyTu); assert.notEqual(a.doTinCay, "cao"); assert.ok(!k("Nghị quyết HĐQT thông qua chi trả cổ tức bằng tiền").suyTu);
+  assert.equal(k("Phương án chào bán cổ phiếu ra công chúng").quyetDinh, "chua-xac-dinh");
+  assert.deepEqual([k("Đính chính Nghị quyết HĐQT về việc chào bán cổ phiếu riêng lẻ").quyetDinh, k("Đính chính Nghị quyết HĐQT về việc chào bán cổ phiếu riêng lẻ").buoc], ["dieu-chinh", "thu-tuc"]);
+  assert.equal(k("Hủy tư cách công ty đại chúng theo công văn của Ủy ban Chứng khoán Nhà nước").buoc, "quyet-dinh");
+});
+test("đọc văn bản: 'Điều I', dòng song ngữ, chức danh người ký viết hoa không thành nội dung", () => {
+  assert.match(D.tachY("Điều I. Thông qua việc gia hạn thời gian tổ chức Đại hội đồng cổ đông thường niên")[0].s, /gia hạn/); assert.match(D.tachY("Điều 1/ Article I:\nChuyển nhượng quyền thuê đất và tài sản gắn liền với đất")[0].s, /^Chuyển nhượng/);
+  assert.ok(!/CHỦ TỊCH/.test(D.tachY("QUYẾT ĐỊNH\n(V/v: Bổ nhiệm nhân sự\nCHỦ TỊCH HĐQT CÔNG TY CỔ PHẦN A)")[0]?.s || ""));
+});
+test("bằng chứng hình thức phát hành không lấy từ bản điều lệ kèm theo", () => {
+  const t = D.truocPhuLuc([{ s: "NGHỊ QUYẾT\nĐiều 1. Thông qua tăng vốn điều lệ" }, { s: "Điều 3. Thông qua Điều lệ sửa đổi đính kèm" }, { s: "ĐIỀU LỆ\nCÔNG TY CỔ PHẦN A" }, { s: "Công ty được chào bán cổ phiếu riêng lẻ" }]); assert.ok(/đính kèm/.test(t) && !/chào bán/.test(t));
 });

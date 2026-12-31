@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), { execFileSync } = require("child_process");
 const { phanLoai, norm } = require("./phan-loai.js");
-const VER = "2.0-shadow", MAX_PAGE = 6, DPI = 200, DAU = 4, THEM = 6, QUET = 60, HAN_MS = 120000;
+const VER = "2.1-shadow", MAX_PAGE = 6, DPI = 200, DAU = 4, THEM = 6, QUET = 60, HAN_MS = 120000;
 
 const run = (cmd, args, ms) => execFileSync(cmd, args, { timeout: ms, maxBuffer: 64e6, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, OMP_THREAD_LIMIT: "1" } }).toString("utf8");
 /* lớp chữ dùng được: đủ dài và có chữ tiếng Việt có dấu (nhiều bản chụp có lớp chữ hỏng, không dấu hoặc toàn ký tự lạ) */
@@ -84,12 +84,13 @@ const UY_QUYEN = /^\W*(thống nhất )?(giao|ủy quyền|uỷ quyền|giao\/�
 /* câu dặn dò sau nội dung chính: trách nhiệm, quyền lợi của người được bổ nhiệm, nghĩa vụ tuân thủ */
 const DAN_DO = /^.{0,120}(phải tuân thủ|có trách nhiệm (bàn giao|và quyền hạn|tuân thủ))/iu, CHUNG_CHUNG = /(thông qua|thống nhất|quyết nghị|phê duyệt)( thông qua)?( một số| các)? nội dung( cơ bản| chính)?( như)? sau\W*$/iu;
 const HET = /^(căn cứ|kính gửi|nơi nhận|hội đồng quản trị$|quyết nghị|quyết định:?$|điều \d|\d+\.|chúng tôi|công ty .{3,80} (xin|trân trọng))/iu;
+const KY_TEN = /^\W*(CHỦ TỊCH|TỔNG GIÁM ĐỐC|GIÁM ĐỐC|TM\. ?H)[^\p{Ll}]*$/u;   // dòng chức danh viết hoa đứng riêng: người ký hoặc nơi ban hành, không phải nội dung
 const TIEU_DE_VB = /^\W*(NGHỊ QUYẾT|QUYẾT ĐỊNH)(?!\s*:)/u, MO_DAU = /^[(“"\W\d]{0,6}(Về |Thông qua|Phê duyệt|Tạm dừng|Tạm hoãn|Hủy|Không thông qua|Gia hạn|Thay thế|Điều chỉnh|Triển khai|Chấp thuận|Bổ nhiệm|Miễn nhiệm|Chấm dứt|Dừng )/u;
 /* vào: chuỗi, hoặc [{p, s, dongTinCay}] để mỗi dòng trích ra biết số trang và độ rõ của OCR */
 function tachY(s) {
   const TR = typeof s === "string" ? [{ p: null, s }] : s, D = [], VT = []; for (const t of TR) { let q = 0; t.s.split(/\n/).forEach((d, i) => { const g = gon(d); if (g && !/\.{6,}|…{2,}|(\. ){5,}/.test(g)) { D.push(g); VT.push([t.p, t.dongTinCay ? t.dongTinCay[i] ?? null : null, q++]); } }); }
   let I = 0, VB = false; const out = [], add = (loai, x) => { if (loai === "trich-yeu" || loai === "noi-dung") { const c = x.search(/[\s\-–_.:;"”]+(Căn cứ\s*[:\p{Lu}]|H[ỘO]I\s?[ĐD][ỒÔO]NG\s?QU[ẢÁA]+N|Re\s*:)/u); if (c > 12) x = x.slice(0, c); } x = gon(x).replace(/^[\s:.\-–"“(]+|[\s"”)]+$/g, ""); if (x.length > 12 && !/^(information|content|contents|re|ref)\b/i.test(x) && !out.some(y => y.s === x)) out.push({ loai, s: x.slice(0, 400), ...(VB && loai !== "noi-dung" ? { vb: true } : {}), ...(VT[I] && VT[I][0] ? { trang: VT[I][0] } : {}), ...(VT[I] && VT[I][1] != null ? { tinCay: VT[I][1] } : {}) }); };
-  const noi = (i, first, k = 3) => { let x = first; for (let j = i + 1; j < Math.min(D.length, i + 1 + k); j++) { if (HET.test(D[j]) || /[.;:]$/.test(x)) break; x += " " + D[j]; } return x; };
+  const noi = (i, first, k = 3) => { let x = first; for (let j = i + 1; j < Math.min(D.length, i + 1 + k); j++) { if (HET.test(D[j]) || KY_TEN.test(D[j]) || /[.;:]$/.test(x)) break; x += " " + D[j]; } return x; };
   /* quy chế, quy định đính kèm cũng đánh số "Điều": chỉ lấy tới trước phần đó */
   const qc = D.findIndex(d => /^Điều\s*\d+\W+(quy định chung|phạm vi điều chỉnh|giải thích (thuật ngữ|từ ngữ)|đối tượng áp dụng)/iu.test(d));
   let NGHI = false; const NGAN = Math.max(...TR.map(t => t.p || 1)) <= 6;
@@ -114,11 +115,11 @@ function tachY(s) {
     else if (m && VT[i][2] < 12 && /^\W*TỜ TRÌNH/u.test([D[i - 1], D[i - 2]].find(z => /^\W*\p{Lu}{2}/u.test(z || "")) || "") && /kế hoạch|cổ tức|phát hành|chào bán|niêm yết|giải thể|sáp nhập/iu.test(m[1])) add("to-trinh", "Tờ trình về việc " + noi(i, m[1], 2));
     if ((m = d.match(/^\d?\.?\s*Nội dung (?:thông tin )?(?:được )?công bố(?:[^:]*:\s*(.*)| thông tin\s*)$/iu))) add("noi-dung", noi(i, m[1] || "", 3));
     /* nghị quyết đại hội đánh số "2.1. Thông qua…" thay cho "Điều" */
-    if ((m = d.match(/^\W*\d{1,2}(?:\.\d{1,2})*[.):\s…]+((?:Đại hội (?:đã )?|HĐQT )?(?:Không thông qua|Không chấp thuận|Thông qua|Chấp thuận|Phê duyệt|Tạm dừng|Hủy|Thống nhất)(?!\p{L}).{8,})$/iu)) && !/chương trình (họp|đại hội)|quy chế (làm việc|tổ chức|bầu cử)|chủ tọa|ban kiểm phiếu|toàn văn|biên bản/iu.test(noi(i, m[1], 1))) add("muc", noi(i, m[1], 2));
+    if ((m = d.match(/^\W*(?:\d{1,2}(?:\.\d{1,2})*|[IVXl]{1,4}(?=[.)]))[.):\s…]+((?:Đại hội (?:đã )?|HĐQT )?(?:Không thông qua|Không chấp thuận|Thông qua|Chấp thuận|Phê duyệt|Tạm dừng|Hủy|Thống nhất)(?!\p{L}).{8,})$/iu)) && !/chương trình (họp|đại hội)|quy chế (làm việc|tổ chức|bầu cử)|chủ tọa|ban kiểm phiếu|toàn văn|biên bản/iu.test(noi(i, m[1], 1))) add("muc", noi(i, m[1], 2));
     /* biên bản họp: "4.1. Tờ trình số… về việc…", kết quả biểu quyết ghi ở dưới. Chỉ ghi thông qua khi đọc được tỷ lệ tán thành từ 65%, không thông qua khi dưới 50%; khoảng giữa để nguyên là tờ trình */
     if ((m = d.match(/^\W*\d{1,2}(?:\.\d{1,2})*[.):\s]+(Tờ trình (?:số )?.{5,})$/iu))) { const nd = noi(i, m[1], 3), sau = D.slice(i + 1, i + 22), het = sau.findIndex(z => /^\W*\d{1,2}(\.\d{1,2})*[.):\s]+Tờ trình/iu.test(z)), tl = (het < 0 ? sau : sau.slice(0, het)).join(" ").match(/(?<!không )tán thành\s*:[^%]{0,90}?(\d{1,3}(?:[.,]\d+)?)\s*%/iu), v = tl ? +tl[1].replace(",", ".") : null;
       add("muc", v != null && v <= 100 && v >= 65 ? "Đại hội biểu quyết thông qua (tán thành " + tl[1] + "%): " + nd : v != null && v < 50 ? "Đại hội không thông qua (tán thành " + tl[1] + "%): " + nd : nd); }
-    if ((m = d.match(/^Điều\s*(\d+)\s*[.:\-–]?\s*(.*)$/iu)) && !THI_HANH.test(D.slice(i, i + 5).join(" ").split(/Điều \d+/u).slice(0, 2).join(" ").slice(0, 420))) { let x = noi(i, m[2], 3); if (CHUNG_CHUNG.test(x)) { const c = i + 1 + D.slice(i, i + 5).findIndex(z => /sau\W*$/iu.test(z)), v = D[c] && !/^Điều \d/iu.test(D[c]) ? noi(c, D[c].replace(/^\W*\d{0,2}[.)]?\s*/u, ""), 3) : ""; if (v) x = v; } if (!UY_QUYEN.test(x) && !DAN_DO.test(x)) add("dieu-" + m[1], x); }
+    if ((m = d.replace(/^(Điều\s*[\dIl]+)\s*\/\s*Art\S*\s+[\dIVl]+\s*/iu, "$1").replace(/^Điều\s*[Il|\]](?=\s*[.:])/u, "Điều 1").match(/^Điều\s*(\d+)\s*[.:\-–]?\s*(.*)$/iu)) && !THI_HANH.test(D.slice(i, i + 5).join(" ").split(/Điều \d+/u).slice(0, 2).join(" ").slice(0, 420))) { let x = m[2].trim().length < 3 && D[i + 1] && !HET.test(D[i + 1]) ? noi(i + 1, D[i + 1], 3) : noi(i, m[2], 3); if (CHUNG_CHUNG.test(x)) { const c = i + 1 + D.slice(i, i + 5).findIndex(z => /sau\W*$/iu.test(z)), v = D[c] && !/^Điều \d/iu.test(D[c]) ? noi(c, D[c].replace(/^\W*\d{0,2}[.)]?\s*/u, ""), 3) : ""; if (v) x = v; } if (!UY_QUYEN.test(x) && !DAN_DO.test(x)) add("dieu-" + m[1], x); }
   });
   return out.slice(0, 24);
 }
@@ -204,22 +205,25 @@ const tiengAnh = s => { const t = gon(s), n = (t.match(/\b(the|of|and|company|bo
 /* một tin có nhiều file (bản tiếng Anh, giấy ủy quyền, phụ lục): lấy file đầu tiên tách được trích yếu hoặc Điều; không có thì ghi rõ lý do */
 function docTin(bufs, item, o = {}) {
   /* file đầu thường là công văn công bố, nghị quyết nằm ở file sau: chưa rõ việc hoặc chưa rõ trạng thái thì đọc tiếp rồi gộp các dòng trích */
-  const R = []; let ms = 0; for (let i = 0; i < bufs.length; i++) { const r = { ...docVanBan(bufs[i], item, { ...o, url: (o.urls || [])[i] }), file: i }; ms += r.ms; r.y.forEach(y => { y.file = i; }); r.so.forEach(x => { x.file = i; }); R.push(r); if (r.sau.tu === "van-ban" && r.sau.doTinCay === "cao" && r.sau.chungCu.loai !== "") break; }
+  const R = []; let ms = 0; const chu = []; for (let i = 0; i < bufs.length; i++) { const r = { ...docVanBan(bufs[i], item, { ...o, giuChu: true, url: (o.urls || [])[i] }), file: i }; ms += r.ms; chu.push(r.chu); delete r.chu; r.y.forEach(y => { y.file = i; }); r.so.forEach(x => { x.file = i; }); R.push(r); if (r.sau.tu === "van-ban" && r.sau.doTinCay === "cao" && r.sau.chungCu.loai !== "") break; }
   if (!R.length) return { v: VER, loi: "khong-co-file", ms: 0, soFile: 0, y: [], so: [] };
-  const D = R.filter(r => !r.loi && r.y.length), them = { ms, soFile: bufs.length, fileDaDoc: R.length };
+  const D = R.filter(r => !r.loi && (r.y.length || r.sau.tu === "van-ban")), them = { ms, soFile: bufs.length, fileDaDoc: R.length };
   if (!D.length) { const b = R.find(r => !r.loi) || R[0]; return { ...b, loi: b.loi || (b.trangAnh ? "tieng-anh" : "khong-tach-duoc-noi-dung"), ...them }; }
   if (D.length === 1) return { ...D[0], ...them };
-  const y = D.flatMap(r => r.y), sau = phanLoai(item || {}, { trichYeu: y }), so = []; for (const x of D.flatMap(r => r.so)) if (!so.some(z => z.k === x.k && z.v === x.v)) so.push(x);
+  const y = D.flatMap(r => r.y), sau = phanLoai(item || {}, { trichYeu: y, vanBanDu: D.map(r => chu[r.file]).join("\n") }), so = []; for (const x of D.flatMap(r => r.so)) if (!so.some(z => z.k === x.k && z.v === x.v)) so.push(x);
   const g = sau.tu === "van-ban" ? D.find(r => r.y.some(z => z.s.slice(0, 200) === sau.bangChung)) || D[0] : D[0]; if (sau.chungCu && g.url) sau.chungCu.url = g.url;
   return { ...g, y, so, sau, ...them, soTrang: D.reduce((a, r) => a + r.soTrang, 0) };
 }
+/* điều lệ, quy chế kèm theo nghị quyết nhắc đủ mọi hình thức phát hành: chỉ tìm bằng chứng ở phần đứng trước bản kèm */
+const PHU_LUC = /(^|\n)\W*(ĐIỀU LỆ|QUY CHẾ)\W*(\n|TỔ CHỨC|CÔNG TY|$)|(^|\n)\W*(Chương|CHƯƠNG)\s+[IVX1]+\b|(^|\n)\W*MỤC LỤC/u;
+function truocPhuLuc(T) { const i = T.findIndex((x, j) => j > 0 && (x.p > 10 || PHU_LUC.test(x.s))); return (i < 0 ? T : T.slice(0, i)).map(x => x.s).join("\n"); }
 /* một văn bản → bản ghi shadow. item: {code, title, pub} */
 function docVanBan(buf, item, o = {}) {
   const d = docChu(buf, o), Tv = d.trang.filter(x => !tiengAnh(x.s)), s = Tv.map(x => x.s).join("\n"), ocr = d.trang.some(x => x.cach === "ocr"), Y = tachY(Tv).map(y => ocr ? { ...y, s: suaDau(y.s) } : y);   // sửa dấu lần nữa sau khi nối dòng: "cỗ⏎tức"
-  const truoc = phanLoai(item || {}), sau = phanLoai(item || {}, { trichYeu: Y, url: o.url });
+  const truoc = phanLoai(item || {}), sau = phanLoai(item || {}, { trichYeu: Y, vanBanDu: truocPhuLuc(Tv), url: o.url });
   const tc = d.trang.filter(x => x.cach === "ocr").map(x => x.tinCay);
-  return { v: VER, loi: d.loi || (d.trang.length > Tv.length && !chuTot(s) ? "tieng-anh" : chuTot(s) ? null : "khong-doc-duoc-chu"), soTrang: d.soTrang || 0, daDoc: d.daDoc || 0, trangDaDoc: d.trangDaDoc || [], trangLuot: d.trangLuot || 0, chonLoc: !!d.chonLoc, cat: !!d.cat, luiPhienBan: d.luiPhienBan || 0, url: o.url || null, cach: d.trang.map(x => x.cach), trangAnh: d.trang.length - Tv.length, tinCayOcr: tc.length ? Math.min(...tc) : null, ms: d.ms || 0,
+  return { v: VER, loi: d.loi || (d.trang.length > Tv.length && !chuTot(s) ? "tieng-anh" : chuTot(s) ? null : "khong-doc-duoc-chu"), soTrang: d.soTrang || 0, daDoc: d.daDoc || 0, trangDaDoc: d.trangDaDoc || [], trangLuot: d.trangLuot || 0, chonLoc: !!d.chonLoc, cat: !!d.cat, luiPhienBan: d.luiPhienBan || 0, url: o.url || null, cach: d.trang.map(x => x.cach), trangAnh: d.trang.length - Tv.length, ...(o.giuChu ? { chu: truocPhuLuc(Tv) } : {}), tinCayOcr: tc.length ? Math.min(...tc) : null, ms: d.ms || 0,
     y: Y.map(y => ({ ...y, s: che(y.s) })), so: soLieu(Tv, ocr, { pub: item && item.pub }), truoc, sau: sau.bangChung ? { ...sau, bangChung: che(sau.bangChung), chungCu: { ...sau.chungCu, cau: che(sau.chungCu.cau) } } : sau };
 }
-module.exports = { VER, suaDau, docSoChu, trangCoChu, boChuKy, chuTot, docChu, tachY, soLieu, so, che, docVanBan, docTin, tiengAnh, norm };
+module.exports = { VER, truocPhuLuc, suaDau, docSoChu, trangCoChu, boChuKy, chuTot, docChu, tachY, soLieu, so, che, docVanBan, docTin, tiengAnh, norm };
 if (require.main === module) { const [f, title] = process.argv.slice(2); console.log(JSON.stringify(docVanBan(fs.readFileSync(f), { title: title || "" }), null, 1)); }
