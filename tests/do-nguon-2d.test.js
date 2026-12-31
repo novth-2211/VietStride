@@ -16,3 +16,6 @@ test("Khảo sát 2D: Worker gọi đủ ba ca mỗi ngày giao dịch, dừng s
 test("Khảo sát 2D: có P99 của độ trễ và thời gian tải, tách với P95; số cột của bảng khớp tiêu đề",()=>{ const L=[]; for(let i=1;i<=200;i++) L.push({k:"thi-truong",ok:1,ph:"lien-tuc",ms:i*10,phu:100,tre:i,lui:0,b:1}); const x=M.daily("2026-12-29",L);
   assert.ok(x.tre50<x.tre95&&x.tre95<x.tre99); assert.equal(Math.round(x.tre99),198); assert.equal(Math.round(x.ms99),1980);
   const T=M.md(M.report([["a/do-2026-12-29.jsonl",L.map(y=>JSON.stringify(y)).join("\n")]])).split("\n").filter(s=>s.startsWith("|")).slice(0,3).map(s=>s.split("|").length); assert.equal(new Set(T).size,1); });
+test("Điều tra độ trễ: tách bản cũ, nghỉ trưa, nguồn chưa cập nhật; không loại lần đọc nào",()=>{ const {lag}=require("../tools/do-nguon-2d.js"), m=(g,ph,tre)=>({k:"thi-truong",ok:1,g,ph,tre});
+  const r=lag([m("10:00:00","lien-tuc",60),m("10:03:00","lien-tuc",240),m("10:04:00","lien-tuc",360),m("10:10:00","lien-tuc",130),m("11:31:00","nghi-trua",30),m("13:00:30","lien-tuc",5400),m("14:31:00","ATC",50)]);
+  assert.equal(r.n,6); assert.deepEqual(r.dem,{"nguon-chua-cap-nhat":2,"ban-cu":1,"nghi-trua":1}); assert.equal(r.goc.max,5400); assert.equal(r.tach.max,360); assert.equal(r.giu.max,300); assert.equal(r.ds.length,4); });

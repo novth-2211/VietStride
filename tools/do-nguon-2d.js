@@ -91,11 +91,19 @@ function md(R){ const f=(x,d=1)=>num(x)?String(+x.toFixed(d)).replace(".",","):"
   o.push("","## Số sau phiên về lúc nào","","| Phiên | Loại | Dữ liệu | Giá trị cuối | Về đủ trước | Lần đo liền trước còn thiếu | Đã ổn định |","|---|---|---|---|---|---|---|"); for(const p in R.arrive){ const {loai,...a}=R.arrive[p]; for(const k in a) o.push(`| ${p} | ${loai} | ${k} | ${f(a[k].cuoi,0)} | ${a[k].luc||"chưa có"} | ${a[k].truoc||"–"} | ${a[k].on?"có":"chưa rõ"} |`); }
   if(R.depth){ o.push("","## Độ sâu lịch sử (số mã có bản ghi)","","| Ngày | Giá | Khối ngoại | Tự doanh | Vốn hóa | Free-float (cuối quý) |","|---|---|---|---|---|---|"); for(const d in R.depth){ const x=R.depth[d]; o.push(`| ${d} | ${x.gia??"–"} | ${x.ngoai??"–"} | ${x.tuDoanh??"–"} | ${x.vonHoa??"–"} | ${x.freeFloat??"–"} |`); } }
   return o.join("\n")+"\n"; }
+/* điều tra độ trễ: phân loại từng lần đọc trễ trên 120 giây trong giờ khớp lệnh (liên tục, ATC). Không loại lần đọc nào; số gốc luôn đi trước số tính lại */
+function lag(L){ const M=L.filter(x=>x.k==="thi-truong"&&x.ok&&x.tre!=null).sort((a,b)=>a.g<b.g?-1:1), T13=sec("13:00"), h=x=>new Date(x*1e3).toISOString().slice(11,19); let hi=0; const R=[];
+  for(const x of M){ const now=sec(x.g), src=now-x.tre, cu=src<hi; hi=Math.max(hi,src); if(x.ph!=="lien-tuc"&&x.ph!=="ATC") continue; const f=s=>now>=T13&&s<T13-60?now-T13:now-s;
+    R.push({g:x.g,ph:x.ph,tre:x.tre,src:h(src),hi:h(hi),tach:f(src),giu:f(hi),doi:x.doi,lui:x.lui,n:x.n,kl:x.kl,gt:x.gt,ms:x.ms,vi:x.tre<=120?"":cu?"ban-cu":now>=T13&&src<T13-60?"nghi-trua":"nguon-chua-cap-nhat"}); }
+  const S=k=>{ const a=R.map(x=>x[k]); return {p50:q(a,.5),p95:q(a,.95),p99:q(a,.99),max:q(a,1),tren120:a.filter(x=>x>120).length}; }, dem={}; for(const x of R) if(x.vi) dem[x.vi]=(dem[x.vi]||0)+1;
+  return {n:R.length,goc:S("tre"),tach:S("tach"),giu:S("giu"),sang:q(R.filter(x=>x.g<"12").map(x=>x.tre),.95),chieu:q(R.filter(x=>x.g>"12").map(x=>x.tre),.95),dem,ds:R.filter(x=>x.vi)}; }
 const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):[path.join(d,e.name)]);
 
-module.exports={kind,phase,snap,delta,versus,bars,daily,arrival,report,md,sec};
+module.exports={lag,kind,phase,snap,delta,versus,bars,daily,arrival,report,md,sec};
 if(require.main===module) (async()=>{ const [m,a]=process.argv.slice(2);
   if(m==="phien") await runSession(a||"11:35"); else if(m==="chot") await runOnce(); else if(m!=="tong-hop") throw new Error("chế độ: phien, chot, tong-hop");
   const dir=m==="tong-hop"?a:OUT, F=fs.existsSync(dir)?walk(dir).filter(f=>/do-\d{4}-\d\d-\d\d\.jsonl$/.test(f)).map(f=>[f,fs.readFileSync(f,"utf8")]):[], t=md(report(F)); console.log(t); if(process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,t);
+  if(m==="tong-hop"){ const D={}; for(const [n,x] of F){ const d=/do-(\d{4}-\d\d-\d\d)\.jsonl$/.exec(n)[1]; (D[d]=D[d]||[]).push(...x.split("\n").filter(Boolean).map(z=>JSON.parse(z))); }
+    for(const d of Object.keys(D).sort()){ const r=lag(D[d]); if(!r.n) continue; const {ds,...o}=r; console.log("TRE "+JSON.stringify({d,loai:kind(d),...o})); for(const x of ds) console.log("TRE-DONG "+[d,...Object.values(x)].join(",")); } }
   for(const f of fs.existsSync(OUT)?fs.readdirSync(OUT):[]) console.log(f+": "+Math.round(fs.statSync(path.join(OUT,f)).size/1024)+" KB, nén "+Math.round(require("zlib").gzipSync(fs.readFileSync(path.join(OUT,f))).length/1024)+" KB");
 })().catch(e=>{ console.log("::error::"+e.message); process.exit(1); });
