@@ -1,0 +1,41 @@
+# Chạy thử (shadow) bộ phân loại tin mới và bộ đọc PDF mỗi tối: ghi kết quả bộ cũ, bộ mới cạnh nhau.
+# Không gửi cảnh báo, không xuất bản, không dùng secret. Kết quả: phần tóm tắt của lần chạy và artifact giữ 90 ngày.
+# Dừng hẳn: tắt workflow này trong tab Actions, hoặc xóa tệp này.
+name: Chạy thử phân loại tin
+
+on:
+  schedule:
+    - cron: "40 14 * * *"   # 21:40 giờ Việt Nam; cửa sổ tin luôn chốt lúc 21:30 dù GitHub chạy trễ
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phan-loai-shadow
+  cancel-in-progress: false
+
+jobs:
+  so-sanh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq poppler-utils tesseract-ocr tesseract-ocr-vie > /dev/null
+      - run: node --test shadow/shadow.test.js
+      - name: Lấy tin, chấm hai bộ, ghi kết quả
+        env:
+          OMP_THREAD_LIMIT: "1"
+        run: node shadow/hang-ngay.mjs ra
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phan-loai-shadow-${{ github.run_id }}
+          path: ra/
+          retention-days: 90
+          if-no-files-found: warn

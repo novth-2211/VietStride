@@ -1,0 +1,6 @@
+{
+  "note": "Sự kiện làm tăng số cổ phiếu mà VNDirect chưa ghi. Cùng thứ tự cột với data/a/ev.json; cột 9 là ngày không hưởng quyền (ước theo ngày giá được điều chỉnh).",
+  "ev": {
+    "FOX": [["manual-fox-2026", "manual", "KINDDIV", "Cổ phiếu thưởng", "doanhnhan.baophapluat.vn/fpt-telecom-fox-sap-phat-hanh-hon-110-8-trieu-co-phieu-thuong-tang-von-len-gan-8-496-ty-dong.html", 15, null, 110800000, "2026-12-01", "2026-12-07", null, "2026-12-30"]]
+  }
+}

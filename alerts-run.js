@@ -7,9 +7,10 @@
      Giai đoạn 2C: công bố thông tin lấy từ sổ sự kiện (/api/events, do bộ thu thập trên Cloudflare đọc HOSE, HNX mỗi phút và đẩy lên);
      bộ thu thập gọi chạy ngay khi có tin P1 hoặc tin của mã theo dõi. Sổ sự kiện không cập nhật quá 10 phút thì quay về cách cũ (VNDirect).
    - Bản tin đầu ngày và bản tổng kết mở đầu bằng phần tổng hợp thị trường (market-brief.js).
+   - 20:30 ngày giao dịch: bản tin tối, chỉ gồm tin P1 đang chờ (mã dưới 1.000 tỷ, ngoài danh sách theo dõi); không có tin thì không gửi.
    - Sau phiên, khi trang đã cập nhật dữ liệu ngày: bản tổng kết gồm tín hiệu sớm mới và các mục mức "Theo dõi" dồn trong ngày.
    Phân cấp: 1 Khẩn (gửi ngay), 2 Quan trọng (gửi trong đợt chạy, gộp một email), 3 Theo dõi (chỉ vào bản tổng kết).
-   Chống trùng theo khóa của từng cảnh báo (lưu ở KV qua /api/alert); trần MAX_DAY email mỗi ngày (bản tin đầu ngày và tổng kết không tính).
+   Chống trùng theo khóa của từng cảnh báo (lưu ở KV qua /api/alert); trần MAX_DAY email mỗi ngày (bản tin đầu ngày, tổng kết, bản tin tối không tính).
    Biến môi trường: SITE_URL, ALERT_TOKEN, SMTP_USER, SMTP_PASS (mật khẩu ứng dụng Gmail), ALERT_TO (thiếu thì gửi về SMTP_USER).
    Chạy thử không gửi, không lưu: node alerts-run.js --dry [--at=2026-12-08T10:30] */
 "use strict";
@@ -210,6 +211,10 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
   if(inBrief&&!TEST) mails.push({subject:"",items:brief(),morning:true});
   if(trading&&!TEST&&!day.digest&&(postReady||hm>=18*60)){   // dữ liệu cuối ngày trễ thì vẫn gửi tổng kết lúc 18:00
     const q=st.queue.slice().sort((a,b)=>a.tier-b.tier).slice(0,40);  /* tối đa 40 mục */ mails.push({subject:"VietStride: tổng kết thị trường "+today.split("-").reverse().join("/"),items:q,digest:true}); }
+  // bản tin tối: tin P1 đang chờ, để tin đăng sau tổng kết không phải chờ đến sáng ngày giao dịch sau; tối đa 1 email mỗi ngày
+  if(trading&&!TEST&&!day.evening&&hm>=20*60+30){
+    const q=st.queue.filter(a=>a.ev&&/ · P1( |$)/.test(a.kind)&&!st.sent[a.key]&&!now.some(n=>n.key===a.key)).slice(0,40);
+    if(q.length) mails.push({subject:"VietStride: bản tin tối "+today.split("-").reverse().join("/")+" · "+q.length+" tin quan trọng",items:q,evening:true}); }
 
   function brief(){
     const L=[];
@@ -231,7 +236,7 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
       <div style="font-size:15px;margin:4px 0"><b>${esc(a.code)}</b> · ${esc(a.title)}</div>
       <div><b>Lý do:</b> ${esc(a.reason)}</div><div><b>Độ tin cậy:</b> ${esc(a.conf)}</div>${a.risk?`<div><b>Rủi ro:</b> ${esc(a.risk)}</div>`:""}
       <div><b>Nguồn:</b> ${a.url?`<a href="${esc(a.url)}">${esc(a.source)}</a>`:esc(a.source)} · <a href="${esc(a.site||link(a.code))}">Xem phân tích chi tiết trên VietStride</a></div></td></tr>`).join("");
-    return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:720px">${m.morning?"":`<p>${m.digest?"Tổng kết thị trường sau phiên":"Cảnh báo mới"}, lúc ${esc(stamp)}.</p>`}${m.mk?m.mk.html:m.morning?"<p>Không tạo được phần tổng hợp thị trường.</p>":""}
+    return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:720px">${m.morning?"":`<p>${m.digest?"Tổng kết thị trường sau phiên":m.evening?"Tin quan trọng (P1) công bố sau bản tổng kết":"Cảnh báo mới"}, lúc ${esc(stamp)}.</p>`}${m.mk?m.mk.html:m.morning?"<p>Không tạo được phần tổng hợp thị trường.</p>":""}
       ${m.morning||m.digest?`<div style="font-size:${m.morning?15:13}px;font-weight:bold;color:${m.morning?"#222":"#0b5394"};margin:14px 0 4px;${m.morning?"":"text-transform:uppercase"}">${m.morning?"Tín hiệu và tin của mã theo dõi":"Tín hiệu và tin đáng chú ý"} (${m.items.length} mục)</div>`:""}
       <table style="border-collapse:collapse;width:100%">${rows||'<tr><td>Không có mục nào.</td></tr>'}</table>
       <p style="font-size:12px;color:#777">Điểm tín hiệu là độ mạnh theo quy tắc, không phải xác suất. Đây là thông tin tham khảo, không phải khuyến nghị đầu tư. Email do VietStride gửi tự động.</p></div>`; };
@@ -248,7 +253,8 @@ const link=code=>SITE+"/#phan-tich/"+encodeURIComponent(code);
       if(m.test){ console.log("Đã gửi thử: "+(m.morning?"bản tin sáng":m.digest?"tổng kết":"cảnh báo")+", "+m.items.length+" mục"); continue; }
       for(const a of m.items) if(a.key){ st.sent[a.key]=today; if(a.ev){ evAck.push(a.ev); for(const id of a.vnd||[]) st.sent["news|"+id+"|"+a.code]=today; } }
       if(m.count) day.n++;  if(m.morning){ day.morning=1; st.queue=st.queue.filter(q=>!m.items.some(a=>a.key===q.key)); } if(m.digest){ day.digest=1; st.queue=[]; }
-      console.log("Đã gửi: "+(m.morning?"bản tin sáng":m.digest?"tổng kết":"cảnh báo")+", "+m.items.length+" mục"); // không in tiêu đề: log của repo công khai
+      if(m.evening){ day.evening=1; st.queue=st.queue.filter(q=>!m.items.some(a=>a.key===q.key)); }
+      console.log("Đã gửi: "+(m.morning?"bản tin sáng":m.digest?"tổng kết":m.evening?"bản tin tối":"cảnh báo")+", "+m.items.length+" mục"); // không in tiêu đề: log của repo công khai
     }
   }
   if(TEST){ console.log("Gửi thử: không lưu trạng thái."); return; }

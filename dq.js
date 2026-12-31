@@ -192,7 +192,10 @@ function extract(macro,mk){
   }
   if(macro.credit){ const pts=[]; let unk=0; for(const [l,v] of macro.credit){ const p=periodCredit(l); if(p) pts.push([p,v]); else unk++; }
     put("sbv.credit",{pts,stale:st.sbvCredit||(okSrc("sbvCredit")?null:"?"),src:"NHNN",pit:true,perUnknown:unk}); }
-  if(macro.interbank){ const t=parseAt(macro.interbank.d), per=t!=null?isoDay(t):null;
+  const IB=macro.sbv&&macro.sbv.ib;
+  if(IB&&IB.d&&IB.r){ for(const [id,key] of [["ON","Qua đêm"],["1W","1 Tuần"],["1M","1 Tháng"],["3M","3 Tháng"]]) if(num(IB.r[key]))
+      put("sbv.ib."+id,{pts:[[IB.d,IB.r[key]]],last:IB.d,stale:ss["sbv.ib"]||(okSrc("sbvIb")?null:"?"),src:"NHNN",pit:true}); }
+  else if(macro.interbank){ const t=parseAt(macro.interbank.d), per=t!=null?isoDay(t):null;
     for(const [id,key] of [["ON","Qua đêm"],["1W","1 Tuần"],["1M","1 Tháng"],["3M","3 Tháng"]]) if(num(macro.interbank[key]))
       put("sbv.ib."+id,{pts:per?[[per,macro.interbank[key]]]:[],last:per,stale:st.sbvRate||(okSrc("sbvRate")?null:"?"),src:"NHNN",pit:true,perUnknown:per?0:1}); }
   /* 2B: NHNN (tỷ giá trung tâm, thị trường mở, tín phiếu, lãi suất điều hành, M2) và Vietcombank; lịch sử theo ngày do fetch-data.ps1 tích lũy */

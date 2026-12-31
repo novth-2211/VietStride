@@ -21,7 +21,7 @@ export function jobsAt(date) {
   if (h > 16 || m % 15 !== 0) return jobs;
   if (h <= 8) jobs.push({ wf: "alerts.yml" });                                         // 07:00–15:59 VN: mỗi 15 phút
   else if (h <= 11) { if (m % 30 === 0) jobs.push({ wf: "alerts.yml" }); }             // 16:00–18:59: mỗi 30 phút
-  else if (h <= 16) { if (m === 0) jobs.push({ wf: "alerts.yml" }); }                  // 19:00–23:00: mỗi giờ
+  else if (h <= 16) { if (m === 0 || (h === 13 && m === 30)) jobs.push({ wf: "alerts.yml" }); }   // 19:00–23:00: mỗi giờ, thêm 20:30 cho bản tin tối
   if (h === 8 && m === 30) jobs.push({ wf: "pages.yml", inputs: { mode: "full" } });   // 15:30 VN: cập nhật và xuất bản
   if (h === 9 && m === 30) jobs.push({ wf: "pages.yml", inputs: { mode: "retry" } });  // 16:30: chạy lại nếu chưa có phiên hôm nay
   // Khảo sát nguồn 2D (chỉ đọc), đến hết 08/01/2027: ca sáng 08:15, ca chiều 12:45, chốt 21:00 giờ VN; ngày nghỉ lễ do chính công cụ đo bỏ qua

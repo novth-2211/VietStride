@@ -73,6 +73,10 @@ test("Provenance: nguồn thực dùng, kỳ, lần tải, thời điểm công 
   assert.equal(S["com.GEN1ST_BRENT_OIL"].prov.pubAt,null);
   assert.equal(S["nso.cpi"].prov.okAt,"2026-12-15 09:30Z");
   assert.equal(S["sbv.ib.ON"].prov.last,"2026-12-11","ngày áp dụng của NHNN dạng dd/MM/yyyy");
+  const m2=macroFx({sbv:{ib:{d:"2026-12-14",r:{"Qua đêm":3.07,"1 Tuần":5.42,"3 Tháng":9}}}}); m2.src.sbvIb="ok (qua máy chủ trang)"; m2.src.sbvRate="lỗi: hết giờ chờ";
+  const q=D.build(inpFx({macro:m2}),NOW).report.series;
+  assert.equal(q["sbv.ib.ON"].prov.last,"2026-12-14","ưu tiên trang Lãi suất mới"); assert.equal(q["sbv.ib.ON"].prov.usingOld,false); assert.equal(q["sbv.ib.3M"].fresh.st,"ok");
+  assert.equal(q["sbv.ib.1M"].fresh.st,"thieu","kỳ hạn NHNN để trống thì để trống, không lấy số khác thay");
   const st=D.build(inpFx({macro:macroFx({sstale:{"fred.DGS10":"2026-12-10"}})}),NOW).report.series["fred.DGS10"];
   assert.equal(st.prov.usingOld,true); assert.equal(st.prov.staleSince,"2026-12-10"); assert.equal(st.prov.okAt,null,"số cũ không được ghi là vừa tải");
 });
